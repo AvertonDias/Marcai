@@ -1,0 +1,1164 @@
+import React, { useState, useEffect } from 'react';
+import {
+  SalonConfig,
+  Professional,
+  Service,
+  Product,
+  Appointment,
+  FinancialRecord,
+  Client,
+  StockTransaction,
+  PaymentMethod,
+  PurchasedProductItem
+} from './types';
+import {
+  loadStorageData,
+  saveStorageData,
+  resetToDemoData,
+  getSalonIdFromUrl,
+  TODAY_STR,
+  EMPTY_SALON_CONFIG
+} from './utils/storage';
+import {
+  seedInitialFirestoreDataIfEmpty,
+  clearSalonDemoDataInFirestore,
+  subscribeToSalonData,
+  saveConfigToFirestore,
+  saveProfessionalToFirestore,
+  deleteProfessionalFromFirestore,
+  saveServiceToFirestore,
+  saveProductToFirestore,
+  saveAppointmentToFirestore,
+  saveFinancialToFirestore,
+  saveClientToFirestore,
+  saveStockTxToFirestore,
+  getLinkedProfessionalAccount
+} from './utils/firebaseSync';
+import { Navbar } from './components/Navbar';
+import { DashboardPage } from './app/DashboardPage';
+import { AgendaPage } from './app/AgendaPage';
+import { PublicBookingPage } from './app/PublicBookingPage';
+import { ProfessionalsPage } from './app/ProfessionalsPage';
+import { ServicesPage } from './app/ServicesPage';
+import { InventoryPage } from './app/InventoryPage';
+import { FinancialPage } from './app/FinancialPage';
+import { ClientsPage } from './app/ClientsPage';
+import { MarketingPage } from './app/MarketingPage';
+import { SalonSettingsModal } from './components/SalonSettingsModal';
+import { ProfessionalPanelPage } from './app/ProfessionalPanelPage';
+import { AuthModal } from './components/AuthModal';
+import { LandingPage } from './app/LandingPage';
+import { OnboardingPage } from './app/OnboardingPage';
+import { ProJoinPage } from './app/ProJoinPage';
+import { PwaInstallModal } from './components/PwaInstallModal';
+import { auth, onAuthStateChanged, User } from './lib/firebase';
+import { Bell, CheckCircle, AlertCircle, X } from 'lucide-react';
+
+export default function App() {
+  // Auth User State
+  const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+
+  // Team Member / Invite State
+  const [isTeamMember, setIsTeamMember] = useState<boolean>(() => {
+    return localStorage.getItem('marcat_is_team_member') === 'true';
+  });
+  const [teamMemberSalonId, setTeamMemberSalonId] = useState<string | null>(() => {
+    return localStorage.getItem('marcat_team_member_salon_id');
+  });
+  const [teamMemberProId, setTeamMemberProId] = useState<string | null>(() => {
+    return localStorage.getItem('marcat_team_member_pro_id');
+  });
+
+  // PWA Install State
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [showPwaInstallModal, setShowPwaInstallModal] = useState<boolean>(false);
+  const [pwaPrompted, setPwaPrompted] = useState<boolean>(() => {
+    return localStorage.getItem('marcat_pwa_prompted') === 'true';
+  });
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    };
+  }, []);
+
+  // Custom Toasts/Alerts State
+  const [toasts, setToasts] = useState<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }[]>([]);
+
+  // Function to show toast
+  const showToast = (message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') => {
+    const id = Math.random().toString(36).substring(2, 9);
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  };
+
+  // Intercept window.alert
+  useEffect(() => {
+    const nativeAlert = window.alert;
+    window.alert = (message: string) => {
+      if (!message) return;
+      let type: 'info' | 'success' | 'warning' | 'error' = 'info';
+      const msg = message.toLowerCase();
+      if (msg.includes('copiado') || msg.includes('sucesso') || msg.includes('salvo') || msg.includes('enviado') || msg.includes('adicionado')) {
+        type = 'success';
+      } else if (msg.includes('erro') || msg.includes('falha') || msg.includes('obrigatório') || msg.includes('informe') || msg.includes('selecione') || msg.includes('inválido')) {
+        type = 'warning';
+      }
+      showToast(message, type);
+    };
+    return () => {
+      window.alert = nativeAlert;
+    };
+  }, []);
+
+  // App View & Tab State
+  const [viewMode, setViewMode] = useState<'admin' | 'public' | 'professional'>(() => {
+    if (localStorage.getItem('marcat_is_team_member') === 'true') {
+      return 'professional';
+    }
+    const params = new URLSearchParams(window.location.search);
+    const hash = window.location.hash;
+    if (hash.includes('agendamento') || hash.includes('public') || params.get('view') === 'public') {
+      return 'public';
+    }
+    if (hash.includes('profissional') || params.get('view') === 'professional') {
+      return 'professional';
+    }
+    return 'admin';
+  });
+
+  // Compute Active Salon ID (User UID when logged in, or URL param, or 'demo' fallback)
+  const urlSalon = getSalonIdFromUrl();
+  const isPublicOrProView = viewMode === 'public' || viewMode === 'professional';
+  const activeSalonId = isTeamMember && teamMemberSalonId
+    ? teamMemberSalonId
+    : ((isPublicOrProView && urlSalon) ? urlSalon : (currentUser ? currentUser.uid : (urlSalon || 'demo')));
+
+  // Load Initial State from LocalStorage for activeSalonId
+  const initialData = loadStorageData(activeSalonId);
+
+  const [salonConfig, setSalonConfig] = useState<SalonConfig>(initialData.config);
+  const [professionals, setProfessionals] = useState<Professional[]>(initialData.professionals);
+  const [services, setServices] = useState<Service[]>(initialData.services);
+  const [products, setProducts] = useState<Product[]>(initialData.products);
+  const [appointments, setAppointments] = useState<Appointment[]>(initialData.appointments);
+  const [financialRecords, setFinancialRecords] = useState<FinancialRecord[]>(initialData.financial);
+  const [clients, setClients] = useState<Client[]>(initialData.clients);
+  const [stockTransactions, setStockTransactions] = useState<StockTransaction[]>(initialData.stockTransactions);
+
+  const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [preSelectedProId, setPreSelectedProId] = useState<string | undefined>(undefined);
+
+  // Main Top-level View State ('app' | 'landing' | 'demo' | 'pro-join' | 'onboarding')
+  const [mainScreen, setMainScreen] = useState<'app' | 'landing' | 'demo' | 'pro-join' | 'onboarding'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlView = params.get('view');
+    const hash = window.location.hash;
+
+    // Check invite view and explicit views FIRST
+    if (urlView === 'pro-join') return 'pro-join';
+    if (urlView === 'app') return 'app';
+    if (urlView === 'demo') return 'demo';
+    if (urlView === 'onboarding') return 'onboarding';
+    if (urlView === 'public') return 'app';
+
+    const urlSalonId = getSalonIdFromUrl();
+    if (hash.includes('agendamento') || hash.includes('public') || params.get('pro') || urlSalonId) {
+      return 'app';
+    }
+    return 'landing';
+  });
+
+  // Mostra o modal de PWA apos login ou cadastro bem-sucedido
+  useEffect(() => {
+    if (currentUser && !pwaPrompted && mainScreen === 'app') {
+      const timer = setTimeout(() => {
+        setShowPwaInstallModal(true);
+      }, 3000); // 3 segundos apos estar no painel principal
+      return () => clearTimeout(timer);
+    }
+  }, [currentUser, pwaPrompted, mainScreen]);
+
+  // Sync URL hash with active view and tab on load & hashchange
+  useEffect(() => {
+    const handleHashChange = () => {
+      const searchParams = new URLSearchParams(window.location.search);
+      const rawHash = window.location.hash.replace('#', '');
+      const [hashRoute, hashQuery] = rawHash.split('?');
+      const hashParams = new URLSearchParams(hashQuery || '');
+      
+      const proId = searchParams.get('pro') || hashParams.get('pro');
+      setPreSelectedProId(proId || undefined);
+
+      if (isTeamMember) {
+        if (hashRoute === 'agendamento' || hashRoute === 'public' || searchParams.get('view') === 'public') {
+          setViewMode('public');
+        } else {
+          setViewMode('professional');
+        }
+        setMainScreen((prev) => (prev === 'landing' ? 'app' : prev));
+        return;
+      }
+
+      if (hashRoute === 'agendamento' || hashRoute === 'public' || searchParams.get('view') === 'public') {
+        setViewMode('public');
+        setMainScreen((prev) => (prev === 'landing' ? 'app' : prev));
+      } else if (hashRoute === 'profissional') {
+        setViewMode('professional');
+        setMainScreen((prev) => (prev === 'landing' ? 'app' : prev));
+      } else if (hashRoute) {
+        setViewMode('admin');
+        const tabMap: Record<string, string> = {
+          'dashboard': 'dashboard',
+          'agenda': 'agenda',
+          'equipe': 'professionals',
+          'professionals': 'professionals',
+          'servicos': 'services',
+          'services': 'services',
+          'estoque': 'inventory',
+          'inventory': 'inventory',
+          'financeiro': 'financial',
+          'financial': 'financial',
+          'clientes': 'clients',
+          'clients': 'clients',
+          'marketing': 'marketing',
+          'divulgacao': 'marketing'
+        };
+        if (tabMap[hashRoute]) {
+          setCurrentTab(tabMap[hashRoute]);
+        }
+      }
+    };
+
+    handleHashChange();
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [isTeamMember]);
+
+  // Force team members to stay in non-admin views
+  useEffect(() => {
+    if (isTeamMember && viewMode === 'admin') {
+      setViewMode('professional');
+    }
+  }, [isTeamMember, viewMode]);
+
+  // Update URL hash when currentTab or viewMode changes while preserving salon query params
+  useEffect(() => {
+    if (mainScreen !== 'app' && mainScreen !== 'demo') return;
+    const currentUrlSalon = getSalonIdFromUrl();
+    const salonQuery = currentUrlSalon ? `?salon=${currentUrlSalon}` : '';
+
+    if (viewMode === 'public') {
+      const targetHash = `#agendamento${salonQuery}`;
+      if (window.location.hash !== targetHash && window.location.hash !== '#agendamento') {
+        window.history.replaceState(null, '', targetHash);
+      }
+    } else if (viewMode === 'professional') {
+      const targetHash = `#profissional${salonQuery}`;
+      if (window.location.hash !== targetHash && window.location.hash !== '#profissional') {
+        window.history.replaceState(null, '', targetHash);
+      }
+    } else {
+      const hashNameMap: Record<string, string> = {
+        'dashboard': '#dashboard',
+        'agenda': '#agenda',
+        'professionals': '#equipe',
+        'services': '#servicos',
+        'inventory': '#estoque',
+        'financial': '#financeiro',
+        'clients': '#clientes',
+        'marketing': '#marketing'
+      };
+      const baseHash = hashNameMap[currentTab] || '#dashboard';
+      const newHash = salonQuery ? `${baseHash}${salonQuery}` : baseHash;
+      if (window.location.hash !== newHash && window.location.hash !== baseHash) {
+        window.history.replaceState(null, '', newHash);
+      }
+    }
+  }, [currentTab, viewMode, mainScreen]);
+
+  // Modal States
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'signup'>('login');
+
+  // Firebase Auth State Listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthLoading(false);
+      if (user) {
+        setMainScreen((prev) => (prev === 'landing' || prev === 'demo' ? 'app' : prev));
+        
+        // Verifica se ha dados de convite pendentes do localStorage
+        const inviteSalon = localStorage.getItem('marcat_pro_invite_salon');
+        const inviteEmail = localStorage.getItem('marcat_pro_invite_email');
+        const inviteProId = localStorage.getItem('marcat_pro_invite_pro_id');
+        
+        if (inviteSalon && inviteEmail && user.email?.toLowerCase() === inviteEmail.toLowerCase()) {
+          setIsTeamMember(true);
+          setTeamMemberSalonId(inviteSalon);
+          setTeamMemberProId(inviteProId);
+          localStorage.setItem('marcat_is_team_member', 'true');
+          localStorage.setItem('marcat_team_member_salon_id', inviteSalon);
+          localStorage.setItem('marcat_team_member_pro_id', inviteProId || '');
+          setViewMode('professional');
+          if (inviteProId) {
+            setPreSelectedProId(inviteProId);
+          }
+          localStorage.removeItem('marcat_pro_invite_salon');
+          localStorage.removeItem('marcat_pro_invite_email');
+          localStorage.removeItem('marcat_pro_invite_pro_id');
+        } else {
+          // Busca resiliência na nuvem (Firestore)
+          getLinkedProfessionalAccount(user.email || '').then((link) => {
+            if (link) {
+              setIsTeamMember(true);
+              setTeamMemberSalonId(link.salonId);
+              setTeamMemberProId(link.proId);
+              localStorage.setItem('marcat_is_team_member', 'true');
+              localStorage.setItem('marcat_team_member_salon_id', link.salonId);
+              localStorage.setItem('marcat_team_member_pro_id', link.proId);
+              setViewMode('professional');
+              if (link.proId) {
+                setPreSelectedProId(link.proId);
+              }
+            } else {
+              setIsTeamMember(false);
+              setTeamMemberSalonId(null);
+              setTeamMemberProId(null);
+              localStorage.removeItem('marcat_is_team_member');
+              localStorage.removeItem('marcat_team_member_salon_id');
+              localStorage.removeItem('marcat_team_member_pro_id');
+            }
+          });
+        }
+      } else {
+        setIsTeamMember(false);
+        setTeamMemberSalonId(null);
+        setTeamMemberProId(null);
+        localStorage.removeItem('marcat_is_team_member');
+        localStorage.removeItem('marcat_team_member_salon_id');
+        localStorage.removeItem('marcat_team_member_pro_id');
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Prevent logged in users from seeing landing or demo screens
+  useEffect(() => {
+    if (currentUser && (mainScreen === 'landing' || mainScreen === 'demo')) {
+      setMainScreen('app');
+    }
+  }, [currentUser, mainScreen]);
+
+  // Reload local state when activeSalonId changes
+  useEffect(() => {
+    if (authLoading) return;
+    const data = loadStorageData(activeSalonId);
+    setSalonConfig(data.config);
+    setProfessionals(data.professionals);
+    setServices(data.services);
+    setProducts(data.products);
+    setAppointments(data.appointments);
+    setFinancialRecords(data.financial);
+    setClients(data.clients);
+    setStockTransactions(data.stockTransactions);
+  }, [activeSalonId, authLoading]);
+
+  // Seed & Subscribe to Firestore real-time updates for activeSalonId
+  useEffect(() => {
+    if (authLoading) return;
+    let unsubscribe: (() => void) | null = null;
+
+    seedInitialFirestoreDataIfEmpty(activeSalonId, {
+      email: currentUser?.email,
+      displayName: currentUser?.displayName
+    }).then(() => {
+      unsubscribe = subscribeToSalonData(activeSalonId, {
+        onConfig: (cfg) => {
+          if (cfg && cfg.name) {
+            setSalonConfig(cfg);
+            saveStorageData('beauty_salon_config_v1', cfg, activeSalonId);
+          }
+        },
+        onProfessionals: (pros) => {
+          setProfessionals(pros);
+          saveStorageData('beauty_salon_professionals_v1', pros, activeSalonId);
+        },
+        onServices: (srvs) => {
+          setServices(srvs);
+          saveStorageData('beauty_salon_services_v1', srvs, activeSalonId);
+        },
+        onProducts: (prods) => {
+          setProducts(prods);
+          saveStorageData('beauty_salon_products_v1', prods, activeSalonId);
+        },
+        onAppointments: (apts) => {
+          setAppointments(apts);
+          saveStorageData('beauty_salon_appointments_v1', apts, activeSalonId);
+        },
+        onFinancial: (fin) => {
+          setFinancialRecords(fin);
+          saveStorageData('beauty_salon_financial_v1', fin, activeSalonId);
+        },
+        onClients: (clis) => {
+          setClients(clis);
+          saveStorageData('beauty_salon_clients_v1', clis, activeSalonId);
+        },
+        onStockTx: (txs) => {
+          setStockTransactions(txs);
+          saveStorageData('beauty_salon_stock_tx_v1', txs, activeSalonId);
+        }
+      });
+    });
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, [activeSalonId, currentUser, authLoading]);
+
+  // Check URL parameters on mount for public link or QR Code navigation
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'public') {
+      setViewMode('public');
+      const proParam = params.get('pro');
+      if (proParam) {
+        setPreSelectedProId(proParam);
+      }
+    }
+  }, []);
+
+  // Dynamically update document title based on salon name
+  useEffect(() => {
+    document.title = `Marcaí - ${salonConfig?.name || 'Agendamento Online'}`;
+  }, [salonConfig?.name]);
+
+  // Sync state to LocalStorage and Firestore scoped to activeSalonId
+  const updateConfig = (newConfig: SalonConfig) => {
+    setSalonConfig(newConfig);
+    saveStorageData('beauty_salon_config_v1', newConfig, activeSalonId);
+    saveConfigToFirestore(newConfig, activeSalonId);
+    showToast('Informações do salão salvas com sucesso!', 'success');
+  };
+
+  const updateProfessionals = (newPros: Professional[]) => {
+    setProfessionals(newPros);
+    saveStorageData('beauty_salon_professionals_v1', newPros, activeSalonId);
+  };
+
+  const updateServices = (newSrvs: Service[]) => {
+    setServices(newSrvs);
+    saveStorageData('beauty_salon_services_v1', newSrvs, activeSalonId);
+  };
+
+  const updateProducts = (newProds: Product[]) => {
+    setProducts(newProds);
+    saveStorageData('beauty_salon_products_v1', newProds, activeSalonId);
+  };
+
+  const updateAppointments = (newApts: Appointment[]) => {
+    setAppointments(newApts);
+    saveStorageData('beauty_salon_appointments_v1', newApts, activeSalonId);
+  };
+
+  const updateFinancial = (newFin: FinancialRecord[]) => {
+    setFinancialRecords(newFin);
+    saveStorageData('beauty_salon_financial_v1', newFin, activeSalonId);
+  };
+
+  const updateClientsList = (newClients: Client[]) => {
+    setClients(newClients);
+    saveStorageData('beauty_salon_clients_v1', newClients, activeSalonId);
+  };
+
+  const updateStockTxList = (newTx: StockTransaction[]) => {
+    setStockTransactions(newTx);
+    saveStorageData('beauty_salon_stock_tx_v1', newTx, activeSalonId);
+  };
+
+  // HANDLERS: Appointments
+  const handleAddAppointment = (newApt: Appointment) => {
+    const updated = [newApt, ...appointments];
+    updateAppointments(updated);
+    saveAppointmentToFirestore(newApt, activeSalonId);
+
+    // Sync or create Client Record
+    const existingClientIndex = clients.findIndex(
+      (c) => c.phone.replace(/\D/g, '') === newApt.clientPhone.replace(/\D/g, '')
+    );
+
+    if (existingClientIndex >= 0) {
+      const updatedClients = [...clients];
+      updatedClients[existingClientIndex].totalVisits += 1;
+      updatedClients[existingClientIndex].lastVisit = newApt.date;
+      updateClientsList(updatedClients);
+      saveClientToFirestore(updatedClients[existingClientIndex], activeSalonId);
+    } else {
+      const newClientObj: Client = {
+        id: 'cli-' + Date.now(),
+        name: newApt.clientName,
+        phone: newApt.clientPhone,
+        email: newApt.clientEmail,
+        notes: newApt.notes,
+        totalVisits: 1,
+        totalSpent: 0,
+        lastVisit: newApt.date,
+        createdAt: newApt.date
+      };
+      updateClientsList([newClientObj, ...clients]);
+      saveClientToFirestore(newClientObj, activeSalonId);
+    }
+  };
+
+  const handleUpdateAppointment = (updatedApt: Appointment) => {
+    const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
+    updateAppointments(updated);
+    saveAppointmentToFirestore(updatedApt, activeSalonId);
+  };
+
+  // Checkout Appointment (Complete & Pay)
+  const handleCheckoutAppointment = (
+    appointment: Appointment,
+    paymentMethod: PaymentMethod,
+    itemsPurchased: PurchasedProductItem[]
+  ) => {
+    const pro = professionals.find((p) => p.id === appointment.professionalId);
+    const serviceFee = appointment.price;
+    const commissionPct = pro ? pro.commissionRate : 50;
+    const commissionAmount = (serviceFee * commissionPct) / 100;
+
+    const productFee = itemsPurchased.reduce(
+      (acc, item) => acc + item.quantity * item.unitPrice,
+      0
+    );
+    const totalRevenue = serviceFee + productFee;
+
+    // 1. Update Appointment Status to completed & paid
+    const completedApt: Appointment = {
+      ...appointment,
+      status: 'completed',
+      isPaid: true,
+      paymentMethod,
+      itemsPurchased,
+      commissionAmount
+    };
+
+    const updatedApts = appointments.map((a) => (a.id === appointment.id ? completedApt : a));
+    updateAppointments(updatedApts);
+    saveAppointmentToFirestore(completedApt, activeSalonId);
+
+    // 2. Financial Entry for Service Income
+    const serviceIncomeRecord: FinancialRecord = {
+      id: 'fin-' + Date.now(),
+      type: 'income',
+      category: 'servicos',
+      description: `Serviço: ${services.find((s) => s.id === appointment.serviceId)?.name || 'Atendimento'} - ${appointment.clientName}`,
+      amount: serviceFee,
+      date: appointment.date,
+      paymentMethod,
+      relatedAppointmentId: appointment.id,
+      professionalId: appointment.professionalId
+    };
+
+    let newFinancialRecords = [serviceIncomeRecord, ...financialRecords];
+    saveFinancialToFirestore(serviceIncomeRecord, activeSalonId);
+
+    // 3. Financial Entry for Product Income (if items attached)
+    if (productFee > 0) {
+      const productIncomeRecord: FinancialRecord = {
+        id: 'fin-prod-' + Date.now(),
+        type: 'income',
+        category: 'venda_produtos',
+        description: `Venda de Produtos (${itemsPurchased.map((i) => i.productName).join(', ')}) - ${appointment.clientName}`,
+        amount: productFee,
+        date: appointment.date,
+        paymentMethod,
+        relatedAppointmentId: appointment.id
+      };
+      newFinancialRecords.unshift(productIncomeRecord);
+      saveFinancialToFirestore(productIncomeRecord, activeSalonId);
+    }
+
+    updateFinancial(newFinancialRecords);
+
+    // 4. Deduct Product Stock & Log Stock Transactions
+    if (itemsPurchased.length > 0) {
+      let updatedProds = [...products];
+      let newStockTxs = [...stockTransactions];
+
+      itemsPurchased.forEach((item) => {
+        const prodIndex = updatedProds.findIndex((p) => p.id === item.productId);
+        if (prodIndex >= 0) {
+          updatedProds[prodIndex].stock = Math.max(0, updatedProds[prodIndex].stock - item.quantity);
+          saveProductToFirestore(updatedProds[prodIndex], activeSalonId);
+
+          const stTx: StockTransaction = {
+            id: 'st-' + Date.now() + Math.floor(Math.random() * 1000),
+            productId: item.productId,
+            productName: item.productName,
+            type: 'sale',
+            quantity: item.quantity,
+            date: new Date().toISOString().replace('T', ' ').substring(0, 16),
+            note: `Venda atrelada ao agendamento ${appointment.id}`
+          };
+          newStockTxs.unshift(stTx);
+          saveStockTxToFirestore(stTx, activeSalonId);
+        }
+      });
+
+      updateProducts(updatedProds);
+      updateStockTxList(newStockTxs);
+    }
+
+    // 5. Update Client Total Spent
+    const clientIndex = clients.findIndex(
+      (c) => c.phone.replace(/\D/g, '') === appointment.clientPhone.replace(/\D/g, '')
+    );
+    if (clientIndex >= 0) {
+      const updatedClients = [...clients];
+      updatedClients[clientIndex].totalSpent += totalRevenue;
+      updateClientsList(updatedClients);
+      saveClientToFirestore(updatedClients[clientIndex], activeSalonId);
+    }
+  };
+
+  // HANDLERS: Products & Stock
+  const handleAddProduct = (prod: Product) => {
+    updateProducts([prod, ...products]);
+    saveProductToFirestore(prod, activeSalonId);
+    showToast('Produto cadastrado com sucesso!', 'success');
+  };
+
+  const handleUpdateProduct = (prod: Product) => {
+    updateProducts(products.map((p) => (p.id === prod.id ? prod : p)));
+    saveProductToFirestore(prod, activeSalonId);
+    showToast('Produto atualizado com sucesso!', 'success');
+  };
+
+  const handleStockMovement = (
+    productId: string,
+    type: 'in' | 'out' | 'adjustment',
+    qty: number,
+    note?: string
+  ) => {
+    const prodIndex = products.findIndex((p) => p.id === productId);
+    if (prodIndex < 0) return;
+
+    const updatedProds = [...products];
+    const targetProd = updatedProds[prodIndex];
+
+    if (type === 'in') {
+      targetProd.stock += qty;
+    } else if (type === 'out') {
+      targetProd.stock = Math.max(0, targetProd.stock - qty);
+    } else if (type === 'adjustment') {
+      targetProd.stock = qty;
+    }
+
+    updateProducts(updatedProds);
+    saveProductToFirestore(targetProd, activeSalonId);
+
+    // Log Tx
+    const newTx: StockTransaction = {
+      id: 'st-' + Date.now(),
+      productId,
+      productName: targetProd.name,
+      type,
+      quantity: qty,
+      date: new Date().toISOString().replace('T', ' ').substring(0, 16),
+      note
+    };
+    updateStockTxList([newTx, ...stockTransactions]);
+    saveStockTxToFirestore(newTx, activeSalonId);
+  };
+
+  // Direct Product Sale (PDV)
+  const handleDirectSale = (
+    clientName: string,
+    items: { product: Product; qty: number }[],
+    paymentMethod: PaymentMethod
+  ) => {
+    const totalSale = items.reduce((acc, curr) => acc + curr.product.sellingPrice * curr.qty, 0);
+
+    // 1. Financial Income Entry
+    const newFin: FinancialRecord = {
+      id: 'fin-pdv-' + Date.now(),
+      type: 'income',
+      category: 'venda_produtos',
+      description: `Venda Direta PDV (${items.map((i) => `${i.qty}x ${i.product.name}`).join(', ')}) - ${clientName}`,
+      amount: totalSale,
+      date: TODAY_STR,
+      paymentMethod
+    };
+    updateFinancial([newFin, ...financialRecords]);
+    saveFinancialToFirestore(newFin, activeSalonId);
+
+    // 2. Deduct Stock & Log Tx
+    let updatedProds = [...products];
+    let newTxList = [...stockTransactions];
+
+    items.forEach((i) => {
+      const pIdx = updatedProds.findIndex((p) => p.id === i.product.id);
+      if (pIdx >= 0) {
+        updatedProds[pIdx].stock = Math.max(0, updatedProds[pIdx].stock - i.qty);
+        saveProductToFirestore(updatedProds[pIdx], activeSalonId);
+
+        const stTx: StockTransaction = {
+          id: 'st-' + Date.now() + Math.floor(Math.random() * 1000),
+          productId: i.product.id,
+          productName: i.product.name,
+          type: 'sale',
+          quantity: i.qty,
+          date: new Date().toISOString().replace('T', ' ').substring(0, 16),
+          note: `Venda Direta PDV para ${clientName}`
+        };
+        newTxList.unshift(stTx);
+        saveStockTxToFirestore(stTx, activeSalonId);
+      }
+    });
+
+    updateProducts(updatedProds);
+    updateStockTxList(newTxList);
+  };
+
+  // HANDLERS: Team & Services
+  const handleAddProfessional = (pro: Professional) => {
+    updateProfessionals([...professionals, pro]);
+    saveProfessionalToFirestore(pro, activeSalonId);
+    showToast('Profissional cadastrado com sucesso!', 'success');
+  };
+
+  const handleUpdateProfessional = (pro: Professional) => {
+    updateProfessionals(professionals.map((p) => (p.id === pro.id ? pro : p)));
+    saveProfessionalToFirestore(pro, activeSalonId);
+    showToast('Profissional atualizado com sucesso!', 'success');
+  };
+
+  const handleDeleteProfessional = (proId: string) => {
+    updateProfessionals(professionals.filter((p) => p.id !== proId));
+    deleteProfessionalFromFirestore(proId, activeSalonId);
+    showToast('Profissional excluído com sucesso!', 'success');
+  };
+
+  const handleAddService = (srv: Service) => {
+    updateServices([...services, srv]);
+    saveServiceToFirestore(srv, activeSalonId);
+    showToast('Serviço cadastrado com sucesso!', 'success');
+  };
+
+  const handleUpdateService = (srv: Service) => {
+    updateServices(services.map((s) => (s.id === srv.id ? srv : s)));
+    saveServiceToFirestore(srv, activeSalonId);
+    showToast('Serviço atualizado com sucesso!', 'success');
+  };
+
+  const handleAddFinancialRecord = (rec: FinancialRecord) => {
+    updateFinancial([rec, ...financialRecords]);
+    saveFinancialToFirestore(rec, activeSalonId);
+  };
+
+  const handleAddClient = (cli: Client) => {
+    updateClientsList([cli, ...clients]);
+    saveClientToFirestore(cli, activeSalonId);
+  };
+
+  const handleCompleteOnboarding = (
+    newConfig: SalonConfig,
+    firstPro: Professional,
+    initialSrvs: Service[]
+  ) => {
+    updateConfig(newConfig);
+
+    updateProfessionals([firstPro]);
+    saveProfessionalToFirestore(firstPro, activeSalonId);
+
+    updateServices(initialSrvs);
+    initialSrvs.forEach((srv) => saveServiceToFirestore(srv, activeSalonId));
+
+    setMainScreen('app');
+  };
+
+  const handleClearDemoData = async () => {
+    if (!currentUser) return;
+    if (window.confirm('Deseja zerar os agendamentos e movimentações financeiras de teste do seu salão para iniciar do zero?')) {
+      await clearSalonDemoDataInFirestore(activeSalonId);
+      setAppointments([]);
+      setFinancialRecords([]);
+      setClients([]);
+      setStockTransactions([]);
+      saveStorageData('beauty_salon_appointments_v1', [], activeSalonId);
+      saveStorageData('beauty_salon_financial_v1', [], activeSalonId);
+      saveStorageData('beauty_salon_clients_v1', [], activeSalonId);
+      saveStorageData('beauty_salon_stock_tx_v1', [], activeSalonId);
+    }
+  };
+
+  if (mainScreen === 'landing') {
+    return (
+      <>
+        <LandingPage
+          onStartDemo={() => setMainScreen('demo')}
+          onOpenAuth={(mode) => {
+            setAuthModalMode(mode || 'login');
+            setIsAuthModalOpen(true);
+          }}
+          onOpenProJoin={() => setMainScreen('pro-join')}
+        />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          currentUser={currentUser}
+          initialMode={authModalMode}
+          onAuthSuccess={(isNewUser) => {
+            setCurrentUser(auth.currentUser);
+            setIsAuthModalOpen(false);
+            setMainScreen(isNewUser ? 'onboarding' : 'app');
+          }}
+        />
+      </>
+    );
+  }
+
+  if (mainScreen === 'onboarding') {
+    return (
+      <OnboardingPage
+        initialConfig={EMPTY_SALON_CONFIG}
+        onComplete={handleCompleteOnboarding}
+      />
+    );
+  }
+
+  if (mainScreen === 'pro-join') {
+    return (
+      <>
+        <ProJoinPage
+          salonConfig={salonConfig}
+          salonId={activeSalonId}
+          onJoinSuccess={(pro) => handleAddProfessional(pro)}
+          onGoToMainApp={() => setMainScreen('app')}
+          onOpenAuth={(mode) => {
+            setAuthModalMode(mode || 'login');
+            setIsAuthModalOpen(true);
+          }}
+          currentUser={currentUser}
+        />
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          currentUser={currentUser}
+          initialMode={authModalMode}
+          onAuthSuccess={(isNewUser) => {
+            setCurrentUser(auth.currentUser);
+            setIsAuthModalOpen(false);
+            setMainScreen(isNewUser ? 'onboarding' : 'app');
+          }}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100 font-sans text-slate-900 selection:bg-amber-400 selection:text-slate-950">
+      {/* Dynamic Theme Styles Overrides */}
+      <style>{`
+        :root {
+          --brand-primary: ${salonConfig.primaryColor || '#f59e0b'};
+          --brand-primary-hover: ${salonConfig.primaryColorHover || '#d97706'};
+          --brand-secondary: ${salonConfig.secondaryColor || '#1f2937'};
+          --brand-secondary-hover: ${salonConfig.secondaryColorHover || '#111827'};
+        }
+
+        /* Override Tailwind Amber Text */
+        .text-amber-300, .text-amber-400, .text-amber-500, .text-amber-600 {
+          color: var(--brand-primary) !important;
+        }
+
+        /* Override Tailwind Amber Backgrounds */
+        .bg-amber-500, .bg-amber-600 {
+          background-color: var(--brand-primary) !important;
+        }
+        .bg-amber-500\\/10 {
+          background-color: color-mix(in srgb, var(--brand-primary) 10%, transparent) !important;
+        }
+        .bg-amber-500\\/20 {
+          background-color: color-mix(in srgb, var(--brand-primary) 20%, transparent) !important;
+        }
+
+        /* Override Tailwind Amber Hover states */
+        .hover\\:bg-amber-400:hover, .hover\\:bg-amber-500:hover, .hover\\:bg-amber-600:hover {
+          background-color: var(--brand-primary-hover) !important;
+        }
+
+        /* Override Tailwind Amber Borders */
+        .border-amber-400, .border-amber-500, .border-amber-600 {
+          border-color: var(--brand-primary) !important;
+        }
+        .border-amber-500\\/30 {
+          border-color: color-mix(in srgb, var(--brand-primary) 30%, transparent) !important;
+        }
+
+        /* Override Focus Styles and Ring colors */
+        .focus\\:border-amber-500:focus, .focus\\:ring-amber-400:focus, .focus\\:ring-amber-500:focus {
+          border-color: var(--brand-primary) !important;
+          --tw-ring-color: var(--brand-primary) !important;
+        }
+
+        /* Override Gradient From/To for Amber elements */
+        .from-amber-500 {
+          --tw-gradient-from: var(--brand-primary) !important;
+        }
+        .to-amber-300 {
+          --tw-gradient-to: var(--brand-primary-hover) !important;
+        }
+
+        /* Override Public & Dark section background colors dynamically */
+        .bg-slate-800, .bg-slate-800\\/90 {
+          background-color: var(--brand-secondary) !important;
+        }
+        .bg-slate-800\\/60 {
+          background-color: color-mix(in srgb, var(--brand-secondary) 60%, transparent) !important;
+        }
+        .bg-slate-900, .bg-slate-950, .bg-slate-950\\/80 {
+          background-color: var(--brand-secondary-hover) !important;
+        }
+        .border-slate-700, .border-slate-700\\/60, .border-slate-800, .border-slate-800\\/80 {
+          border-color: color-mix(in srgb, var(--brand-primary) 15%, var(--brand-secondary)) !important;
+        }
+      `}</style>
+
+      {/* Top Navbar Header (only in admin/professional views) */}
+      {viewMode !== 'public' && (
+        <Navbar
+          currentTab={currentTab}
+          setCurrentTab={setCurrentTab}
+          salonConfig={salonConfig}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onResetDemo={resetToDemoData}
+          viewMode={viewMode}
+          setViewMode={setViewMode}
+          currentUser={currentUser}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+          mainScreen={mainScreen}
+          setMainScreen={setMainScreen}
+          isDemoMode={mainScreen === 'demo' || activeSalonId === 'demo'}
+          isTeamMember={isTeamMember}
+        />
+      )}
+
+      {/* Main Container View */}
+      {viewMode === 'public' ? (
+        <PublicBookingPage
+          salonConfig={salonConfig}
+          professionals={professionals}
+          services={services}
+          appointments={appointments}
+          clients={clients}
+          onAddAppointment={handleAddAppointment}
+          onAddClient={handleAddClient}
+          onUpdateAppointment={handleUpdateAppointment}
+          preSelectedProId={preSelectedProId}
+          salonId={activeSalonId}
+          onBackToAdmin={currentUser ? () => setViewMode('admin') : undefined}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        />
+      ) : viewMode === 'professional' ? (
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <ProfessionalPanelPage
+            professionals={professionals}
+            appointments={appointments}
+            services={services}
+            salonId={activeSalonId}
+            onAddProfessional={handleAddProfessional}
+            onUpdateProfessional={handleUpdateProfessional}
+            onUpdateService={handleUpdateService}
+            onCheckoutAppointment={handleCheckoutAppointment}
+            onUpdateAppointment={handleUpdateAppointment}
+            isTeamMember={isTeamMember}
+            teamMemberProId={teamMemberProId}
+          />
+        </main>
+      ) : (
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {currentTab === 'dashboard' && (
+            <DashboardPage
+              appointments={appointments}
+              financialRecords={financialRecords}
+              services={services}
+              professionals={professionals}
+              products={products}
+              clients={clients}
+              salonConfig={salonConfig}
+              salonId={activeSalonId}
+              onNavigateTab={setCurrentTab}
+              onUpdateAppointment={handleUpdateAppointment}
+              onOpenNewAppointment={() => setCurrentTab('agenda')}
+              onOpenQuickSale={() => setCurrentTab('inventory')}
+            />
+          )}
+
+          {currentTab === 'agenda' && (
+            <AgendaPage
+              appointments={appointments}
+              professionals={professionals}
+              services={services}
+              clients={clients}
+              products={products}
+              salonId={activeSalonId}
+              onAddAppointment={handleAddAppointment}
+              onUpdateAppointment={handleUpdateAppointment}
+              onDeleteAppointment={(id) => {
+                if (window.confirm('Deseja excluir este agendamento?')) {
+                  const updated = appointments.filter((a) => a.id !== id);
+                  setAppointments(updated);
+                  saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);
+                }
+              }}
+              onCompleteAppointment={handleCheckoutAppointment}
+            />
+          )}
+
+          {currentTab === 'professionals' && (
+            <ProfessionalsPage
+              professionals={professionals}
+              services={services}
+              salonConfig={salonConfig}
+              salonId={activeSalonId}
+              onAddProfessional={handleAddProfessional}
+              onUpdateProfessional={handleUpdateProfessional}
+              onUpdateSalonConfig={updateConfig}
+              onDeleteProfessional={handleDeleteProfessional}
+            />
+          )}
+
+          {currentTab === 'services' && (
+            <ServicesPage
+              services={services}
+              salonId={activeSalonId}
+              onAddService={handleAddService}
+              onUpdateService={handleUpdateService}
+            />
+          )}
+
+          {currentTab === 'inventory' && (
+            <InventoryPage
+              products={products}
+              stockTransactions={stockTransactions}
+              salonId={activeSalonId}
+              onAddProduct={handleAddProduct}
+              onUpdateProduct={handleUpdateProduct}
+              onStockTransaction={handleStockMovement}
+            />
+          )}
+
+          {currentTab === 'financial' && (
+            <FinancialPage
+              financialRecords={financialRecords}
+              professionals={professionals}
+              salonId={activeSalonId}
+              onAddRecord={handleAddFinancialRecord}
+            />
+          )}
+
+          {currentTab === 'clients' && (
+            <ClientsPage
+              clients={clients}
+              appointments={appointments}
+              salonId={activeSalonId}
+              onAddClient={handleAddClient}
+              onUpdateClient={(updatedClient) => {
+                const updatedClients = clients.map((c) => (c.id === updatedClient.id ? updatedClient : c));
+                setClients(updatedClients);
+                saveStorageData('beauty_salon_clients_v1', updatedClients, activeSalonId);
+              }}
+            />
+          )}
+
+          {currentTab === 'marketing' && (
+            <MarketingPage
+              salonConfig={salonConfig}
+              professionals={professionals}
+              salonId={activeSalonId}
+            />
+          )}
+        </main>
+      )}
+
+      {/* Salon Settings Modal */}
+      <SalonSettingsModal
+        salonConfig={salonConfig}
+        salonId={activeSalonId}
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        onSave={updateConfig}
+      />
+
+      {/* Firebase Authentication Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        currentUser={currentUser}
+        initialMode={authModalMode}
+        onAuthSuccess={(isNewUser) => {
+          setCurrentUser(auth.currentUser);
+          setIsAuthModalOpen(false);
+          setMainScreen(isNewUser ? 'onboarding' : 'app');
+        }}
+      />
+
+      {/* PWA Install Modal Prompt */}
+      <PwaInstallModal
+        isOpen={showPwaInstallModal}
+        onClose={() => {
+          setShowPwaInstallModal(false);
+          setPwaPrompted(true);
+          localStorage.setItem('marcat_pwa_prompted', 'true');
+        }}
+        deferredPrompt={deferredPrompt}
+      />
+
+      {/* Floating Toasts/Alerts Notification Container */}
+      <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 w-full max-w-sm pointer-events-none px-4 sm:px-0">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`pointer-events-auto flex items-start gap-3 p-4 rounded-2xl shadow-xl border backdrop-blur-md transition-all duration-300 transform translate-y-0 animate-fade-in ${
+              toast.type === 'success'
+                ? 'bg-emerald-950/90 border-emerald-500/30 text-emerald-200'
+                : toast.type === 'warning'
+                ? 'bg-amber-950/90 border-amber-500/30 text-amber-200'
+                : toast.type === 'error'
+                ? 'bg-rose-950/90 border-rose-500/30 text-rose-200'
+                : 'bg-slate-900/90 border-slate-700/50 text-slate-100'
+            }`}
+          >
+            <div className="shrink-0 mt-0.5">
+              {toast.type === 'success' && <CheckCircle className="w-5 h-5 text-emerald-400" />}
+              {toast.type === 'warning' && <AlertCircle className="w-5 h-5 text-amber-400" />}
+              {toast.type === 'error' && <AlertCircle className="w-5 h-5 text-rose-400" />}
+              {toast.type === 'info' && <Bell className="w-5 h-5 text-sky-400" />}
+            </div>
+            <div className="flex-1 text-sm font-medium leading-tight">
+              {toast.message}
+            </div>
+            <button
+              onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
+              className="shrink-0 text-slate-400 hover:text-white transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

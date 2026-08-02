@@ -1,0 +1,829 @@
+import React, { useState } from 'react';
+import {
+  Calendar as CalendarIcon,
+  PlusCircle,
+  Scissors,
+  User,
+  Clock,
+  Filter,
+  CheckCircle2,
+  XCircle,
+  DollarSign,
+  ShoppingBag,
+  Plus,
+  Trash2,
+  ChevronLeft,
+  ChevronRight
+} from 'lucide-react';
+import {
+  Appointment,
+  Professional,
+  Service,
+  Product,
+  PaymentMethod,
+  PurchasedProductItem
+} from '../types';
+import {
+  formatCurrency,
+  formatDateBR,
+  formatDateLongBR,
+  TODAY_STR,
+  generateAvailableTimeSlots
+} from '../utils/storage';
+import { formatPhone } from '../utils/phoneMask';
+import { AppointmentStatusBadge } from './DashboardView';
+
+interface AgendaViewProps {
+  appointments: Appointment[];
+  professionals: Professional[];
+  services: Service[];
+  products: Product[];
+  onAddAppointment: (apt: Appointment) => void;
+  onUpdateAppointment: (apt: Appointment) => void;
+  onCheckoutAppointment: (
+    appointment: Appointment,
+    paymentMethod: PaymentMethod,
+    itemsPurchased: PurchasedProductItem[]
+  ) => void;
+}
+
+export const AgendaView: React.FC<AgendaViewProps> = ({
+  appointments = [],
+  professionals = [],
+  services = [],
+  products = [],
+  onAddAppointment,
+  onUpdateAppointment,
+  onCheckoutAppointment
+}) => {
+  // Filters State
+  const [selectedDate, setSelectedDate] = useState<string>(TODAY_STR);
+  const [selectedProFilter, setSelectedProFilter] = useState<string>('all');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
+  const [showAllPending, setShowAllPending] = useState<boolean>(false);
+
+  // New Appointment Modal State
+  const [isNewModalOpen, setIsNewModalOpen] = useState<boolean>(false);
+  const [newClientName, setNewClientName] = useState<string>('');
+  const [newClientPhone, setNewClientPhone] = useState<string>('');
+  const [newServiceId, setNewServiceId] = useState<string>(services[0]?.id || '');
+  const [newProId, setNewProId] = useState<string>(professionals[0]?.id || '');
+  const [newTime, setNewTime] = useState<string>('09:00');
+  const [newNotes, setNewNotes] = useState<string>('');
+
+  // Checkout Modal State
+  const [checkoutApt, setCheckoutApt] = useState<Appointment | null>(null);
+  const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState<PaymentMethod>('pix');
+  const [selectedProductsToAttach, setSelectedProductsToAttach] = useState<PurchasedProductItem[]>([]);
+  const [productToSelectId, setProductToSelectId] = useState<string>('');
+
+  const allPendingCount = appointments.filter((a) => a.status === 'scheduled').length;
+
+  // Filtered Appointments
+  const filteredAppointments = appointments.filter((apt) => {
+    if (apt.date !== selectedDate) return false;
+    if (selectedProFilter !== 'all' && apt.professionalId !== selectedProFilter) return false;
+    if (selectedStatusFilter !== 'all' && apt.status !== selectedStatusFilter) return false;
+    return true;
+  });
+
+  const displayedAppointments = showAllPending
+    ? appointments
+        .filter((apt) => {
+          if (apt.status !== 'scheduled') return false;
+          if (selectedProFilter !== 'all' && apt.professionalId !== selectedProFilter) return false;
+          return true;
+        })
+        .sort((a, b) => {
+          if (a.date !== b.date) return a.date.localeCompare(b.date);
+          return a.time.localeCompare(b.time);
+        })
+    : filteredAppointments;
+
+  const groupedPendingAppointments = React.useMemo(() => {
+    if (!showAllPending) return {} as Record<string, Appointment[]>;
+    const groups: Record<string, Appointment[]> = {};
+    displayedAppointments.forEach((apt) => {
+      if (!groups[apt.date]) {
+        groups[apt.date] = [];
+      }
+      groups[apt.date].push(apt);
+    });
+    return groups;
+  }, [showAllPending, displayedAppointments]);
+
+  const getService = (id: string) => services.find((s) => s.id === id);
+  const getPro = (id: string) => professionals.find((p) => p.id === id);
+
+  // Date Navigation
+  const handleDateChange = (days: number) => {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    dateObj.setDate(dateObj.getDate() + days);
+    const newY = dateObj.getFullYear();
+    const newM = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const newD = String(dateObj.getDate()).padStart(2, '0');
+    setSelectedDate(`${newY}-${newM}-${newD}`);
+  };
+
+  // Available Time Slots for New Manual Appointment
+  const selectedProObj = professionals.find((p) => p.id === newProId);
+  const selectedServiceObj = services.find((s) => s.id === newServiceId);
+  const manualAvailableSlots = selectedProObj && selectedServiceObj
+    ? generateAvailableTimeSlots(
+        selectedDate,
+        selectedProObj,
+        selectedServiceObj.durationMinutes,
+        appointments
+      )
+    : [];
+
+  const handleCreateManualAppointment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newClientName || !newClientPhone || !selectedServiceObj || !selectedProObj) return;
+
+    const newApt: Appointment = {
+      id: 'apt-' + Date.now(),
+      clientName: newClientName,
+      clientPhone: newClientPhone,
+      serviceId: selectedServiceObj.id,
+      professionalId: selectedProObj.id,
+      date: selectedDate,
+      time: newTime,
+      durationMinutes: selectedServiceObj.durationMinutes,
+      price: selectedServiceObj.price,
+      status: 'scheduled',
+      notes: newNotes,
+      createdAt: new Date().toISOString()
+    };
+
+    onAddAppointment(newApt);
+    setIsNewModalOpen(false);
+    setNewClientName('');
+    setNewClientPhone('');
+    setNewNotes('');
+  };
+
+  // Add product to checkout bill
+  const handleAddProductToCheckout = () => {
+    if (!productToSelectId) return;
+    const prod = products.find((p) => p.id === productToSelectId);
+    if (!prod) return;
+
+    const existingIndex = selectedProductsToAttach.findIndex((item) => item.productId === prod.id);
+    if (existingIndex >= 0) {
+      const updated = [...selectedProductsToAttach];
+      updated[existingIndex].quantity += 1;
+      setSelectedProductsToAttach(updated);
+    } else {
+      setSelectedProductsToAttach([
+        ...selectedProductsToAttach,
+        {
+          productId: prod.id,
+          productName: prod.name,
+          quantity: 1,
+          unitPrice: prod.sellingPrice
+        }
+      ]);
+    }
+  };
+
+  const handleRemoveProductFromCheckout = (productId: string) => {
+    setSelectedProductsToAttach(selectedProductsToAttach.filter((p) => p.productId !== productId));
+  };
+
+  // Complete Checkout
+  const handleFinalizeCheckout = () => {
+    if (!checkoutApt) return;
+    onCheckoutAppointment(checkoutApt, checkoutPaymentMethod, selectedProductsToAttach);
+    setCheckoutApt(null);
+    setSelectedProductsToAttach([]);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Header & Controls */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <CalendarIcon className="w-5 h-5 text-amber-500" />
+            Agenda & Horários
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Gerencie os atendimentos do salão, horários vagos e receba os pagamentos
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsNewModalOpen(true)}
+          className="flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
+        >
+          <PlusCircle className="w-4 h-4" />
+          Novo Agendamento Manual
+        </button>
+      </div>
+
+      {/* Date Navigation & Filters Bar */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {/* Date Selector with Previous/Next Day Buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => handleDateChange(-1)}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+            title="Dia Anterior"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-bold text-xs focus:outline-none focus:border-amber-500"
+          />
+
+          <button
+            onClick={() => handleDateChange(1)}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+            title="Próximo Dia"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => setSelectedDate(TODAY_STR)}
+            className="px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
+          >
+            Ir para Hoje
+          </button>
+        </div>
+
+        {/* Filter dropdowns */}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Professional Filter */}
+          <div className="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+            <User className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={selectedProFilter}
+              onChange={(e) => setSelectedProFilter(e.target.value)}
+              className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">Todos Profissionais</option>
+              {professionals.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Status Filter */}
+          <div className="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <select
+              value={selectedStatusFilter}
+              onChange={(e) => setSelectedStatusFilter(e.target.value)}
+              className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="all">Todos os Status</option>
+              <option value="scheduled">Agendados</option>
+              <option value="confirmed">Confirmados</option>
+              <option value="in_progress">Em Atendimento</option>
+              <option value="completed">Concluídos</option>
+              <option value="cancelled">Cancelados</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Appointments List View */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 mb-5 gap-3">
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            {showAllPending ? (
+              <span>Todos os Agendamentos Pendentes (Outros Dias) - {displayedAppointments.length} item(s)</span>
+            ) : (
+              <span>Agendamentos do Dia ({formatDateBR(selectedDate)}) - {displayedAppointments.length} item(s)</span>
+            )}
+          </h3>
+
+          <button
+            onClick={() => setShowAllPending(!showAllPending)}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
+              showAllPending
+                ? 'bg-amber-500 text-slate-950 shadow-sm ring-2 ring-amber-400'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 text-amber-800" />
+            {showAllPending ? 'Voltar para Agenda Diária' : `Ver Pendentes de Todos os Dias (${allPendingCount})`}
+          </button>
+        </div>
+
+        {displayedAppointments.length === 0 ? (
+          <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <CalendarIcon className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-slate-600">
+              {showAllPending ? 'Nenhum agendamento pendente encontrado.' : 'Nenhum agendamento encontrado para esta data/filtro.'}
+            </p>
+            <p className="text-xs text-slate-400 mt-1">
+              {showAllPending ? 'Todos os horários estão confirmados ou concluídos!' : 'Clique em "Novo Agendamento Manual" para adicionar.'}
+            </p>
+          </div>
+        ) : showAllPending ? (
+          <div className="space-y-6">
+            {(Object.entries(groupedPendingAppointments) as [string, Appointment[]][]).map(([dateStr, apts]) => (
+              <div key={dateStr} className="space-y-3">
+                <div className="flex items-center gap-2.5 bg-amber-50 border border-amber-300 px-4 py-3 rounded-2xl text-amber-950 font-bold text-xs shadow-2xs">
+                  <CalendarIcon className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="capitalize text-sm font-extrabold">{formatDateLongBR(dateStr)}</span>
+                  <span className="ml-auto bg-amber-500 text-slate-950 px-2.5 py-1 rounded-xl text-xs font-bold shadow-2xs">
+                    {apts.length} {apts.length === 1 ? 'pendente' : 'pendentes'}
+                  </span>
+                </div>
+
+                <div className="space-y-3 pl-2 sm:pl-4 border-l-2 border-amber-300">
+                  {apts.map((apt) => {
+                    const srv = getService(apt.serviceId);
+                    const pro = getPro(apt.professionalId);
+
+                    return (
+                      <div
+                        key={apt.id}
+                        className="p-4 rounded-xl border border-slate-200 hover:border-slate-300 bg-white shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="bg-slate-900 text-amber-400 font-bold text-xs px-3 py-2 rounded-xl flex flex-col items-center min-w-[64px] text-center shadow-sm">
+                            <span>{apt.time}</span>
+                            <span className="text-[10px] font-normal text-slate-300">{apt.durationMinutes}m</span>
+                          </div>
+
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900 text-sm">{apt.clientName}</span>
+                              <span className="text-xs text-slate-500">{apt.clientPhone}</span>
+                            </div>
+                            <p className="text-xs text-slate-700 font-medium mt-0.5 flex items-center gap-1">
+                              <Scissors className="w-3.5 h-3.5 text-amber-500" />
+                              {srv?.name || 'Serviço'} - <span className="font-bold text-slate-900">{formatCurrency(apt.price)}</span>
+                            </p>
+                            {pro && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                Profissional: <span className="font-semibold text-slate-700">{pro.name}</span>
+                              </p>
+                            )}
+                            {apt.notes && (
+                              <p className="text-[11px] text-slate-400 italic mt-1">
+                                Obs: "{apt.notes}"
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
+                          <AppointmentStatusBadge status={apt.status} />
+
+                          {apt.status === 'scheduled' && (
+                            <button
+                              onClick={() => onUpdateAppointment({ ...apt, status: 'confirmed' })}
+                              className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
+                            >
+                              Confirmar
+                            </button>
+                          )}
+
+                          {(apt.status === 'scheduled' || apt.status === 'confirmed') && (
+                            <button
+                              onClick={() => onUpdateAppointment({ ...apt, status: 'in_progress' })}
+                              className="text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 transition-colors"
+                            >
+                              Iniciar Atendimento
+                            </button>
+                          )}
+
+                          {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                            <button
+                              onClick={() => {
+                                setCheckoutApt(apt);
+                                setSelectedProductsToAttach(apt.itemsPurchased || []);
+                              }}
+                              className="text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                            >
+                              Concluir & Pagar
+                            </button>
+                          )}
+
+                          {apt.status !== 'cancelled' && apt.status !== 'completed' && (
+                            <button
+                              onClick={() => onUpdateAppointment({ ...apt, status: 'cancelled' })}
+                              title="Cancelar Agendamento"
+                              className="text-xs text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg border border-transparent hover:border-rose-200"
+                            >
+                              <XCircle className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {displayedAppointments.map((apt) => {
+                const srv = getService(apt.serviceId);
+                const pro = getPro(apt.professionalId);
+
+                return (
+                  <div
+                    key={apt.id}
+                    className="p-4 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="bg-slate-900 text-amber-400 font-bold text-xs px-3 py-2 rounded-xl flex flex-col items-center min-w-[64px] text-center shadow-sm">
+                        <span>{apt.time}</span>
+                        <span className="text-[10px] font-normal text-slate-300">{apt.durationMinutes}m</span>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-900 text-sm">{apt.clientName}</span>
+                          <span className="text-xs text-slate-500">{apt.clientPhone}</span>
+                          {showAllPending && (
+                            <span className="bg-amber-100 text-amber-900 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300">
+                              Data: {formatDateBR(apt.date)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-700 font-medium mt-0.5 flex items-center gap-1">
+                          <Scissors className="w-3.5 h-3.5 text-amber-500" />
+                          {srv?.name || 'Serviço'} - <span className="font-bold text-slate-900">{formatCurrency(apt.price)}</span>
+                        </p>
+                        {pro && (
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Profissional: <span className="font-semibold text-slate-700">{pro.name}</span>
+                          </p>
+                        )}
+                        {apt.notes && (
+                          <p className="text-[11px] text-slate-400 italic mt-1">
+                            Obs: "{apt.notes}"
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
+                      <AppointmentStatusBadge status={apt.status} />
+
+                      {/* Status Action Buttons */}
+                      {apt.status === 'scheduled' && (
+                        <button
+                          onClick={() => onUpdateAppointment({ ...apt, status: 'confirmed' })}
+                          className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
+                        >
+                          Confirmar
+                        </button>
+                      )}
+
+                      {(apt.status === 'scheduled' || apt.status === 'confirmed') && (
+                        <button
+                          onClick={() => onUpdateAppointment({ ...apt, status: 'in_progress' })}
+                          className="text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 transition-colors"
+                        >
+                          Iniciar Atendimento
+                        </button>
+                      )}
+
+                      {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                        <button
+                          onClick={() => {
+                            setCheckoutApt(apt);
+                            setSelectedProductsToAttach(apt.itemsPurchased || []);
+                          }}
+                          className="text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                        >
+                          Concluir & Pagar
+                        </button>
+                      )}
+
+                      {apt.status !== 'cancelled' && apt.status !== 'completed' && (
+                        <button
+                          onClick={() => onUpdateAppointment({ ...apt, status: 'cancelled' })}
+                          title="Cancelar Agendamento"
+                          className="text-xs text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg border border-transparent hover:border-rose-200"
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* NEW MANUAL APPOINTMENT MODAL */}
+      {isNewModalOpen && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <PlusCircle className="w-5 h-5 text-amber-500" />
+                Novo Agendamento Manual
+              </h3>
+              <button
+                onClick={() => setIsNewModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateManualAppointment} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nome do Cliente *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newClientName}
+                  onChange={(e) => setNewClientName(e.target.value)}
+                  placeholder="Ex: Carlos Oliveira"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Telefone / WhatsApp *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={newClientPhone}
+                  onChange={(e) => setNewClientPhone(formatPhone(e.target.value))}
+                  placeholder="Ex: (11) 98888-7777"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Profissional *
+                  </label>
+                  <select
+                    value={newProId}
+                    onChange={(e) => setNewProId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
+                  >
+                    {professionals.filter((p) => p.active).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Serviço *
+                  </label>
+                  <select
+                    value={newServiceId}
+                    onChange={(e) => setNewServiceId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
+                  >
+                    {services.filter((s) => s.active).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({formatCurrency(s.price)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Data
+                  </label>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Horário Disponível
+                  </label>
+                  <select
+                    value={newTime}
+                    onChange={(e) => setNewTime(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
+                  >
+                    {manualAvailableSlots.length === 0 ? (
+                      <option value="09:00">09:00 (Padrão)</option>
+                    ) : (
+                      manualAvailableSlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Observações
+                </label>
+                <textarea
+                  rows={2}
+                  value={newNotes}
+                  onChange={(e) => setNewNotes(e.target.value)}
+                  placeholder="Instruções ou preferências do cliente..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all"
+                >
+                  Confirmar Agendamento
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* CHECKOUT / COMPLETION MODAL */}
+      {checkoutApt && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  Caixa & Conclusão de Atendimento
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Cliente: <span className="font-bold text-slate-900">{checkoutApt.clientName}</span>
+                </p>
+              </div>
+              <button
+                onClick={() => setCheckoutApt(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Service Item Summary */}
+            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1.5 text-xs">
+              <div className="flex justify-between font-semibold text-slate-800">
+                <span>Serviço: {getService(checkoutApt.serviceId)?.name}</span>
+                <span className="font-bold text-slate-900">{formatCurrency(checkoutApt.price)}</span>
+              </div>
+              <div className="flex justify-between text-slate-500 text-[11px]">
+                <span>Profissional: {getPro(checkoutApt.professionalId)?.name}</span>
+                <span>Comissão estimada: {getPro(checkoutApt.professionalId)?.commissionRate}%</span>
+              </div>
+            </div>
+
+            {/* Add Products to Checkout Bill */}
+            <div className="space-y-3">
+              <label className="block text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <ShoppingBag className="w-4 h-4 text-amber-500" />
+                Anexar Produtos do Estoque ao Pedido (Opcional):
+              </label>
+
+              <div className="flex gap-2">
+                <select
+                  value={productToSelectId}
+                  onChange={(e) => setProductToSelectId(e.target.value)}
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none"
+                >
+                  <option value="">Selecione um produto para adicionar...</option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} - {formatCurrency(p.sellingPrice)} (Estoque: {p.stock})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddProductToCheckout}
+                  className="bg-slate-900 text-white font-bold text-xs px-3 py-2 rounded-xl flex items-center gap-1 hover:bg-slate-800"
+                >
+                  <Plus className="w-4 h-4" />
+                  Adicionar
+                </button>
+              </div>
+
+              {/* List of Attached Products */}
+              {selectedProductsToAttach.length > 0 && (
+                <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/50">
+                  {selectedProductsToAttach.map((item) => (
+                    <div
+                      key={item.productId}
+                      className="flex items-center justify-between text-xs font-medium text-slate-800"
+                    >
+                      <span>
+                        {item.quantity}x {item.productName}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">
+                          {formatCurrency(item.quantity * item.unitPrice)}
+                        </span>
+                        <button
+                          onClick={() => handleRemoveProductFromCheckout(item.productId)}
+                          className="text-rose-500 hover:text-rose-700"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Payment Method Selector */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-900">
+                Forma de Pagamento:
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { id: 'pix', label: 'PIX' },
+                  { id: 'credit', label: 'Cartão Crédito' },
+                  { id: 'debit', label: 'Cartão Débito' },
+                  { id: 'cash', label: 'Dinheiro' }
+                ].map((pm) => (
+                  <button
+                    key={pm.id}
+                    type="button"
+                    onClick={() => setCheckoutPaymentMethod(pm.id as PaymentMethod)}
+                    className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                      checkoutPaymentMethod === pm.id
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pm.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Total Calculation */}
+            {(() => {
+              const productTotal = selectedProductsToAttach.reduce(
+                (acc, curr) => acc + curr.quantity * curr.unitPrice,
+                0
+              );
+              const grandTotal = checkoutApt.price + productTotal;
+
+              return (
+                <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <span className="text-xs text-slate-400 block">Total a Cobrar</span>
+                    <span className="text-xl font-extrabold text-amber-400">
+                      {formatCurrency(grandTotal)}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={handleFinalizeCheckout}
+                    className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all"
+                  >
+                    Confirmar Recebimento
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

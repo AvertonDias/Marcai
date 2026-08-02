@@ -1,0 +1,433 @@
+import {
+  collection,
+  doc,
+  setDoc,
+  getDocs,
+  deleteDoc,
+  onSnapshot,
+  getDoc
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { EMPTY_SALON_CONFIG } from './storage';
+import {
+  SalonConfig,
+  Professional,
+  Service,
+  Product,
+  Appointment,
+  FinancialRecord,
+  Client,
+  StockTransaction
+} from '../types';
+import {
+  INITIAL_SALON_CONFIG,
+  INITIAL_PROFESSIONALS,
+  INITIAL_SERVICES,
+  INITIAL_PRODUCTS,
+  INITIAL_APPOINTMENTS,
+  INITIAL_FINANCIAL_RECORDS,
+  INITIAL_CLIENTS,
+  INITIAL_STOCK_TRANSACTIONS
+} from '../data/mockData';
+
+// Firestore collection paths
+const PATHS = {
+  CONFIG: 'config',
+  PROFESSIONALS: 'professionals',
+  SERVICES: 'services',
+  PRODUCTS: 'products',
+  APPOINTMENTS: 'appointments',
+  FINANCIAL: 'financial',
+  CLIENTS: 'clients',
+  STOCK_TX: 'stockTransactions'
+};
+
+const getCol = (salonId: string, pathName: string) => {
+  const isDemo = !salonId || salonId === 'demo' || salonId === 'default';
+  if (isDemo) {
+    return collection(db, 'demo_data', 'demo', pathName);
+  }
+  return collection(db, 'salons', salonId, pathName);
+};
+
+const getDocRef = (salonId: string, pathName: string, docId: string) => {
+  const isDemo = !salonId || salonId === 'demo' || salonId === 'default';
+  if (isDemo) {
+    return doc(db, 'demo_data', 'demo', pathName, docId);
+  }
+  return doc(db, 'salons', salonId, pathName, docId);
+};
+
+/**
+ * Seed Firestore with initial data for a specific salon if empty.
+ * Demo accounts get sample appointments/financials.
+ * Registered user accounts get a clean slate for their own salon.
+ */
+export async function seedInitialFirestoreDataIfEmpty(
+  salonId: string = 'default',
+  userInfo?: { email?: string | null; displayName?: string | null }
+) {
+  try {
+    const isDemo = !salonId || salonId === 'default' || salonId === 'demo';
+
+    if (isDemo) {
+      const configSnap = await getDocs(getCol('demo', PATHS.CONFIG));
+      if (configSnap.empty) {
+        // Seed Config only if demo data doesn't exist yet
+        await setDoc(getDocRef('demo', PATHS.CONFIG, 'salon'), INITIAL_SALON_CONFIG);
+
+        for (const pro of INITIAL_PROFESSIONALS) {
+          await setDoc(getDocRef('demo', PATHS.PROFESSIONALS, pro.id), pro);
+        }
+        for (const srv of INITIAL_SERVICES) {
+          await setDoc(getDocRef('demo', PATHS.SERVICES, srv.id), srv);
+        }
+        for (const prod of INITIAL_PRODUCTS) {
+          await setDoc(getDocRef('demo', PATHS.PRODUCTS, prod.id), prod);
+        }
+        for (const apt of INITIAL_APPOINTMENTS) {
+          await setDoc(getDocRef('demo', PATHS.APPOINTMENTS, apt.id), apt);
+        }
+        for (const fin of INITIAL_FINANCIAL_RECORDS) {
+          await setDoc(getDocRef('demo', PATHS.FINANCIAL, fin.id), fin);
+        }
+        for (const cli of INITIAL_CLIENTS) {
+          await setDoc(getDocRef('demo', PATHS.CLIENTS, cli.id), cli);
+        }
+        for (const tx of INITIAL_STOCK_TRANSACTIONS) {
+          await setDoc(getDocRef('demo', PATHS.STOCK_TX, tx.id), tx);
+        }
+      }
+    } else {
+      // Registered User Salon: create clean config if not exists
+      const configSnap = await getDocs(getCol(salonId, PATHS.CONFIG));
+      if (configSnap.empty) {
+        const userSalonName = userInfo?.displayName
+          ? `Salão de ${userInfo.displayName}`
+          : userInfo?.email
+            ? `Salão de ${userInfo.email.split('@')[0]}`
+            : 'Meu Salão de Beleza';
+
+        const initialCfg: SalonConfig = {
+          name: userSalonName,
+          slogan: 'Gestão Inteligente & Agendamento',
+          phone: '',
+          whatsapp: '',
+          address: '',
+          pixKey: '',
+          logoUrl: '',
+          primaryColor: '#f59e0b',
+          primaryColorHover: '#d97706',
+          secondaryColor: '#1f2937',
+          allowMultiPro: true,
+          allowProInvites: true
+        };
+
+        await setDoc(getDocRef(salonId, PATHS.CONFIG, 'salon'), initialCfg);
+      }
+
+      // Ensure registered salon has at least 1 professional (the owner)
+      const proSnap = await getDocs(getCol(salonId, PATHS.PROFESSIONALS));
+      if (proSnap.empty) {
+        const ownerPro: Professional = {
+          id: `pro-${salonId}`,
+          name: userInfo?.displayName || (userInfo?.email ? userInfo.email.split('@')[0] : 'Profissional Principal'),
+          role: 'Proprietário(a)',
+          email: userInfo?.email || '',
+          phone: '',
+          avatar: '',
+          bio: 'Responsável pelo atendimento',
+          commissionRate: 100,
+          workingDays: [1, 2, 3, 4, 5, 6],
+          workStart: '08:00',
+          workEnd: '19:00',
+          serviceIds: [],
+          active: true
+        };
+        await setDoc(getDocRef(salonId, PATHS.PROFESSIONALS, ownerPro.id), ownerPro);
+      }
+    }
+  } catch (error) {
+    console.warn('Initial seeding check error (using default rules):', error);
+  }
+}
+
+/**
+ * Clear mock/demo operational records (appointments, financial, clients, stock tx)
+ * so a registered user can start completely clean for their own salon.
+ */
+export async function clearSalonDemoDataInFirestore(salonId: string) {
+  if (!salonId || salonId === 'demo' || salonId === 'default') return;
+  try {
+    const collectionsToClear = [
+      PATHS.APPOINTMENTS,
+      PATHS.FINANCIAL,
+      PATHS.CLIENTS,
+      PATHS.STOCK_TX
+    ];
+    for (const pathName of collectionsToClear) {
+      const snap = await getDocs(getCol(salonId, pathName));
+      for (const docItem of snap.docs) {
+        await deleteDoc(doc(db, 'salons', salonId, pathName, docItem.id));
+      }
+    }
+  } catch (e) {
+    console.error('Error clearing salon demo data in Firestore:', e);
+  }
+}
+
+/**
+ * Firestore Realtime Listeners for a specific salonId
+ */
+export function subscribeToSalonData(
+  salonId: string = 'default',
+  callbacks: {
+    onConfig: (config: SalonConfig) => void;
+    onProfessionals: (pros: Professional[]) => void;
+    onServices: (srvs: Service[]) => void;
+    onProducts: (prods: Product[]) => void;
+    onAppointments: (apts: Appointment[]) => void;
+    onFinancial: (fin: FinancialRecord[]) => void;
+    onClients: (clients: Client[]) => void;
+    onStockTx: (txs: StockTransaction[]) => void;
+  }
+) {
+  const isDemo = salonId === 'default' || salonId === 'demo';
+  const unsubscribes: (() => void)[] = [];
+
+  // Config listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.CONFIG),
+      (snapshot) => {
+        if (!snapshot.empty) {
+          const docData = snapshot.docs[0].data() as SalonConfig;
+          callbacks.onConfig(docData);
+        } else if (isDemo) {
+          callbacks.onConfig(INITIAL_SALON_CONFIG);
+        } else {
+          callbacks.onConfig(EMPTY_SALON_CONFIG);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.CONFIG}`)
+    )
+  );
+
+  // Professionals listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.PROFESSIONALS),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Professional));
+        if (isDemo && list.length === 0) {
+          callbacks.onProfessionals(INITIAL_PROFESSIONALS);
+        } else {
+          callbacks.onProfessionals(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.PROFESSIONALS}`)
+    )
+  );
+
+  // Services listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.SERVICES),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Service));
+        if (isDemo && list.length === 0) {
+          callbacks.onServices(INITIAL_SERVICES);
+        } else {
+          callbacks.onServices(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.SERVICES}`)
+    )
+  );
+
+  // Products listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.PRODUCTS),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Product));
+        if (isDemo && list.length === 0) {
+          callbacks.onProducts(INITIAL_PRODUCTS);
+        } else {
+          callbacks.onProducts(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.PRODUCTS}`)
+    )
+  );
+
+  // Appointments listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.APPOINTMENTS),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Appointment));
+        if (isDemo && list.length === 0) {
+          callbacks.onAppointments(INITIAL_APPOINTMENTS);
+        } else {
+          callbacks.onAppointments(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.APPOINTMENTS}`)
+    )
+  );
+
+  // Financial listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.FINANCIAL),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as FinancialRecord));
+        if (isDemo && list.length === 0) {
+          callbacks.onFinancial(INITIAL_FINANCIAL_RECORDS);
+        } else {
+          callbacks.onFinancial(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.FINANCIAL}`)
+    )
+  );
+
+  // Clients listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.CLIENTS),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Client));
+        if (isDemo && list.length === 0) {
+          callbacks.onClients(INITIAL_CLIENTS);
+        } else {
+          callbacks.onClients(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.CLIENTS}`)
+    )
+  );
+
+  // Stock Transactions listener
+  unsubscribes.push(
+    onSnapshot(
+      getCol(salonId, PATHS.STOCK_TX),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as StockTransaction));
+        if (isDemo && list.length === 0) {
+          callbacks.onStockTx(INITIAL_STOCK_TRANSACTIONS);
+        } else {
+          callbacks.onStockTx(list);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.STOCK_TX}`)
+    )
+  );
+
+  return () => {
+    unsubscribes.forEach((unsub) => unsub());
+  };
+}
+
+/**
+ * Single Firestore Writers
+ */
+export async function saveConfigToFirestore(config: SalonConfig, salonId: string = 'default') {
+  try {
+    const cleanConfig = JSON.parse(JSON.stringify(config));
+    await setDoc(getDocRef(salonId, PATHS.CONFIG, 'salon'), cleanConfig);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.CONFIG}/salon`);
+  }
+}
+
+export async function saveProfessionalToFirestore(pro: Professional, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.PROFESSIONALS, pro.id), pro);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PROFESSIONALS}/${pro.id}`);
+  }
+}
+
+export async function deleteProfessionalFromFirestore(proId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.PROFESSIONALS, proId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PROFESSIONALS}/${proId}`);
+  }
+}
+
+export async function saveServiceToFirestore(srv: Service, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.SERVICES, srv.id), srv);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.SERVICES}/${srv.id}`);
+  }
+}
+
+export async function saveProductToFirestore(prod: Product, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.PRODUCTS, prod.id), prod);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PRODUCTS}/${prod.id}`);
+  }
+}
+
+export async function saveAppointmentToFirestore(apt: Appointment, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.APPOINTMENTS, apt.id), apt);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.APPOINTMENTS}/${apt.id}`);
+  }
+}
+
+export async function saveFinancialToFirestore(fin: FinancialRecord, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.FINANCIAL, fin.id), fin);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.FINANCIAL}/${fin.id}`);
+  }
+}
+
+export async function saveClientToFirestore(client: Client, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.CLIENTS, client.id), client);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.CLIENTS}/${client.id}`);
+  }
+}
+
+export async function saveStockTxToFirestore(tx: StockTransaction, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.STOCK_TX, tx.id), tx);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.STOCK_TX}/${tx.id}`);
+  }
+}
+
+export async function linkProfessionalAccount(email: string, salonId: string, proId: string) {
+  if (!email) return;
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    const docRef = doc(db, 'professional_accounts', cleanEmail);
+    await setDoc(docRef, { salonId, proId, email: cleanEmail });
+  } catch (e) {
+    console.error('Error linking professional account:', e);
+  }
+}
+
+export async function getLinkedProfessionalAccount(email: string) {
+  if (!email) return null;
+  try {
+    const cleanEmail = email.trim().toLowerCase();
+    const docRef = doc(db, 'professional_accounts', cleanEmail);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      return snap.data() as { salonId: string; proId: string; email: string };
+    }
+  } catch (e) {
+    console.error('Error getting linked professional account:', e);
+  }
+  return null;
+}

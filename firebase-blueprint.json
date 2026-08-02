@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "SalonConfig": {
+      "title": "SalonConfig",
+      "description": "Configuration settings and branding for the salon app",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "slogan": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "whatsapp": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 200 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "allowMultiPro": { "type": "boolean" },
+        "pixKey": { "type": "string", "maxLength": 100 },
+        "primaryColor": { "type": "string", "maxLength": 20 },
+        "primaryColorHover": { "type": "string", "maxLength": 20 },
+        "secondaryColor": { "type": "string", "maxLength": 20 },
+        "secondaryColorHover": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["name", "phone", "address", "allowMultiPro"]
+    },
+    "Professional": {
+      "title": "Professional",
+      "description": "Beauty salon staff or professional",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 100 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "email": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "commissionRate": { "type": "number" },
+        "workingDays": { "type": "array" },
+        "workStart": { "type": "string", "maxLength": 10 },
+        "workEnd": { "type": "string", "maxLength": 10 },
+        "breakStart": { "type": "string", "maxLength": 10 },
+        "breakEnd": { "type": "string", "maxLength": 10 },
+        "serviceIds": { "type": "array" },
+        "active": { "type": "boolean" },
+        "password": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["name", "role", "email", "phone", "commissionRate", "active"]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Salon service offering",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 50 },
+        "durationMinutes": { "type": "number" },
+        "price": { "type": "number" },
+        "description": { "type": "string", "maxLength": 500 },
+        "professionalIds": { "type": "array" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["name", "category", "durationMinutes", "price", "active"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Booked service appointment",
+      "type": "object",
+      "properties": {
+        "clientName": { "type": "string", "maxLength": 100 },
+        "clientPhone": { "type": "string", "maxLength": 30 },
+        "clientEmail": { "type": "string", "maxLength": 100 },
+        "serviceId": { "type": "string", "maxLength": 100 },
+        "professionalId": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "durationMinutes": { "type": "number" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "maxLength": 30 },
+        "paymentMethod": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "itemsPurchased": { "type": "array" },
+        "commissionAmount": { "type": "number" },
+        "isPaid": { "type": "boolean" }
+      },
+      "required": ["clientName", "clientPhone", "serviceId", "professionalId", "date", "time", "durationMinutes", "price", "status", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Retail or stock product",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 50 },
+        "sku": { "type": "string", "maxLength": 50 },
+        "costPrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "minStockAlert": { "type": "number" },
+        "brand": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["name", "category", "sku", "costPrice", "sellingPrice", "stock"]
+    },
+    "StockTransaction": {
+      "title": "StockTransaction",
+      "description": "Log of product stock movements",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 100 },
+        "productName": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "maxLength": 30 },
+        "quantity": { "type": "number" },
+        "date": { "type": "string", "maxLength": 50 },
+        "note": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["productId", "productName", "type", "quantity", "date"]
+    },
+    "FinancialRecord": {
+      "title": "FinancialRecord",
+      "description": "Revenue or expense record",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 50 },
+        "description": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "paymentMethod": { "type": "string", "maxLength": 30 },
+        "relatedAppointmentId": { "type": "string", "maxLength": 100 },
+        "professionalId": { "type": "string", "maxLength": 100 }
+      },
+      "required": ["type", "category", "description", "amount", "date", "paymentMethod"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Registered customer profile",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "totalVisits": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "lastVisit": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["name", "phone", "totalVisits", "totalSpent", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/{configId}": {
+      "schema": "SalonConfig",
+      "description": "Salon branding and settings config"
+    },
+    "/professionals/{professionalId}": {
+      "schema": "Professional",
+      "description": "Staff and professionals list"
+    },
+    "/services/{serviceId}": {
+      "schema": "Service",
+      "description": "Salon services"
+    },
+    "/appointments/{appointmentId}": {
+      "schema": "Appointment",
+      "description": "Booked appointments"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Stock products"
+    },
+    "/stockTransactions/{txId}": {
+      "schema": "StockTransaction",
+      "description": "Product stock inventory movements"
+    },
+    "/financial/{recordId}": {
+      "schema": "FinancialRecord",
+      "description": "Financial cash flow records"
+    },
+    "/clients/{clientId}": {
+      "schema": "Client",
+      "description": "Client roster"
+    }
+  }
+}

@@ -1,0 +1,146 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny rule
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Validation for SalonConfig
+    function isValidSalonConfig(data) {
+      return data.name is string && data.name.size() <= 100
+        && data.phone is string && data.phone.size() <= 30
+        && data.address is string && data.address.size() <= 200
+        && data.allowMultiPro is bool;
+    }
+
+    match /config/{configId} {
+      allow read: if isValidId(configId);
+      allow write: if isValidId(configId) && isValidSalonConfig(incoming());
+    }
+
+    // Validation for Professional
+    function isValidProfessional(data) {
+      return data.name is string && data.name.size() <= 100
+        && data.role is string && data.role.size() <= 100
+        && data.email is string && data.email.size() <= 100
+        && data.phone is string && data.phone.size() <= 30
+        && data.commissionRate is number
+        && data.active is bool;
+    }
+
+    match /professionals/{professionalId} {
+      allow read: if isValidId(professionalId);
+      allow write: if isValidId(professionalId) && isValidProfessional(incoming());
+    }
+
+    // Validation for Service
+    function isValidService(data) {
+      return data.name is string && data.name.size() <= 100
+        && data.category is string && data.category.size() <= 50
+        && data.durationMinutes is number && data.durationMinutes > 0
+        && data.price is number && data.price >= 0
+        && data.active is bool;
+    }
+
+    match /services/{serviceId} {
+      allow read: if isValidId(serviceId);
+      allow write: if isValidId(serviceId) && isValidService(incoming());
+    }
+
+    // Validation for Appointment
+    function isValidAppointment(data) {
+      return data.clientName is string && data.clientName.size() <= 100
+        && data.clientPhone is string && data.clientPhone.size() <= 30
+        && data.serviceId is string && data.serviceId.size() <= 100
+        && data.professionalId is string && data.professionalId.size() <= 100
+        && data.date is string && data.date.size() <= 20
+        && data.time is string && data.time.size() <= 10
+        && data.durationMinutes is number && data.durationMinutes > 0
+        && data.price is number && data.price >= 0
+        && data.status is string && data.status.size() <= 30;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if isValidId(appointmentId);
+      allow create: if isValidId(appointmentId) && isValidAppointment(incoming());
+      allow update, delete: if isValidId(appointmentId);
+    }
+
+    // Validation for Product
+    function isValidProduct(data) {
+      return data.name is string && data.name.size() <= 100
+        && data.category is string && data.category.size() <= 50
+        && data.sku is string && data.sku.size() <= 50
+        && data.costPrice is number && data.costPrice >= 0
+        && data.sellingPrice is number && data.sellingPrice >= 0
+        && data.stock is number;
+    }
+
+    match /products/{productId} {
+      allow read: if isValidId(productId);
+      allow write: if isValidId(productId) && isValidProduct(incoming());
+    }
+
+    // Validation for StockTransaction
+    function isValidStockTransaction(data) {
+      return data.productId is string && data.productId.size() <= 100
+        && data.productName is string && data.productName.size() <= 100
+        && data.type is string && data.type.size() <= 30
+        && data.quantity is number
+        && data.date is string;
+    }
+
+    match /stockTransactions/{txId} {
+      allow read: if isValidId(txId);
+      allow write: if isValidId(txId) && isValidStockTransaction(incoming());
+    }
+
+    // Validation for FinancialRecord
+    function isValidFinancialRecord(data) {
+      return data.type is string && data.type.size() <= 20
+        && data.category is string && data.category.size() <= 50
+        && data.description is string && data.description.size() <= 200
+        && data.amount is number
+        && data.date is string && data.date.size() <= 20
+        && data.paymentMethod is string && data.paymentMethod.size() <= 30;
+    }
+
+    match /financial/{recordId} {
+      allow read: if isValidId(recordId);
+      allow write: if isValidId(recordId) && isValidFinancialRecord(incoming());
+    }
+
+    // Validation for Client
+    function isValidClient(data) {
+      return data.name is string && data.name.size() <= 100
+        && data.phone is string && data.phone.size() <= 30
+        && data.totalVisits is number
+        && data.totalSpent is number
+        && data.createdAt is string;
+    }
+
+    match /clients/{clientId} {
+      allow read: if isValidId(clientId);
+      allow write: if isValidId(clientId) && isValidClient(incoming());
+    }
+  }
+}

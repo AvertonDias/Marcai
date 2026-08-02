@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+/* Garante que o ícone de relógio nativo nos inputs de hora esteja sempre visível e com alto contraste */
+input[type="time"]::-webkit-calendar-picker-indicator {
+  opacity: 1 !important;
+  display: block !important;
+  cursor: pointer;
+  background-size: contain;
+  transition: filter 0.2s, transform 0.1s;
+}
+
+input[type="time"]::-webkit-calendar-picker-indicator:hover {
+  transform: scale(1.1);
+}
+
+/* Para inputs claros (tema claro): relógio escuro */
+input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(0) brightness(0.2) contrast(2);
+}
+
+/* Para inputs em tema escuro (texto branco ou fundo escuro): relógio claro de alta visibilidade */
+.dark input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="time"].text-white::-webkit-calendar-picker-indicator,
+input[type="time"][class*="text-white"]::-webkit-calendar-picker-indicator,
+input[type="time"][class*="bg-slate-950"]::-webkit-calendar-picker-indicator,
+input[type="time"][class*="bg-slate-900"]::-webkit-calendar-picker-indicator {
+  filter: invert(1) brightness(1.5) contrast(1.5) !important;
+}

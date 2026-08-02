@@ -1,0 +1,224 @@
+import React, { useState } from 'react';
+import { UserCheck, Search, Phone, Mail, PlusCircle, MessageCircle, Calendar } from 'lucide-react';
+import { Client, SalonConfig } from '../types';
+import { formatCurrency, formatDateBR, formatWhatsAppNumber } from '../utils/storage';
+import { formatPhone } from '../utils/phoneMask';
+
+interface ClientsViewProps {
+  clients: Client[];
+  salonConfig: SalonConfig;
+  onAddClient: (client: Client) => void;
+}
+
+export const ClientsView: React.FC<ClientsViewProps> = ({
+  clients = [],
+  salonConfig,
+  onAddClient
+}) => {
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+
+  const [name, setName] = useState<string>('');
+  const [phone, setPhone] = useState<string>('');
+  const [email, setEmail] = useState<string>('');
+  const [notes, setNotes] = useState<string>('');
+
+  const filteredClients = clients.filter((c) => {
+    return (
+      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.phone.includes(searchTerm)
+    );
+  });
+
+  const handleCreateClient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name || !phone) return;
+
+    const newCli: Client = {
+      id: 'cli-' + Date.now(),
+      name,
+      phone,
+      email,
+      notes,
+      totalVisits: 0,
+      totalSpent: 0,
+      createdAt: new Date().toISOString().split('T')[0]
+    };
+
+    onAddClient(newCli);
+    setIsModalOpen(false);
+    setName('');
+    setPhone('');
+    setEmail('');
+    setNotes('');
+  };
+
+  const getWhatsAppLink = (cliPhone: string, cliName: string) => {
+    const formattedPhone = formatWhatsAppNumber(cliPhone);
+    const msg = `Olá, ${cliName}! Tudo bem? Passando para te convidar para agendar seu próximo horário conosco no ${salonConfig.name}!`;
+    return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <UserCheck className="w-5 h-5 text-amber-500" />
+            Gestão de Clientes (CRM)
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Histórico de visitas, preferências pessoais e contato direto via WhatsApp
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsModalOpen(true)}
+          className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
+        >
+          <PlusCircle className="w-4 h-4 text-amber-400" />
+          Novo Cliente
+        </button>
+      </div>
+
+      {/* Search Bar */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Buscar cliente por nome ou número de telefone..."
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-amber-500"
+          />
+        </div>
+      </div>
+
+      {/* Client List */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filteredClients.map((client) => (
+          <div
+            key={client.id}
+            className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 hover:shadow-md transition-shadow"
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">{client.name}</h3>
+                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                  <Phone className="w-3.5 h-3.5 text-amber-500" />
+                  {client.phone}
+                </p>
+              </div>
+
+              <a
+                href={getWhatsAppLink(client.phone, client.name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1.5 rounded-xl border border-emerald-200 transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp
+              </a>
+            </div>
+
+            {client.notes && (
+              <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 italic">
+                "{client.notes}"
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
+              <div>
+                <span className="text-[10px] text-slate-400 block font-medium">Total Visitas</span>
+                <span className="font-bold text-slate-900">{client.totalVisits} atendimentos</span>
+              </div>
+
+              <div>
+                <span className="text-[10px] text-slate-400 block font-medium">Total Investido</span>
+                <span className="font-bold text-emerald-600">{formatCurrency(client.totalSpent)}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* ADD CLIENT MODAL */}
+      {isModalOpen && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900">Novo Cliente</h3>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateClient} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nome Completo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex: Maria das Dores"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Telefone / WhatsApp *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(formatPhone(e.target.value))}
+                  placeholder="Ex: (11) 98888-7777"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Observações / Preferências
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Ex: Prefere corte degradê alto, toma café expresso..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all"
+                >
+                  Salvar Cliente
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

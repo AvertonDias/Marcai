@@ -1,10 +1,11 @@
 import React from 'react';
 import { InventoryView } from '../components/InventoryView';
-import { Product, StockTransaction } from '../types';
+import { Product, StockTransaction, SalonConfig } from '../types';
 
 interface InventoryPageProps {
   products: Product[];
   stockTransactions: StockTransaction[];
+  salonConfig?: SalonConfig;
   salonId?: string;
   onAddProduct: (prod: Product) => void;
   onUpdateProduct: (prod: Product) => void;

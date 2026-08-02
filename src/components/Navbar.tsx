@@ -115,7 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {isTeamMember ? (
           <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-bold gap-2">
             <Users className="w-3.5 h-3.5 text-purple-400" />
-            <span>Perfil Profissional: {salonConfig.name || 'Salão'}</span>
+            <span>Perfil Profissional: {salonConfig?.name || 'Salão'}</span>
           </div>
         ) : (
           <div className="hidden lg:flex items-center gap-1.5 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
@@ -241,7 +241,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isTeamMember ? (
               <div className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-bold">
                 <Users className="w-4 h-4 text-purple-400" />
-                <span>Perfil Profissional: {salonConfig.name || 'Salão'}</span>
+                <span>Perfil Profissional: {salonConfig?.name || 'Salão'}</span>
               </div>
             ) : (
               <>

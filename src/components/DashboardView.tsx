@@ -15,6 +15,17 @@ import {
   Scissors
 } from 'lucide-react';
 import {
+  ResponsiveContainer,
+  ComposedChart,
+  Area,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend
+} from 'recharts';
+import {
   Appointment,
   Product,
   Professional,
@@ -60,6 +71,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Compute Pending Commissions for Completed appointments
   const totalCommissionsToday = completedToday.reduce((acc, curr) => acc + (curr.commissionAmount || 0), 0);
+
+  // Compute Last 7 Days Revenue & Appointments Volume for Recharts
+  const last7DaysData = React.useMemo(() => {
+    const data = [];
+    const baseDate = new Date();
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(baseDate);
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+
+      const dayApts = appointments.filter((apt) => apt.date === dateStr);
+      const completedApts = dayApts.filter((apt) => apt.status === 'completed');
+
+      const dayRevenue = completedApts.reduce((acc, curr) => {
+        const srvTotal = curr.price || 0;
+        const prodTotal = curr.itemsPurchased?.reduce((pAcc, item) => pAcc + (item.quantity * item.unitPrice), 0) || 0;
+        return acc + srvTotal + prodTotal;
+      }, 0);
+
+      const parts = dateStr.split('-');
+      const label = `${parts[2]}/${parts[1]}`;
+
+      data.push({
+        date: dateStr,
+        label,
+        receita: dayRevenue,
+        agendamentos: dayApts.length,
+        concluidos: completedApts.length
+      });
+    }
+    return data;
+  }, [appointments]);
 
   const getService = (id: string) => services.find((s) => s.id === id);
   const getPro = (id: string) => professionals.find((p) => p.id === id);
@@ -189,6 +233,122 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             Produtos com estoque baixo
             <ArrowRight className="w-3 h-3" />
           </p>
+        </div>
+      </div>
+
+      {/* Recharts Chart Section: 7-Day Revenue & Appointments Volume */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-emerald-600" />
+              Evolução do Salão (Últimos 7 Dias)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Acompanhamento diário do faturamento líquido e do volume de agendamentos realizados
+            </p>
+          </div>
+
+          <div className="flex items-center gap-4 text-xs">
+            <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+              <span className="text-slate-500 block text-[10px]">Total 7 Dias</span>
+              <span className="font-extrabold text-emerald-700 text-sm">
+                {formatCurrency(last7DaysData.reduce((a, b) => a + b.receita, 0))}
+              </span>
+            </div>
+            <div className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+              <span className="text-slate-500 block text-[10px]">Agendamentos</span>
+              <span className="font-extrabold text-amber-700 text-sm">
+                {last7DaysData.reduce((a, b) => a + b.agendamentos, 0)} no total
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="h-72 w-full pt-2">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={last7DaysData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="colorReceita" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 12, fill: '#64748b' }}
+                axisLine={{ stroke: '#e2e8f0' }}
+                tickLine={false}
+              />
+              <YAxis
+                yAxisId="left"
+                orientation="left"
+                tick={{ fontSize: 11, fill: '#10b981' }}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(val) => `R$${val}`}
+              />
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                tick={{ fontSize: 11, fill: '#f59e0b' }}
+                axisLine={false}
+                tickLine={false}
+                allowDecimals={false}
+              />
+              <Tooltip
+                content={({ active, payload, label }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    return (
+                      <div className="bg-slate-900 text-white p-3 rounded-xl shadow-xl text-xs space-y-1.5 border border-slate-800">
+                        <p className="font-bold border-b border-slate-800 pb-1 text-amber-400">
+                          Data: {formatDateBR(data.date)}
+                        </p>
+                        <p className="text-emerald-400 font-semibold flex items-center justify-between gap-4">
+                          <span>Receita Concluída:</span>
+                          <span>{formatCurrency(data.receita)}</span>
+                        </p>
+                        <p className="text-blue-300 flex items-center justify-between gap-4">
+                          <span>Total Agendamentos:</span>
+                          <span>{data.agendamentos}</span>
+                        </p>
+                        <p className="text-slate-400 flex items-center justify-between gap-4">
+                          <span>Concluídos:</span>
+                          <span>{data.concluidos}</span>
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <Legend
+                verticalAlign="top"
+                align="right"
+                wrapperStyle={{ paddingBottom: '10px', fontSize: '12px' }}
+              />
+              <Area
+                yAxisId="left"
+                type="monotone"
+                dataKey="receita"
+                name="Receita (R$)"
+                stroke="#10b981"
+                strokeWidth={2.5}
+                fillOpacity={1}
+                fill="url(#colorReceita)"
+              />
+              <Bar
+                yAxisId="right"
+                dataKey="agendamentos"
+                name="Agendamentos"
+                fill="#f59e0b"
+                radius={[6, 6, 0, 0]}
+                barSize={20}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

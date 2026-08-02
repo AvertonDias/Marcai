@@ -103,7 +103,7 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
             Convite para Profissionais
           </span>
           <h2 className="text-xl sm:text-2xl font-black text-white">
-            Faça parte da equipe de {salonConfig.name || 'nosso Salão'}
+            Faça parte da equipe de {salonConfig?.name || 'nosso Salão'}
           </h2>
           <p className="text-xs text-slate-400">
             Preencha seus dados para cadastrar seu perfil profissional no sistema.
@@ -117,7 +117,7 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
             </div>
             <h3 className="text-lg font-bold text-white">Cadastro Concluído!</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Você já foi cadastrado na equipe do <strong>{salonConfig.name || 'Salão'}</strong>!
+              Você já foi cadastrado na equipe do <strong>{salonConfig?.name || 'Salão'}</strong>!
             </p>
 
             {currentUser ? (
@@ -261,7 +261,7 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
                 Atenção! O e-mail <strong className="text-amber-400">{email}</strong> já possui um cadastro ativo no aplicativo.
               </p>
               <p className="text-xs text-slate-400 leading-relaxed px-1">
-                Ao aceitar este convite, os dados de seu perfil de profissional serão substituídos pelos dados do salão <strong className="text-white">{salonConfig.name || 'que enviou o convite'}</strong>.
+                Ao aceitar este convite, os dados de seu perfil de profissional serão substituídos pelos dados do salão <strong className="text-white">{salonConfig?.name || 'que enviou o convite'}</strong>.
               </p>
             </div>
 

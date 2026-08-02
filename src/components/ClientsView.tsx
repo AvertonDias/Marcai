@@ -55,7 +55,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
   const getWhatsAppLink = (cliPhone: string, cliName: string) => {
     const formattedPhone = formatWhatsAppNumber(cliPhone);
-    const msg = `Olá, ${cliName}! Tudo bem? Passando para te convidar para agendar seu próximo horário conosco no ${salonConfig.name}!`;
+    const msg = `Olá, ${cliName}! Tudo bem? Passando para te convidar para agendar seu próximo horário conosco no ${salonConfig?.name || 'nosso Salão'}!`;
     return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(msg)}`;
   };
 

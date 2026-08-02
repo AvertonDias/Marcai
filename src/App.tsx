@@ -977,6 +977,7 @@ export default function App() {
             professionals={professionals}
             appointments={appointments}
             services={services}
+            salonConfig={salonConfig}
             salonId={activeSalonId}
             onAddProfessional={handleAddProfessional}
             onUpdateProfessional={handleUpdateProfessional}
@@ -1013,6 +1014,7 @@ export default function App() {
               services={services}
               clients={clients}
               products={products}
+              salonConfig={salonConfig}
               salonId={activeSalonId}
               onAddAppointment={handleAddAppointment}
               onUpdateAppointment={handleUpdateAppointment}
@@ -1053,6 +1055,7 @@ export default function App() {
             <InventoryPage
               products={products}
               stockTransactions={stockTransactions}
+              salonConfig={salonConfig}
               salonId={activeSalonId}
               onAddProduct={handleAddProduct}
               onUpdateProduct={handleUpdateProduct}

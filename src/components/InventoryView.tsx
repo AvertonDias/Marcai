@@ -20,14 +20,17 @@ import {
   ProductCategory,
   StockTransaction,
   PaymentMethod,
-  Client
+  Client,
+  SalonConfig
 } from '../types';
 import { formatCurrency } from '../utils/storage';
+import { PixPaymentDisplay } from './PixPaymentDisplay';
 
 interface InventoryViewProps {
   products: Product[];
   clients: Client[];
   stockTransactions: StockTransaction[];
+  salonConfig?: SalonConfig;
   onAddProduct: (prod: Product) => void;
   onUpdateProduct: (prod: Product) => void;
   onStockMovement: (
@@ -47,6 +50,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   products = [],
   clients = [],
   stockTransactions = [],
+  salonConfig,
   onAddProduct,
   onUpdateProduct,
   onStockMovement,
@@ -715,21 +719,32 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 0
               );
               return (
-                <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <span className="text-xs text-slate-400 block">Total a Pagar</span>
-                    <span className="text-xl font-extrabold text-amber-400">
-                      {formatCurrency(total)}
-                    </span>
-                  </div>
+                <div className="space-y-3">
+                  {posPaymentMethod === 'pix' && (
+                    <PixPaymentDisplay
+                      amount={total}
+                      salonName={salonConfig?.name || 'Salão de Beleza'}
+                      pixKey={salonConfig?.pixKey}
+                      clientName={posClientName || 'Cliente Venda Direta'}
+                    />
+                  )}
 
-                  <button
-                    disabled={posCart.length === 0}
-                    onClick={handleFinalizePos}
-                    className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all"
-                  >
-                    Finalizar Venda
-                  </button>
+                  <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <span className="text-xs text-slate-400 block">Total a Pagar</span>
+                      <span className="text-xl font-extrabold text-amber-400">
+                        {formatCurrency(total)}
+                      </span>
+                    </div>
+
+                    <button
+                      disabled={posCart.length === 0}
+                      onClick={handleFinalizePos}
+                      className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all"
+                    >
+                      Finalizar Venda
+                    </button>
+                  </div>
                 </div>
               );
             })()}

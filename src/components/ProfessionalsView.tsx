@@ -11,7 +11,8 @@ import {
   Trash2,
   Lock,
   Copy,
-  ExternalLink
+  ExternalLink,
+  Smartphone
 } from 'lucide-react';
 import { Professional, Service, SalonConfig, DailySchedule } from '../types';
 import { formatCurrency, generateQrCodeDataUrl } from '../utils/storage';
@@ -20,6 +21,7 @@ import { RoleSelector } from './RoleSelector';
 import { WorkScheduleSelector } from './WorkScheduleSelector';
 import { WorkTypeCommissionSelector } from './WorkTypeCommissionSelector';
 import { ImageUploadInput } from './ImageUploadInput';
+import { WhatsAppPairingModal } from './WhatsAppPairingModal';
 
 interface ProfessionalsViewProps {
   professionals: Professional[];
@@ -49,6 +51,9 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
   // QR Code Modal State
   const [qrModalPro, setQrModalPro] = useState<Professional | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+
+  // WhatsApp Pairing Modal State
+  const [whatsappModalPro, setWhatsappModalPro] = useState<Professional | null>(null);
 
   // Delete Confirmation State
   const [proToDelete, setProToDelete] = useState<Professional | null>(null);
@@ -292,13 +297,24 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
             {/* Actions Footer */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <button
-                onClick={() => handleOpenQrModal(pro)}
-                className="text-xs font-semibold text-amber-600 hover:text-amber-700 flex items-center gap-1.5"
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                Link & QR Code
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleOpenQrModal(pro)}
+                  className="text-xs font-semibold text-amber-600 hover:text-amber-700 flex items-center gap-1"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  Link
+                </button>
+
+                <button
+                  onClick={() => setWhatsappModalPro(pro)}
+                  className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded-lg border border-emerald-200 flex items-center gap-1 transition-colors"
+                  title="Conectar WhatsApp diretamente como dispositivo"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  WhatsApp
+                </button>
+              </div>
 
               <div className="flex items-center gap-2">
                 <button
@@ -542,6 +558,14 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* WHATSAPP DEVICE PAIRING MODAL */}
+      <WhatsAppPairingModal
+        isOpen={!!whatsappModalPro}
+        onClose={() => setWhatsappModalPro(null)}
+        professionalName={whatsappModalPro?.name}
+        defaultPhone={whatsappModalPro?.phone}
+      />
     </div>
   );
 };

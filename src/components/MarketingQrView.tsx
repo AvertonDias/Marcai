@@ -113,9 +113,9 @@ export const MarketingQrView: React.FC<MarketingQrViewProps> = ({
               AGENDE SEU HORÁRIO ONLINE
             </span>
             <h1 className="text-2xl font-black text-white tracking-tight uppercase">
-              {salonConfig.name || 'Nosso Salão'}
+              {salonConfig?.name || 'Nosso Salão'}
             </h1>
-            {salonConfig.slogan && (
+            {salonConfig?.slogan && (
               <p className="text-xs text-amber-300 font-medium">
                 {salonConfig.slogan}
               </p>

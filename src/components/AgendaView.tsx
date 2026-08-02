@@ -13,7 +13,8 @@ import {
   Plus,
   Trash2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  MessageCircle
 } from 'lucide-react';
 import {
   Appointment,
@@ -21,7 +22,8 @@ import {
   Service,
   Product,
   PaymentMethod,
-  PurchasedProductItem
+  PurchasedProductItem,
+  SalonConfig
 } from '../types';
 import {
   formatCurrency,
@@ -30,14 +32,18 @@ import {
   TODAY_STR,
   generateAvailableTimeSlots
 } from '../utils/storage';
-import { formatPhone } from '../utils/phoneMask';
+import { formatPhone, formatWhatsAppNumber } from '../utils/phoneMask';
+import { generateGoogleCalendarUrl } from '../utils/calendarUtils';
+import { buildWhatsAppMessage, getWhatsAppWebUrl, sendWhatsAppNotification, WhatsAppMessageType } from '../utils/whatsappUtils';
 import { AppointmentStatusBadge } from './DashboardView';
+import { PixPaymentDisplay } from './PixPaymentDisplay';
 
 interface AgendaViewProps {
   appointments: Appointment[];
   professionals: Professional[];
   services: Service[];
   products: Product[];
+  salonConfig?: SalonConfig;
   onAddAppointment: (apt: Appointment) => void;
   onUpdateAppointment: (apt: Appointment) => void;
   onCheckoutAppointment: (
@@ -52,6 +58,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   professionals = [],
   services = [],
   products = [],
+  salonConfig,
   onAddAppointment,
   onUpdateAppointment,
   onCheckoutAppointment
@@ -76,6 +83,11 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [checkoutPaymentMethod, setCheckoutPaymentMethod] = useState<PaymentMethod>('pix');
   const [selectedProductsToAttach, setSelectedProductsToAttach] = useState<PurchasedProductItem[]>([]);
   const [productToSelectId, setProductToSelectId] = useState<string>('');
+
+  // WhatsApp Confirmation Modal State
+  const [whatsappModalApt, setWhatsappModalApt] = useState<Appointment | null>(null);
+  const [whatsappMsgType, setWhatsappMsgType] = useState<WhatsAppMessageType>('confirmation');
+  const [copiedMessage, setCopiedMessage] = useState<boolean>(false);
 
   const allPendingCount = appointments.filter((a) => a.status === 'scheduled').length;
 
@@ -114,6 +126,30 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
   const getService = (id: string) => services.find((s) => s.id === id);
   const getPro = (id: string) => professionals.find((p) => p.id === id);
+
+  const getClientWhatsAppLink = (apt: Appointment) => {
+    const srv = getService(apt.serviceId);
+    const pro = getPro(apt.professionalId);
+    const gCalUrl = generateGoogleCalendarUrl({
+      title: `${srv?.name || 'Atendimento'} - ${salonConfig?.name || 'Salão'}`,
+      description: `Agendamento de ${srv?.name || 'Serviço'} com ${pro?.name || 'Profissional'}.\nCliente: ${apt.clientName}`,
+      location: salonConfig?.address || salonConfig?.name || '',
+      date: apt.date,
+      time: apt.time,
+      durationMinutes: apt.durationMinutes || srv?.durationMinutes || 60
+    });
+
+    const msg = `Olá, ${apt.clientName}! Seu agendamento no ${salonConfig?.name || 'Salão'} está confirmado:
+- *Serviço:* ${srv?.name || 'Serviço'}
+- *Data:* ${formatDateBR(apt.date)} às ${apt.time}
+- *Profissional:* ${pro?.name || 'Salão'}
+
+📅 *Salvar na sua Agenda:*
+${gCalUrl}`;
+
+    const formattedPhone = formatWhatsAppNumber(apt.clientPhone || '');
+    return `https://wa.me/${formattedPhone}?text=${encodeURIComponent(msg)}`;
+  };
 
   // Date Navigation
   const handleDateChange = (days: number) => {
@@ -214,13 +250,56 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => setIsNewModalOpen(true)}
-          className="flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
-        >
-          <PlusCircle className="w-4 h-4" />
-          Novo Agendamento Manual
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const dayApts = filteredAppointments.filter(a => a.status === 'scheduled' && a.clientPhone);
+              if (dayApts.length === 0) {
+                alert('Nenhum agendamento pendente com telefone encontrado para esta data.');
+                return;
+              }
+
+              const confirmSend = window.confirm(
+                `Deseja enviar o lembrete de agendamento para os ${dayApts.length} cliente(s) desta data?`
+              );
+              if (!confirmSend) return;
+
+              let sentCount = 0;
+              for (const apt of dayApts) {
+                const res = await sendWhatsAppNotification({
+                  appointment: apt,
+                  service: getService(apt.serviceId),
+                  professional: getPro(apt.professionalId),
+                  salonConfig,
+                  type: salonConfig?.whatsappReminder24h ? 'reminder_24h' : 'confirmation'
+                });
+                if (res.apiSent) {
+                  sentCount++;
+                } else if (res.url) {
+                  window.open(res.url, '_blank');
+                }
+              }
+
+              if (sentCount > 0) {
+                alert(`Lembretes enviados com sucesso via API para ${sentCount} cliente(s)!`);
+              }
+            }}
+            title="Enviar mensagens de lembrete do WhatsApp para todos os agendados do dia"
+            className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span className="hidden sm:inline">Lembretes do Dia</span>
+          </button>
+
+          <button
+            onClick={() => setIsNewModalOpen(true)}
+            className="flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
+          >
+            <PlusCircle className="w-4 h-4" />
+            Novo Agendamento Manual
+          </button>
+        </div>
       </div>
 
       {/* Date Navigation & Filters Bar */}
@@ -383,6 +462,18 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
                           <AppointmentStatusBadge status={apt.status} />
 
+                          {apt.clientPhone && (
+                            <button
+                              type="button"
+                              onClick={() => setWhatsappModalApt(apt)}
+                              title="Enviar mensagem personalizada pelo WhatsApp"
+                              className="text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>WhatsApp</span>
+                            </button>
+                          )}
+
                           {apt.status === 'scheduled' && (
                             <button
                               onClick={() => onUpdateAppointment({ ...apt, status: 'confirmed' })}
@@ -476,6 +567,18 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
                     <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
                       <AppointmentStatusBadge status={apt.status} />
+
+                      {apt.clientPhone && (
+                        <button
+                          type="button"
+                          onClick={() => setWhatsappModalApt(apt)}
+                          title="Enviar mensagem personalizada pelo WhatsApp"
+                          className="text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 transition-colors flex items-center gap-1 cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>WhatsApp</span>
+                        </button>
+                      )}
 
                       {/* Status Action Buttons */}
                       {apt.status === 'scheduled' && (
@@ -804,23 +907,156 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               const grandTotal = checkoutApt.price + productTotal;
 
               return (
-                <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <span className="text-xs text-slate-400 block">Total a Cobrar</span>
-                    <span className="text-xl font-extrabold text-amber-400">
-                      {formatCurrency(grandTotal)}
-                    </span>
-                  </div>
+                <div className="space-y-3">
+                  {checkoutPaymentMethod === 'pix' && (
+                    <PixPaymentDisplay
+                      amount={grandTotal}
+                      salonName={salonConfig?.name || 'Salão de Beleza'}
+                      pixKey={salonConfig?.pixKey}
+                      clientName={checkoutApt.clientName}
+                    />
+                  )}
 
-                  <button
-                    onClick={handleFinalizeCheckout}
-                    className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all"
-                  >
-                    Confirmar Recebimento
-                  </button>
+                  <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
+                    <div>
+                      <span className="text-xs text-slate-400 block">Total a Cobrar</span>
+                      <span className="text-xl font-extrabold text-amber-400">
+                        {formatCurrency(grandTotal)}
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={handleFinalizeCheckout}
+                      className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all"
+                    >
+                      Confirmar Recebimento
+                    </button>
+                  </div>
                 </div>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* WhatsApp Message Dispatch Modal */}
+      {whatsappModalApt && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 text-white space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <MessageCircle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Enviar Mensagem WhatsApp</h3>
+                  <p className="text-xs text-slate-400">Cliente: {whatsappModalApt.clientName} ({formatPhone(whatsappModalApt.clientPhone)})</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWhatsappModalApt(null)}
+                className="text-slate-400 hover:text-white text-base"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Select Message Type */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-300">
+                Selecione o Modelo da Mensagem:
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {[
+                  { id: 'confirmation', label: '✅ Confirmação' },
+                  { id: 'reminder_24h', label: '⏰ Lembrete 24h' },
+                  { id: 'reminder_1h', label: '⚡ Lembrete 1h' },
+                  { id: 'rescheduled', label: '🔄 Reagendado' },
+                  { id: 'cancelled', label: '❌ Cancelado' }
+                ].map((type) => (
+                  <button
+                    key={type.id}
+                    type="button"
+                    onClick={() => setWhatsappMsgType(type.id as WhatsAppMessageType)}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-bold transition-all text-center border ${
+                      whatsappMsgType === type.id
+                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {type.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Live Message Preview */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-300">
+                  Prévia da Mensagem:
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const msg = buildWhatsAppMessage({
+                      appointment: whatsappModalApt,
+                      service: getService(whatsappModalApt.serviceId),
+                      professional: getPro(whatsappModalApt.professionalId),
+                      salonConfig,
+                      type: whatsappMsgType
+                    });
+                    navigator.clipboard.writeText(msg);
+                    setCopiedMessage(true);
+                    setTimeout(() => setCopiedMessage(false), 2000);
+                  }}
+                  className="text-xs text-amber-400 hover:text-amber-300 font-bold"
+                >
+                  {copiedMessage ? '✓ Copiado!' : 'Copiar Texto'}
+                </button>
+              </div>
+
+              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 text-xs text-slate-200 font-sans whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto select-all">
+                {buildWhatsAppMessage({
+                  appointment: whatsappModalApt,
+                  service: getService(whatsappModalApt.serviceId),
+                  professional: getPro(whatsappModalApt.professionalId),
+                  salonConfig,
+                  type: whatsappMsgType
+                })}
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="pt-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setWhatsappModalApt(null)}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                Fechar
+              </button>
+              <a
+                href={getWhatsAppWebUrl(
+                  whatsappModalApt.clientPhone || '',
+                  buildWhatsAppMessage({
+                    appointment: whatsappModalApt,
+                    service: getService(whatsappModalApt.serviceId),
+                    professional: getPro(whatsappModalApt.professionalId),
+                    salonConfig,
+                    type: whatsappMsgType
+                  })
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setWhatsappModalApt(null)}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-2"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Enviar no WhatsApp
+              </a>
+            </div>
           </div>
         </div>
       )}

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Scissors, Check } from 'lucide-react';
+import { Settings, Scissors, Check, Smartphone } from 'lucide-react';
 import { SalonConfig } from '../types';
 import { formatPhone } from '../utils/phoneMask';
 import { ImageUploadInput } from './ImageUploadInput';
+import { WhatsAppPairingModal } from './WhatsAppPairingModal';
 
 interface SalonSettingsModalProps {
   salonConfig: SalonConfig;
@@ -41,6 +42,13 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   const [primaryColorHover, setPrimaryColorHover] = useState<string>(salonConfig?.primaryColorHover || '#d97706');
   const [secondaryColor, setSecondaryColor] = useState<string>(salonConfig?.secondaryColor || '#1f2937');
   const [secondaryColorHover, setSecondaryColorHover] = useState<string>(salonConfig?.secondaryColorHover || '#111827');
+  const [whatsappApiUrl, setWhatsappApiUrl] = useState<string>(salonConfig?.whatsappApiUrl || '');
+  const [whatsappApiToken, setWhatsappApiToken] = useState<string>(salonConfig?.whatsappApiToken || '');
+  const [whatsappCustomTemplate, setWhatsappCustomTemplate] = useState<string>(salonConfig?.whatsappCustomTemplate || '');
+  const [whatsappReminder24h, setWhatsappReminder24h] = useState<boolean>(salonConfig?.whatsappReminder24h ?? true);
+  const [whatsappReminder2h, setWhatsappReminder2h] = useState<boolean>(salonConfig?.whatsappReminder2h ?? true);
+  const [whatsappReminder1h, setWhatsappReminder1h] = useState<boolean>(salonConfig?.whatsappReminder1h ?? false);
+  const [isPairingModalOpen, setIsPairingModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (isOpen && salonConfig) {
@@ -57,6 +65,12 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       setPrimaryColorHover(salonConfig.primaryColorHover || '#d97706');
       setSecondaryColor(salonConfig.secondaryColor || '#1f2937');
       setSecondaryColorHover(salonConfig.secondaryColorHover || '#111827');
+      setWhatsappApiUrl(salonConfig.whatsappApiUrl || '');
+      setWhatsappApiToken(salonConfig.whatsappApiToken || '');
+      setWhatsappCustomTemplate(salonConfig.whatsappCustomTemplate || '');
+      setWhatsappReminder24h(salonConfig.whatsappReminder24h ?? true);
+      setWhatsappReminder2h(salonConfig.whatsappReminder2h ?? true);
+      setWhatsappReminder1h(salonConfig.whatsappReminder1h ?? false);
     }
   }, [isOpen, salonConfig]);
 
@@ -74,7 +88,13 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       primaryColor !== (salonConfig.primaryColor || '#f59e0b') ||
       primaryColorHover !== (salonConfig.primaryColorHover || '#d97706') ||
       secondaryColor !== (salonConfig.secondaryColor || '#1f2937') ||
-      secondaryColorHover !== (salonConfig.secondaryColorHover || '#111827')
+      secondaryColorHover !== (salonConfig.secondaryColorHover || '#111827') ||
+      whatsappApiUrl !== (salonConfig.whatsappApiUrl || '') ||
+      whatsappApiToken !== (salonConfig.whatsappApiToken || '') ||
+      whatsappCustomTemplate !== (salonConfig.whatsappCustomTemplate || '') ||
+      whatsappReminder24h !== (salonConfig.whatsappReminder24h ?? true) ||
+      whatsappReminder2h !== (salonConfig.whatsappReminder2h ?? true) ||
+      whatsappReminder1h !== (salonConfig.whatsappReminder1h ?? false)
     )
   );
 
@@ -137,7 +157,13 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       primaryColor: primaryColor || '#f59e0b',
       primaryColorHover: primaryColorHover || '#d97706',
       secondaryColor: secondaryColor || '#1f2937',
-      secondaryColorHover: secondaryColorHover || '#111827'
+      secondaryColorHover: secondaryColorHover || '#111827',
+      whatsappApiUrl: whatsappApiUrl || '',
+      whatsappApiToken: whatsappApiToken || '',
+      whatsappCustomTemplate: whatsappCustomTemplate || '',
+      whatsappReminder24h,
+      whatsappReminder2h,
+      whatsappReminder1h
     });
 
     onClose();
@@ -429,6 +455,139 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
             )}
           </div>
 
+          {/* WhatsApp Automated Confirmations Settings */}
+          <div className="bg-emerald-500/5 p-4 rounded-2xl border border-emerald-500/20 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Integração WhatsApp & Resposta Automática com IA
+              </h4>
+
+              <button
+                type="button"
+                onClick={() => setIsPairingModalOpen(true)}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+              >
+                <Smartphone className="w-4 h-4" />
+                Conectar Dispositivo
+              </button>
+            </div>
+            
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              Você pode conectar o WhatsApp do salão com <strong>Código de Pareamento por Telefone (8 dígitos)</strong> sem precisar de câmera, ou via URL de Gateway de API (Z-API).
+            </p>
+
+            {/* Webhook Configuration box */}
+            <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-2">
+              <label className="block text-[11px] font-bold text-emerald-900">
+                🤖 URL de Webhook para Z-API (Atendimento Automático por IA):
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={`${window.location.origin}/api/whatsapp/webhook`}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono select-all focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(`${window.location.origin}/api/whatsapp/webhook`);
+                    alert('URL do Webhook copiada com sucesso! Cole na aba "Webhooks" do seu painel Z-API.');
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition-colors"
+                >
+                  Copiar
+                </button>
+              </div>
+              <p className="text-[10px] text-slate-500 leading-normal">
+                No painel da <strong>Z-API</strong>, vá em <em>Webhooks &rarr; Ao Receber Mensagem</em> e cole o link acima. A IA do Gemini responderá automaticamente aos clientes com informações do salão, horários e link de agendamento.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Modelo da Mensagem Personalizada de Confirmação (Opcional)
+              </label>
+              <textarea
+                rows={2}
+                value={whatsappCustomTemplate}
+                onChange={(e) => setWhatsappCustomTemplate(e.target.value)}
+                placeholder="Olá {cliente}! Seu agendamento de {servico} para {data} às {hora} com {profissional} no {salao} foi confirmado! Link da agenda: {agenda_link}"
+                className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500 font-sans"
+              />
+              <span className="text-[10px] text-slate-500 block mt-1">
+                Tags suportadas: <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{cliente}'}</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{servico}'}</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{data}'}</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{hora}'}</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{profissional}'}</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{salao}'}</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-emerald-700">{'{agenda_link}'}</code>
+              </span>
+            </div>
+
+            {/* Scheduled Reminder Options */}
+            <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-2">
+              <label className="block text-[11px] font-bold text-slate-800">
+                ⏰ Horários para Envio de Lembretes Automáticos:
+              </label>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <label className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={whatsappReminder24h}
+                    onChange={(e) => setWhatsappReminder24h(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span className="font-semibold text-slate-700">24h Antes</span>
+                </label>
+
+                <label className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={whatsappReminder2h}
+                    onChange={(e) => setWhatsappReminder2h(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span className="font-semibold text-slate-700">2h Antes</span>
+                </label>
+
+                <label className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={whatsappReminder1h}
+                    onChange={(e) => setWhatsappReminder1h(e.target.checked)}
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span className="font-semibold text-slate-700">1h Antes</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  URL de Envios Z-API / Gateway (Opcional)
+                </label>
+                <input
+                  type="url"
+                  value={whatsappApiUrl}
+                  onChange={(e) => setWhatsappApiUrl(e.target.value)}
+                  placeholder="https://api.z-api.io/instances/.../send-text"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Client-Token Z-API / Bearer Token (Opcional)
+                </label>
+                <input
+                  type="password"
+                  value={whatsappApiToken}
+                  onChange={(e) => setWhatsappApiToken(e.target.value)}
+                  placeholder="Token de segurança Z-API"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -447,6 +606,14 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* WHATSAPP PAIRING MODAL */}
+      <WhatsAppPairingModal
+        isOpen={isPairingModalOpen}
+        onClose={() => setIsPairingModalOpen(false)}
+        professionalName={name || 'Studio Bella & Estilo'}
+        defaultPhone={whatsapp || phone}
+      />
     </div>
   );
 };

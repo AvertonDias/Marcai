@@ -19,7 +19,9 @@ import {
   Share2,
   Search,
   X,
-  XCircle
+  XCircle,
+  Bell,
+  ShieldCheck
 } from 'lucide-react';
 import {
   SalonConfig,
@@ -28,6 +30,7 @@ import {
   Appointment,
   ServiceCategory
 } from '../types';
+import { generateGoogleCalendarUrl, generateIcsDataUrl } from '../utils/calendarUtils';
 import {
   generateAvailableTimeSlots,
   formatCurrency,
@@ -37,6 +40,7 @@ import {
   formatWhatsAppNumber
 } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
+import { sendWhatsAppNotification } from '../utils/whatsappUtils';
 import { AppointmentStatusBadge } from './DashboardView';
 
 interface PublicBookingProps {
@@ -206,6 +210,16 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     onAddAppointment(newApt);
     setCreatedApt(newApt);
 
+    // Automatic WhatsApp API Dispatch if Z-API or Webhook configured
+    sendWhatsAppNotification({
+      appointment: newApt,
+      service: currentService,
+      professional: finalPro,
+      salonConfig,
+      type: 'confirmation',
+      customNote: clientNotes
+    }).catch((err) => console.warn('Auto notification attempt finished:', err));
+
     // Generate QR Code data URL for the appointment
     const bookingSummaryUrl = `${window.location.origin}?view=public&aptId=${newApt.id}`;
     const qr = await generateQrCodeDataUrl(bookingSummaryUrl);
@@ -218,11 +232,22 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const getWhatsAppLink = () => {
     if (!createdApt || !currentService) return '#';
     const proName = professionals.find((p) => p.id === createdApt.professionalId)?.name || salonConfig?.name || 'Salão';
+    const gCalUrl = generateGoogleCalendarUrl({
+      title: `${currentService.name} - ${salonConfig?.name || 'Salão'}`,
+      description: `Agendamento de ${currentService.name} com ${proName}.\nCliente: ${createdApt.clientName}`,
+      location: salonConfig?.address || salonConfig?.name || '',
+      date: createdApt.date,
+      time: createdApt.time,
+      durationMinutes: createdApt.durationMinutes || currentService.durationMinutes || 60
+    });
+
     const msg = `Olá! Acabei de agendar um horário no ${salonConfig?.name || 'Salão'}:
 - *Serviço:* ${currentService.name} (${formatCurrency(currentService.price)})
 - *Profissional:* ${proName}
 - *Data:* ${formatDateBR(createdApt.date)} às ${createdApt.time}
 - *Cliente:* ${createdApt.clientName} (${createdApt.clientPhone})
+
+📅 *Salvar na Agenda:* ${gCalUrl}
 
 Por favor, confirmem o meu agendamento! Obrigado.`;
 
@@ -810,6 +835,21 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
             </div>
 
+            {/* Security & Reminders Info Box */}
+            <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-4 text-left space-y-2">
+              <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Agendamento Salvo com Sucesso!</span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Seu horário está garantido em nosso sistema. Para sua maior tranquilidade e segurança, programamos lembretes automáticos do seu compromisso para <strong>24 horas</strong> e <strong>1 hora</strong> antes do atendimento.
+              </p>
+              <div className="flex items-center gap-2 pt-1 text-[11px] text-amber-300 font-semibold">
+                <Bell className="w-3.5 h-3.5 text-amber-400 shrink-0 animate-bounce" />
+                <span>Lembretes pré-configurados: 24h e 1h antes do horário</span>
+              </div>
+            </div>
+
             {/* QR Code section */}
             {qrCodeDataUrl && (
               <div className="bg-slate-900 p-4 rounded-2xl border border-slate-700 inline-block">
@@ -822,6 +862,54 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   alt="QR Code"
                   className="w-40 h-40 mx-auto rounded-lg border border-slate-700"
                 />
+              </div>
+            )}
+
+            {/* Calendar Buttons */}
+            {createdApt && currentService && (
+              <div className="bg-slate-900 p-4 rounded-2xl border border-slate-700 space-y-2.5 text-left">
+                <div>
+                  <p className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4 text-amber-400" />
+                    Salvar na sua agenda pessoal:
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Adicione ao Google Agenda ou Apple/Celular com os lembretes de 24h e 1h já incluídos:
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <a
+                    href={generateGoogleCalendarUrl({
+                      title: `${currentService.name} - ${salonConfig?.name || 'Salão'}`,
+                      description: `Agendamento de ${currentService.name}.\nProfissional: ${targetProForSlots?.name || 'Salão'}\nCliente: ${createdApt.clientName}`,
+                      location: salonConfig?.address || salonConfig?.name || '',
+                      date: createdApt.date,
+                      time: createdApt.time,
+                      durationMinutes: createdApt.durationMinutes || currentService.durationMinutes || 60
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
+                  >
+                    <Calendar className="w-4 h-4" />
+                    Google Agenda
+                  </a>
+                  <a
+                    href={generateIcsDataUrl({
+                      title: `${currentService.name} - ${salonConfig?.name || 'Salão'}`,
+                      description: `Agendamento de ${currentService.name}.\nProfissional: ${targetProForSlots?.name || 'Salão'}\nCliente: ${createdApt.clientName}`,
+                      location: salonConfig?.address || salonConfig?.name || '',
+                      date: createdApt.date,
+                      time: createdApt.time,
+                      durationMinutes: createdApt.durationMinutes || currentService.durationMinutes || 60
+                    })}
+                    download={`agendamento-${createdApt.date}.ics`}
+                    className="bg-slate-700 hover:bg-slate-600 text-slate-100 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
+                  >
+                    <Download className="w-4 h-4 text-amber-400" />
+                    Calendário do Celular (.ics)
+                  </a>
+                </div>
               </div>
             )}
 

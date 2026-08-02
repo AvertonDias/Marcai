@@ -154,4 +154,11 @@ export interface SalonConfig {
   primaryColorHover?: string;
   secondaryColor?: string;
   secondaryColorHover?: string;
+  whatsappApiUrl?: string;
+  whatsappApiToken?: string;
+  whatsappAutoSendOnBooking?: boolean;
+  whatsappCustomTemplate?: string;
+  whatsappReminder24h?: boolean;
+  whatsappReminder2h?: boolean;
+  whatsappReminder1h?: boolean;
 }

@@ -23,17 +23,19 @@ import {
   Save,
   MessageCircle
 } from 'lucide-react';
-import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule } from '../types';
+import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule, SalonConfig } from '../types';
 import { formatCurrency, formatDateBR, formatDateLongBR, TODAY_STR, formatWhatsAppNumber } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
 import { WorkScheduleSelector } from './WorkScheduleSelector';
 import { ImageUploadInput } from './ImageUploadInput';
+import { PixPaymentDisplay } from './PixPaymentDisplay';
 import { auth } from '../lib/firebase';
 
 interface ProfessionalPanelProps {
   professionals: Professional[];
   services: Service[];
   appointments: Appointment[];
+  salonConfig?: SalonConfig;
   onAddProfessional?: (pro: Professional) => void;
   onUpdateProfessional?: (pro: Professional) => void;
   onUpdateService?: (srv: Service) => void;
@@ -51,6 +53,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   professionals = [],
   services = [],
   appointments = [],
+  salonConfig,
   onAddProfessional,
   onUpdateProfessional,
   onUpdateService,
@@ -1307,6 +1310,15 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                   <option value="cash">Dinheiro</option>
                 </select>
               </div>
+
+              {paymentMethod === 'pix' && (
+                <PixPaymentDisplay
+                  amount={checkoutApt.price}
+                  salonName={salonConfig?.name || 'Salão de Beleza'}
+                  pixKey={salonConfig?.pixKey}
+                  clientName={checkoutApt.clientName}
+                />
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button

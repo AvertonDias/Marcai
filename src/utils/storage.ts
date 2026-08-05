@@ -146,9 +146,10 @@ export function generateAvailableTimeSlots(
 ): string[] {
   if (!dateStr || !professional || !professional.active) return [];
 
-  // Parse day of week (0 = Sun, 1 = Mon, ..., 6 = Sat)
-  // Ensure date parsing doesn't suffer timezone off-by-one by splitting YYYY-MM-DD
+  // Parse target date (YYYY-MM-DD)
   const [year, month, day] = dateStr.split('-').map(Number);
+  if (!year || !month || !day) return [];
+
   const dateObj = new Date(year, month - 1, day);
   const dayOfWeek = dateObj.getDay();
 
@@ -157,16 +158,25 @@ export function generateAvailableTimeSlots(
     return [];
   }
 
-  // If dateStr is today, filter out past time slots
-  const [todayYear, todayMonth, todayDay] = TODAY_STR.split('-').map(Number);
-  const isToday = year === todayYear && month === todayMonth && day === todayDay;
+  // Real-time current date calculations
   const now = new Date();
+  const realYear = now.getFullYear();
+  const realMonth = now.getMonth() + 1;
+  const realDay = now.getDate();
+  const realTodayStr = `${realYear}-${String(realMonth).padStart(2, '0')}-${String(realDay).padStart(2, '0')}`;
+
+  // If selected date is in the past (before today), return no available slots
+  if (dateStr < realTodayStr) {
+    return [];
+  }
+
+  const isToday = dateStr === realTodayStr;
   const currentTotalMins = isToday ? now.getHours() * 60 + now.getMinutes() : -1;
 
   const parseTimeMin = (timeStr: string) => {
     if (!timeStr) return 0;
     const [h, m] = timeStr.split(':').map(Number);
-    return h * 60 + m;
+    return (h || 0) * 60 + (m || 0);
   };
 
   const formatMinToTime = (min: number) => {
@@ -188,6 +198,9 @@ export function generateAvailableTimeSlots(
   const breakStartMin = effectiveBreakStart ? parseTimeMin(effectiveBreakStart) : null;
   const breakEndMin = effectiveBreakEnd ? parseTimeMin(effectiveBreakEnd) : null;
 
+  // Duration must be at least 15 min
+  const effectiveServiceDuration = Math.max(15, serviceDurationMin || 30);
+
   // Filter existing active appointments for this pro on this date
   const proAppointments = existingAppointments.filter(
     (apt) =>
@@ -199,16 +212,16 @@ export function generateAvailableTimeSlots(
   const availableSlots: string[] = [];
   const slotInterval = 30; // 30 min intervals
 
-  for (let current = workStartMin; current + serviceDurationMin <= workEndMin; current += slotInterval) {
-    const slotEnd = current + serviceDurationMin;
+  for (let current = workStartMin; current + effectiveServiceDuration <= workEndMin; current += slotInterval) {
+    const slotEnd = current + effectiveServiceDuration;
 
-    // If dateStr is today, check if slot has already passed
+    // If dateStr is today, check if slot start time has already passed
     if (isToday && current <= currentTotalMins) {
       continue;
     }
 
     // Check lunch / break overlap
-    if (breakStartMin !== null && breakEndMin !== null) {
+    if (breakStartMin !== null && breakEndMin !== null && breakEndMin > breakStartMin) {
       // If slot starts or ends during break or overlaps break
       if (current < breakEndMin && slotEnd > breakStartMin) {
         continue;
@@ -219,9 +232,10 @@ export function generateAvailableTimeSlots(
     let hasConflict = false;
     for (const apt of proAppointments) {
       const aptStart = parseTimeMin(apt.time);
-      const aptEnd = aptStart + apt.durationMinutes;
+      const aptDuration = Math.max(15, Number(apt.durationMinutes) || 30);
+      const aptEnd = aptStart + aptDuration;
 
-      // Overlap condition: start < aptEnd AND end > aptStart
+      // Overlap condition: slot starts before apt ends AND slot ends after apt starts
       if (current < aptEnd && slotEnd > aptStart) {
         hasConflict = true;
         break;

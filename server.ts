@@ -81,13 +81,12 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// WhatsApp Webhook Endpoint (Supports Evolution API, Z-API, and generic webhooks)
+// WhatsApp Webhook Endpoint (Supports Evolution API and generic webhooks)
 app.post('/api/whatsapp/webhook', async (req, res) => {
   try {
     const payload = req.body || {};
     console.log('Received WhatsApp Webhook Payload:', JSON.stringify(payload));
 
-    // Handle Evolution API structure or Z-API structure
     let senderPhone = '';
     let messageText = '';
     let senderName = 'Cliente';
@@ -107,7 +106,7 @@ app.post('/api/whatsapp/webhook', async (req, res) => {
       const msgObj = data.message || {};
       messageText = msgObj.conversation || msgObj.extendedTextMessage?.text || msgObj.imageMessage?.caption || msgObj.videoMessage?.caption || '';
     } else {
-      // Handle Z-API or generic structure
+      // Generic structure
       isGroup = payload.isGroup || payload.group || false;
       fromMe = payload.fromMe || payload.isMe || false;
       senderPhone = payload.phone || payload.connectedPhone || payload.senderPhone || payload.participant || '';
@@ -127,7 +126,6 @@ app.post('/api/whatsapp/webhook', async (req, res) => {
     // Determine target WhatsApp API endpoint and token for auto reply
     const customApiUrl = req.query.apiUrl as string || process.env.WHATSAPP_API_URL || '';
     const customApiToken = req.query.apiToken as string || process.env.WHATSAPP_API_TOKEN || '';
-    const provider = (req.query.provider as string) || (customApiUrl.includes('/message/sendText') ? 'evolution' : 'zapi');
 
     // Generate AI response with Gemini
     const ai = getGeminiClient();
@@ -169,27 +167,16 @@ Regras de resposta:
     // Send AI Reply back if customApiUrl is configured
     if (replyText && customApiUrl) {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      let bodyData: any = {};
-
-      if (provider === 'evolution' || customApiUrl.includes('/message/sendText')) {
-        if (customApiToken) {
-          headers['apikey'] = customApiToken;
-          headers['Authorization'] = `Bearer ${customApiToken}`;
-        }
-        bodyData = {
-          number: senderPhone.replace(/\D/g, ''),
-          text: replyText
-        };
-      } else {
-        if (customApiToken) {
-          headers['Client-Token'] = customApiToken;
-          headers['Authorization'] = `Bearer ${customApiToken}`;
-        }
-        bodyData = {
-          phone: senderPhone.replace(/\D/g, ''),
-          message: replyText
-        };
+      if (customApiToken) {
+        headers['apikey'] = customApiToken;
+        headers['Authorization'] = `Bearer ${customApiToken}`;
       }
+      const bodyData = {
+        number: senderPhone.replace(/\D/g, ''),
+        phone: senderPhone.replace(/\D/g, ''),
+        text: replyText,
+        message: replyText
+      };
 
       const replyResponse = await fetch(customApiUrl, {
         method: 'POST',
@@ -212,10 +199,10 @@ Regras de resposta:
   }
 });
 
-// Manual Send Message Route (Supports Evolution API and Z-API)
+// Manual Send Message Route (Evolution API / Generic)
 app.post('/api/whatsapp/send', async (req, res) => {
   try {
-    const { phone, message, apiUrl, apiToken, provider } = req.body;
+    const { phone, message, apiUrl, apiToken } = req.body;
     if (!phone || !message) {
       return res.status(400).json({ error: 'Telefone e mensagem são obrigatórios' });
     }
@@ -226,31 +213,17 @@ app.post('/api/whatsapp/send', async (req, res) => {
 
     const cleanPhone = phone.replace(/\D/g, '');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const isEvolution = provider === 'evolution' || apiUrl.includes('/message/sendText') || apiUrl.toLowerCase().includes('evolution');
-
-    let bodyData: any = {};
-
-    if (isEvolution) {
-      if (apiToken) {
-        headers['apikey'] = apiToken;
-        headers['Authorization'] = `Bearer ${apiToken}`;
-      }
-      bodyData = {
-        number: cleanPhone,
-        text: message
-      };
-    } else {
-      if (apiToken) {
-        headers['Authorization'] = `Bearer ${apiToken}`;
-        headers['Client-Token'] = apiToken;
-      }
-      bodyData = {
-        phone: cleanPhone,
-        number: cleanPhone,
-        message,
-        text: message
-      };
+    if (apiToken) {
+      headers['apikey'] = apiToken;
+      headers['Authorization'] = `Bearer ${apiToken}`;
     }
+
+    const bodyData = {
+      number: cleanPhone,
+      phone: cleanPhone,
+      text: message,
+      message: message
+    };
 
     const response = await fetch(apiUrl, {
       method: 'POST',

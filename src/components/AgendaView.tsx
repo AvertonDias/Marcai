@@ -14,7 +14,8 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
-  MessageCircle
+  MessageCircle,
+  CalendarDays
 } from 'lucide-react';
 import {
   Appointment,
@@ -88,6 +89,13 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [whatsappModalApt, setWhatsappModalApt] = useState<Appointment | null>(null);
   const [whatsappMsgType, setWhatsappMsgType] = useState<WhatsAppMessageType>('confirmation');
   const [copiedMessage, setCopiedMessage] = useState<boolean>(false);
+
+  // Reschedule Modal State
+  const [rescheduleApt, setRescheduleApt] = useState<Appointment | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>(TODAY_STR);
+  const [rescheduleTime, setRescheduleTime] = useState<string>('09:00');
+  const [rescheduleProId, setRescheduleProId] = useState<string>('');
+  const [notifyAfterReschedule, setNotifyAfterReschedule] = useState<boolean>(true);
 
   const allPendingCount = appointments.filter((a) => a.status === 'scheduled').length;
 
@@ -198,6 +206,49 @@ ${gCalUrl}`;
     setNewClientName('');
     setNewClientPhone('');
     setNewNotes('');
+  };
+
+  // Open Reschedule Modal
+  const handleOpenRescheduleModal = (apt: Appointment) => {
+    setRescheduleApt(apt);
+    setRescheduleDate(apt.date || selectedDate || TODAY_STR);
+    setRescheduleTime(apt.time || '09:00');
+    setRescheduleProId(apt.professionalId || professionals[0]?.id || '');
+    setNotifyAfterReschedule(true);
+  };
+
+  // Available Time Slots for Rescheduling
+  const rescheduleProObj = professionals.find((p) => p.id === rescheduleProId);
+  const rescheduleServiceObj = rescheduleApt ? services.find((s) => s.id === rescheduleApt.serviceId) : null;
+  const rescheduleAvailableSlots = rescheduleProObj && rescheduleServiceObj
+    ? generateAvailableTimeSlots(
+        rescheduleDate,
+        rescheduleProObj,
+        rescheduleServiceObj.durationMinutes,
+        appointments.filter((a) => a.id !== rescheduleApt?.id)
+      )
+    : [];
+
+  const handleConfirmReschedule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleApt || !rescheduleDate || !rescheduleTime) return;
+
+    const updatedApt: Appointment = {
+      ...rescheduleApt,
+      date: rescheduleDate,
+      time: rescheduleTime,
+      professionalId: rescheduleProId || rescheduleApt.professionalId,
+      status: 'scheduled'
+    };
+
+    onUpdateAppointment(updatedApt);
+    setRescheduleApt(null);
+
+    // If notify checked, trigger WhatsApp dispatch modal with 'rescheduled' template
+    if (notifyAfterReschedule && updatedApt.clientPhone) {
+      setWhatsappModalApt(updatedApt);
+      setWhatsappMsgType('rescheduled');
+    }
   };
 
   // Add product to checkout bill
@@ -474,6 +525,18 @@ ${gCalUrl}`;
                             </button>
                           )}
 
+                          {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRescheduleModal(apt)}
+                              title="Reagendar para outra data ou horário"
+                              className="text-xs font-semibold bg-sky-50 text-sky-800 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <CalendarDays className="w-3.5 h-3.5 text-sky-600" />
+                              <span>Reagendar</span>
+                            </button>
+                          )}
+
                           {apt.status === 'scheduled' && (
                             <button
                               onClick={() => onUpdateAppointment({ ...apt, status: 'confirmed' })}
@@ -577,6 +640,18 @@ ${gCalUrl}`;
                         >
                           <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                           <span>WhatsApp</span>
+                        </button>
+                      )}
+
+                      {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRescheduleModal(apt)}
+                          title="Reagendar para outra data ou horário"
+                          className="text-xs font-semibold bg-sky-50 text-sky-800 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-200 transition-colors flex items-center gap-1 cursor-pointer"
+                        >
+                          <CalendarDays className="w-3.5 h-3.5 text-sky-600" />
+                          <span>Reagendar</span>
                         </button>
                       )}
 
@@ -1057,6 +1132,139 @@ ${gCalUrl}`;
                 Enviar no WhatsApp
               </a>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* RESCHEDULE APPOINTMENT MODAL */}
+      {rescheduleApt && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <CalendarDays className="w-5 h-5 text-sky-600" />
+                Reagendar Horário Marcado
+              </h3>
+              <button
+                onClick={() => setRescheduleApt(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Current details card */}
+            <div className="bg-sky-50/70 p-3.5 rounded-2xl border border-sky-200 text-xs text-sky-950 space-y-1">
+              <p className="font-bold text-sm text-sky-950">
+                Cliente: {rescheduleApt.clientName} ({rescheduleApt.clientPhone || 'Sem telefone'})
+              </p>
+              <p className="text-sky-800">
+                Serviço: <span className="font-semibold">{getService(rescheduleApt.serviceId)?.name || 'Serviço'}</span> | Profissional atual: <span className="font-semibold">{getPro(rescheduleApt.professionalId)?.name || 'Profissional'}</span>
+              </p>
+              <p className="text-sky-700 text-[11px] pt-0.5">
+                Horário anterior: <strong>{formatDateBR(rescheduleApt.date)} às {rescheduleApt.time}</strong>
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmReschedule} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nova Data *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    min={TODAY_STR}
+                    value={rescheduleDate}
+                    onChange={(e) => setRescheduleDate(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Novo Profissional
+                  </label>
+                  <select
+                    value={rescheduleProId}
+                    onChange={(e) => setRescheduleProId(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-sky-500"
+                  >
+                    {professionals.filter((p) => p.active).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Novo Horário Disponível *
+                </label>
+                {rescheduleAvailableSlots.length > 0 ? (
+                  <select
+                    value={rescheduleTime}
+                    onChange={(e) => setRescheduleTime(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-sky-500"
+                  >
+                    {rescheduleAvailableSlots.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="space-y-1.5">
+                    <input
+                      type="time"
+                      required
+                      value={rescheduleTime}
+                      onChange={(e) => setRescheduleTime(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-sky-500"
+                    />
+                    <p className="text-[10px] text-amber-600">
+                      ⚠️ Digite manualmente o horário desejado.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold text-emerald-950">Enviar mensagem no WhatsApp</p>
+                    <p className="text-[10px] text-emerald-800">Abre a mensagem de reagendamento para o cliente após salvar.</p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={notifyAfterReschedule}
+                  onChange={(e) => setNotifyAfterReschedule(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleApt(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CalendarDays className="w-4 h-4" />
+                  Salvar Reagendamento
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

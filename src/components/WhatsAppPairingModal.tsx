@@ -237,7 +237,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
                   <ExternalLink className="w-3.5 h-3.5 text-sky-400" /> Dica para automação 100% estável:
                 </p>
                 <p className="text-slate-400 text-[10px]">
-                  Para envio automático sem quedas de sessão, recomendamos também configurar uma chave da Z-API nas Configurações do Salão.
+                  Para envio de mensagens automáticas sem precisar confirmar na tela, você também pode utilizar a Evolution API nas Configurações do Salão.
                 </p>
               </div>
             </form>

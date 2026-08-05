@@ -169,14 +169,32 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
 
   // Available Time Slots for selected date & service
   const availableSlots = useMemo(() => {
-    if (!targetProForSlots || !currentService || !selectedDate) return [];
-    return generateAvailableTimeSlots(
-      selectedDate,
-      targetProForSlots,
-      currentService.durationMinutes,
-      existingAppointments
-    );
-  }, [selectedDate, targetProForSlots, currentService, existingAppointments]);
+    if (!currentService || !selectedDate) return [];
+
+    if (selectedProId !== 'any') {
+      if (!currentPro) return [];
+      return generateAvailableTimeSlots(
+        selectedDate,
+        currentPro,
+        currentService.durationMinutes,
+        existingAppointments
+      );
+    }
+
+    // If 'any' professional selected, aggregate available slots across all eligible professionals
+    const allSlotsSet = new Set<string>();
+    eligibleProfessionals.forEach((pro) => {
+      const proSlots = generateAvailableTimeSlots(
+        selectedDate,
+        pro,
+        currentService.durationMinutes,
+        existingAppointments
+      );
+      proSlots.forEach((slot) => allSlotsSet.add(slot));
+    });
+
+    return Array.from(allSlotsSet).sort((a, b) => a.localeCompare(b));
+  }, [selectedDate, selectedProId, currentPro, eligibleProfessionals, currentService, existingAppointments]);
 
   // Handle final submission
   const handleConfirmBooking = async (e: React.FormEvent) => {
@@ -186,8 +204,20 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
       return;
     }
 
-    // Determine pro
-    const finalProId = selectedProId === 'any' ? (targetProForSlots?.id || activeProfessionals[0]?.id) : selectedProId;
+    // Determine pro (if 'any', pick the first eligible professional who is actually available at selectedTime)
+    let finalProId = selectedProId;
+    if (selectedProId === 'any') {
+      const availablePro = eligibleProfessionals.find((pro) => {
+        const slots = generateAvailableTimeSlots(
+          selectedDate,
+          pro,
+          currentService.durationMinutes,
+          existingAppointments
+        );
+        return slots.includes(selectedTime);
+      });
+      finalProId = availablePro ? availablePro.id : (eligibleProfessionals[0]?.id || activeProfessionals[0]?.id);
+    }
     const finalPro = professionals.find((p) => p.id === finalProId);
 
     const newApt: Appointment = {

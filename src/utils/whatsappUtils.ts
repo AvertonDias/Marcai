@@ -161,7 +161,27 @@ export async function sendWhatsAppNotification(params: WhatsAppMessageParams): P
         return { success: true, url, apiSent: true };
       }
     } catch (err) {
-      console.warn('WhatsApp API dispatch error, falling back to wa.me link:', err);
+      console.warn('Direct WhatsApp API dispatch error, attempting proxy route:', err);
+    }
+
+    // Try sending via backend API proxy route
+    try {
+      const proxyRes = await fetch('/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone,
+          message,
+          apiUrl,
+          apiToken,
+          provider
+        })
+      });
+      if (proxyRes.ok) {
+        return { success: true, url, apiSent: true };
+      }
+    } catch (proxyErr) {
+      console.warn('Backend WhatsApp proxy error, falling back to wa.me link:', proxyErr);
     }
   }
 

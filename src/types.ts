@@ -195,7 +195,7 @@ export interface SalonConfig {
   secondaryColorHover?: string;
   whatsappApiUrl?: string;
   whatsappApiToken?: string;
-  whatsappApiProvider?: 'zapi' | 'evolution' | 'generic';
+  whatsappApiProvider?: 'web' | 'evolution' | 'generic';
   whatsappAutoSendOnBooking?: boolean;
   whatsappCustomTemplate?: string;
   whatsappReminder24h?: boolean;

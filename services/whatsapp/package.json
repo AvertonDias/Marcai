@@ -2,10 +2,11 @@
   "name": "whatsapp-baileys-service",
   "version": "1.0.0",
   "description": "Microserviço WhatsApp Web Baileys para Cloud Run",
-  "main": "index.ts",
+  "main": "dist/index.js",
   "scripts": {
-    "start": "node index.ts",
-    "dev": "tsx index.ts"
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^6.7.13",

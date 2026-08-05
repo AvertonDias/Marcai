@@ -31,7 +31,7 @@ export const INITIAL_SALON_CONFIG: SalonConfig = {
   allowMultiPro: true,
   allowProInvites: true,
   pixKey: '11988776655',
-  logoUrl: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?w=200&auto=format&fit=crop&q=80',
+  logoUrl: '/icon.png',
   primaryColor: '#f59e0b',
   primaryColorHover: '#d97706',
   secondaryColor: '#1f2937',

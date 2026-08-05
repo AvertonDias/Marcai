@@ -565,6 +565,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         onClose={() => setWhatsappModalPro(null)}
         professionalName={whatsappModalPro?.name}
         defaultPhone={whatsappModalPro?.phone}
+        apiUrl={salonConfig?.whatsappApiUrl}
       />
     </div>
   );

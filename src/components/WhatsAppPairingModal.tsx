@@ -19,13 +19,15 @@ interface WhatsAppPairingModalProps {
   onClose: () => void;
   professionalName?: string;
   defaultPhone?: string;
+  apiUrl?: string;
 }
 
 export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
   isOpen,
   onClose,
   professionalName = 'Profissional / Salão',
-  defaultPhone = ''
+  defaultPhone = '',
+  apiUrl = ''
 }) => {
   const [phoneNumber, setPhoneNumber] = useState<string>(defaultPhone || '');
   const [pairingCode, setPairingCode] = useState<string>('');
@@ -36,16 +38,24 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isRealConnected, setIsRealConnected] = useState<boolean>(false);
 
+  const getEndpoint = (path: string) => {
+    const base = apiUrl ? apiUrl.trim().replace(/\/$/, '') : '';
+    if (base && base.startsWith('http')) {
+      return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+    }
+    return `/api/whatsapp${path.startsWith('/') ? path : `/${path}`}`;
+  };
+
   // Poll real status when open
   useEffect(() => {
     if (!isOpen) return;
 
     const checkStatus = async () => {
       try {
-        const res = await fetch('/api/whatsapp/status');
+        const res = await fetch(getEndpoint('/status'));
         if (res.ok) {
           const data = await res.json();
-          if (data.connected) {
+          if (data.connected || data.whatsapp) {
             setIsRealConnected(true);
             if (step !== 'connected') {
               setStep('connected');
@@ -62,7 +72,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
     checkStatus();
     const interval = setInterval(checkStatus, 4000);
     return () => clearInterval(interval);
-  }, [isOpen, step]);
+  }, [isOpen, step, apiUrl]);
 
   if (!isOpen) return null;
 
@@ -73,12 +83,17 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
       return;
     }
 
+    if (!apiUrl || !apiUrl.startsWith('http')) {
+      alert('Por favor, configure a URL do Cloud Run (WhatsApp API URL) nas Configurações do Salão primeiro.');
+      return;
+    }
+
     setIsLoading(true);
     setStatusMessage(null);
 
     try {
       const rawDigits = phoneNumber.replace(/\D/g, '');
-      const response = await fetch('/api/whatsapp/pair-code', {
+      const response = await fetch(getEndpoint('/pair-code'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone: rawDigits })
@@ -86,9 +101,9 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
 
       const data = await response.json();
 
-      if (response.ok && data.pairingCode) {
-        setPairingCode(data.pairingCode);
-        if (data.status === 'already_registered') {
+      if (response.ok && (data.pairingCode || data.status === 'already_registered')) {
+        setPairingCode(data.pairingCode || 'CONECTADO');
+        if (data.status === 'already_registered' || data.connected) {
           setIsRealConnected(true);
           setStep('connected');
         } else {
@@ -98,7 +113,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
         setStatusMessage(data.error || 'Erro ao gerar código com WhatsApp. Tente novamente.');
       }
     } catch (err: any) {
-      setStatusMessage('Falha ao conectar com o servidor do WhatsApp.');
+      setStatusMessage('Falha ao conectar com o servidor do Cloud Run / WhatsApp.');
     } finally {
       setIsLoading(false);
     }
@@ -108,10 +123,10 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
     setIsCheckingStatus(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/whatsapp/status');
+      const res = await fetch(getEndpoint('/status'));
       if (res.ok) {
         const data = await res.json();
-        if (data.connected) {
+        if (data.connected || data.whatsapp) {
           setIsRealConnected(true);
           setStep('connected');
         } else {
@@ -132,7 +147,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/whatsapp/logout', { method: 'POST' });
+      await fetch(getEndpoint('/logout'), { method: 'POST' });
       setIsRealConnected(false);
       setStep('input');
       setStatusMessage('Dispositivo desconectado.');

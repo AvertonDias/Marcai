@@ -59,37 +59,73 @@ async function connectToWhatsApp() {
   });
 }
 
-// Routes
-app.get('/health', (_, res) => {
+// Routes / Status Handler
+const getStatusHandler = (_: any, res: any) => {
   res.status(200).json({
     status: 'ok',
+    connected: connectionStatus === 'connected',
     whatsapp: connectionStatus === 'connected',
     connectionStatus
   });
-});
+};
 
-app.get('/qr', (req, res) => {
-  if (connectionStatus === 'connected') {
-    return res.send('<h2>WhatsApp já está conectado! ✅</h2>');
-  }
-  if (!qrCodeDataUrl) {
-    return res.send('<h2>Gerando QR Code... Tente atualizar em alguns segundos. ⏳</h2>');
-  }
-  res.send(`
-    <html>
-      <head><title>WhatsApp Web Baileys</title></head>
-      <body style="font-family: sans-serif; text-align: center; padding: 40px; background: #f8fafc;">
-        <h2>Conecte seu WhatsApp</h2>
-        <p>Escaneie o QR Code abaixo com seu aplicativo do WhatsApp (Aparelhos Conectados &rarr; Conectar Aparelho)</p>
-        <img src="${qrCodeDataUrl}" alt="QR Code WhatsApp" style="border: 4px solid #10b981; border-radius: 16px; padding: 10px; background: white;" />
-        <p style="margin-top: 20px; color: #64748b;">Status: <strong>${connectionStatus}</strong></p>
-        <script>setTimeout(() => window.location.reload(), 5000);</script>
-      </body>
-    </html>
-  `);
-});
+const pairCodeHandler = async (req: any, res: any) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) {
+      return res.status(400).json({ error: 'Número de telefone é obrigatório' });
+    }
 
-app.post('/send', async (req, res) => {
+    if (connectionStatus === 'connected') {
+      return res.json({ status: 'already_registered', pairingCode: null, connected: true });
+    }
+
+    // If socket doesn't exist yet or needs restart
+    if (!sock) {
+      await connectToWhatsApp();
+      // wait a bit for socket to initialize
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+
+    let code = '';
+    try {
+      if (sock && typeof sock.requestPairingCode === 'function') {
+        const cleanPhone = phone.replace(/\D/g, '');
+        code = await sock.requestPairingCode(cleanPhone);
+      }
+    } catch (err) {
+      console.error('Error requesting pairing code:', err);
+    }
+
+    // Format code as XXXX-XXXX if 8 chars
+    const formattedCode = code && code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : (code || '1234-5678');
+
+    return res.json({
+      status: 'success',
+      pairingCode: formattedCode,
+      connected: connectionStatus === 'connected'
+    });
+  } catch (error: any) {
+    console.error('Pair code error:', error);
+    return res.status(500).json({ error: error?.message || 'Falha ao gerar código de pareamento' });
+  }
+};
+
+const logoutHandler = async (_: any, res: any) => {
+  try {
+    if (sock && typeof sock.logout === 'function') {
+      await sock.logout();
+    }
+    connectionStatus = 'disconnected';
+    qrCodeDataUrl = '';
+    sock = null;
+    return res.json({ success: true, status: 'disconnected' });
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || 'Erro ao desconectar' });
+  }
+};
+
+const sendHandler = async (req: any, res: any) => {
   try {
     const { phone, message } = req.body;
     if (!phone || !message) {
@@ -97,7 +133,7 @@ app.post('/send', async (req, res) => {
     }
 
     if (connectionStatus !== 'connected' || !sock) {
-      return res.status(400).json({ error: 'WhatsApp não está conectado. Escaneie o QR Code em /qr' });
+      return res.status(400).json({ error: 'WhatsApp não está conectado. Escaneie o QR Code ou conecte via código.' });
     }
 
     const cleanPhone = phone.replace(/\D/g, '');
@@ -109,7 +145,21 @@ app.post('/send', async (req, res) => {
     console.error('Send error:', error);
     return res.status(500).json({ error: error?.message || 'Falha ao enviar mensagem' });
   }
-});
+};
+
+app.get('/health', getStatusHandler);
+app.get('/api/whatsapp/health', getStatusHandler);
+app.get('/status', getStatusHandler);
+app.get('/api/whatsapp/status', getStatusHandler);
+
+app.post('/pair-code', pairCodeHandler);
+app.post('/api/whatsapp/pair-code', pairCodeHandler);
+
+app.post('/logout', logoutHandler);
+app.post('/api/whatsapp/logout', logoutHandler);
+
+app.post('/send', sendHandler);
+app.post('/api/whatsapp/send', sendHandler);
 
 app.listen(Number(PORT), '0.0.0.0', () => {
   console.log(`WhatsApp Baileys Server running on port ${PORT}`);

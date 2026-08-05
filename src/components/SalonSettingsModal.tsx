@@ -733,6 +733,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
         onClose={() => setIsPairingModalOpen(false)}
         professionalName={name || 'Studio Bella & Estilo'}
         defaultPhone={whatsapp || phone}
+        apiUrl={whatsappApiUrl}
       />
     </div>
   );

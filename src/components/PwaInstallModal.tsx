@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, X, Smartphone, Share, PlusSquare, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Download, X, Smartphone, Share, PlusSquare, Sparkles, CheckCircle2, Menu } from 'lucide-react';
 
 interface PwaInstallModalProps {
   isOpen: boolean;
@@ -13,6 +13,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
   deferredPrompt
 }) => {
   const [showIosGuide, setShowIosGuide] = useState<boolean>(false);
+  const [showBrowserGuide, setShowBrowserGuide] = useState<boolean>(false);
   const [installedSuccess, setInstalledSuccess] = useState<boolean>(false);
 
   if (!isOpen) return null;
@@ -45,10 +46,8 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
       return;
     }
 
-    // Fallback if browser didn't fire beforeinstallprompt automatically or already installed
-    alert('Para instalar no seu navegador: clique nos 3 pontinhos do menu do navegador e selecione "Instalar aplicativo" ou "Adicionar à tela inicial".');
-    localStorage.setItem('marcat_pwa_prompted', 'true');
-    onClose();
+    // Instead of browser alert, toggle direct in-modal browser guide
+    setShowBrowserGuide(true);
   };
 
   return (
@@ -117,6 +116,23 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
                     <PlusSquare className="w-3.5 h-3.5 inline-block mx-1 text-emerald-400" />
                   </li>
                   <li>Toque em <strong className="text-white">Adicionar</strong> no canto superior.</li>
+                </ol>
+              </div>
+            )}
+
+            {/* Android / Desktop Browser Guide if deferredPrompt was not instantly fired */}
+            {showBrowserGuide && !isIOS() && (
+              <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 text-xs text-slate-300 animate-fadeIn">
+                <p className="font-bold text-center text-amber-400 text-[11px]">Como instalar no Android / Computador:</p>
+                <ol className="space-y-2 list-decimal list-inside text-[11px] leading-relaxed text-slate-300">
+                  <li>
+                    Clique no menu de <strong className="text-white">3 pontinhos</strong> do navegador:
+                    <Menu className="w-3.5 h-3.5 inline-block mx-1 text-amber-400" />
+                  </li>
+                  <li>
+                    Selecione <strong className="text-white">"Instalar aplicativo"</strong> ou <strong className="text-white">"Adicionar à tela inicial"</strong>.
+                  </li>
+                  <li>Confirme para adicionar o Marcaí à sua tela inicial!</li>
                 </ol>
               </div>
             )}

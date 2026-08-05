@@ -9,8 +9,9 @@
       "destination": "/api/$1"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api|assets|.*\.).*)",
       "destination": "/index.html"
     }
   ]
 }
+

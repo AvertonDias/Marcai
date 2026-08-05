@@ -60,8 +60,12 @@ async function connectToWhatsApp() {
 }
 
 // Routes
-app.get('/health', (req, res) => {
-  res.json({ status: connectionStatus, hasQr: !!qrCodeDataUrl });
+app.get('/health', (_, res) => {
+  res.status(200).json({
+    status: 'ok',
+    whatsapp: connectionStatus === 'connected',
+    connectionStatus
+  });
 });
 
 app.get('/qr', (req, res) => {

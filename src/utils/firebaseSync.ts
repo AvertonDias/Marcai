@@ -17,7 +17,8 @@ import {
   Appointment,
   FinancialRecord,
   Client,
-  StockTransaction
+  StockTransaction,
+  Promotion
 } from '../types';
 import {
   INITIAL_SALON_CONFIG,
@@ -27,7 +28,8 @@ import {
   INITIAL_APPOINTMENTS,
   INITIAL_FINANCIAL_RECORDS,
   INITIAL_CLIENTS,
-  INITIAL_STOCK_TRANSACTIONS
+  INITIAL_STOCK_TRANSACTIONS,
+  INITIAL_PROMOTIONS
 } from '../data/mockData';
 
 // Firestore collection paths
@@ -39,7 +41,8 @@ const PATHS = {
   APPOINTMENTS: 'appointments',
   FINANCIAL: 'financial',
   CLIENTS: 'clients',
-  STOCK_TX: 'stockTransactions'
+  STOCK_TX: 'stockTransactions',
+  PROMOTIONS: 'promotions'
 };
 
 const getCol = (salonId: string, pathName: string) => {
@@ -96,6 +99,9 @@ export async function seedInitialFirestoreDataIfEmpty(
         }
         for (const tx of INITIAL_STOCK_TRANSACTIONS) {
           await setDoc(getDocRef('demo', PATHS.STOCK_TX, tx.id), tx);
+        }
+        for (const p of INITIAL_PROMOTIONS) {
+          await setDoc(getDocRef('demo', PATHS.PROMOTIONS, p.id), p);
         }
       }
     } else {
@@ -190,6 +196,7 @@ export function subscribeToSalonData(
     onFinancial: (fin: FinancialRecord[]) => void;
     onClients: (clients: Client[]) => void;
     onStockTx: (txs: StockTransaction[]) => void;
+    onPromotions?: (promos: Promotion[]) => void;
   }
 ) {
   const isDemo = salonId === 'default' || salonId === 'demo';
@@ -325,6 +332,24 @@ export function subscribeToSalonData(
     )
   );
 
+  // Promotions listener
+  if (callbacks.onPromotions) {
+    unsubscribes.push(
+      onSnapshot(
+        getCol(salonId, PATHS.PROMOTIONS),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Promotion));
+          if (isDemo && list.length === 0) {
+            callbacks.onPromotions!(INITIAL_PROMOTIONS);
+          } else {
+            callbacks.onPromotions!(list);
+          }
+        },
+        (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.PROMOTIONS}`)
+      )
+    );
+  }
+
   return () => {
     unsubscribes.forEach((unsub) => unsub());
   };
@@ -403,6 +428,22 @@ export async function saveStockTxToFirestore(tx: StockTransaction, salonId: stri
     await setDoc(getDocRef(salonId, PATHS.STOCK_TX, tx.id), tx);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.STOCK_TX}/${tx.id}`);
+  }
+}
+
+export async function savePromotionToFirestore(promo: Promotion, salonId: string = 'default') {
+  try {
+    await setDoc(getDocRef(salonId, PATHS.PROMOTIONS, promo.id), promo);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PROMOTIONS}/${promo.id}`);
+  }
+}
+
+export async function deletePromotionFromFirestore(promoId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.PROMOTIONS, promoId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PROMOTIONS}/${promoId}`);
   }
 }
 

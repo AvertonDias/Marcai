@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Scissors,
   Calendar,
@@ -14,7 +15,13 @@ import {
   User as UserIcon,
   LogIn,
   Menu,
-  X
+  X,
+  Gift,
+  ChevronLeft,
+  ChevronRight,
+  Store,
+  Flame,
+  LayoutDashboard
 } from 'lucide-react';
 import { SalonConfig } from '../types';
 import { User } from '../lib/firebase';
@@ -36,6 +43,14 @@ interface NavbarProps {
   isTeamMember?: boolean;
 }
 
+interface NavItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  badge?: string;
+  category: 'gerencial' | 'servicos' | 'vendas';
+}
+
 export const Navbar: React.FC<NavbarProps> = ({
   currentTab,
   setCurrentTab,
@@ -51,340 +66,505 @@ export const Navbar: React.FC<NavbarProps> = ({
   isDemoMode,
   isTeamMember = false
 }) => {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  // Close mobile menu on tab click or view mode change
+  const handleTabSelect = (tabId: string) => {
+    setCurrentTab(tabId);
+    setIsMobileOpen(false);
+  };
+
+  const navItems: NavItem[] = [
+    {
+      id: 'dashboard',
+      label: 'Visão Geral',
+      icon: <LayoutDashboard className="w-5 h-5" />,
+      category: 'gerencial'
+    },
+    {
+      id: 'agenda',
+      label: 'Agenda & Horários',
+      icon: <Calendar className="w-5 h-5" />,
+      category: 'gerencial'
+    },
+    {
+      id: 'professionals',
+      label: 'Equipe / Profissionais',
+      icon: <Users className="w-5 h-5" />,
+      category: 'gerencial'
+    },
+    {
+      id: 'services',
+      label: 'Serviços & Catálogo',
+      icon: <Scissors className="w-5 h-5" />,
+      category: 'servicos'
+    },
+    {
+      id: 'clients',
+      label: 'Clientes',
+      icon: <UserCheck className="w-5 h-5" />,
+      category: 'servicos'
+    },
+    {
+      id: 'promotions',
+      label: 'Promoções & Fidelidade',
+      icon: <Gift className="w-5 h-5" />,
+      badge: 'NOVO',
+      category: 'servicos'
+    },
+    {
+      id: 'inventory',
+      label: 'Estoque & PDV',
+      icon: <ShoppingBag className="w-5 h-5" />,
+      category: 'vendas'
+    },
+    {
+      id: 'financial',
+      label: 'Financeiro & Relatórios',
+      icon: <TrendingUp className="w-5 h-5" />,
+      category: 'vendas'
+    },
+    {
+      id: 'marketing',
+      label: 'Divulgação & QR Code',
+      icon: <QrCode className="w-5 h-5" />,
+      category: 'vendas'
+    }
+  ];
+
+  const categories = [
+    { id: 'gerencial', title: 'Gestão Geral' },
+    { id: 'servicos', title: 'Atendimento & Clientes' },
+    { id: 'vendas', title: 'Vendas & Marketing' }
+  ];
 
   return (
-    <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-40 shadow-lg">
+    <>
+      {/* DESKTOP ANIMATED SIDEBAR (Fixed Left) */}
+      <motion.aside
+        initial={false}
+        animate={{ width: isCollapsed ? 80 : 270 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+        className="hidden lg:flex flex-col h-screen sticky top-0 z-40 bg-slate-950 text-slate-100 border-r border-slate-800/80 shadow-2xl shrink-0 select-none overflow-hidden"
+      >
+        {/* Decorative Barbershop / Salon Stripe Accent */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 shadow-sm" />
 
-      {/* Top Banner Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2">
-        {/* Marcaí Platform & Salon Branding */}
-        <div className="flex items-center gap-3">
-          {/* Marcaí App Brand */}
-          <button
-            onClick={() => setMainScreen(currentUser ? 'app' : 'landing')}
-            title={currentUser ? "Ir para o Painel do Seu Salão" : "Ver Apresentação e Recursos do Sistema"}
-            className="flex items-center gap-1.5 bg-slate-950/60 hover:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 hover:border-amber-500/50 transition-all group"
-          >
-            <span className="text-sm font-black tracking-tight text-white flex items-center gap-1">
-              <span className="text-amber-400 group-hover:text-amber-300">Marcaí</span>
-              <span className="text-[10px] uppercase font-bold tracking-widest bg-amber-400/15 text-amber-300 px-1.5 py-0.5 rounded-md hidden xs:inline-block">
-                {currentUser ? 'Painel' : 'Apresentação'}
-              </span>
-            </span>
-          </button>
-
-          {isDemoMode && !currentUser && (
-            <button
-              onClick={() => setMainScreen('demo')}
-              className="hidden sm:flex items-center gap-1 bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-xl text-[11px] font-bold"
+        {/* Sidebar Header: Brand & Salon Logo */}
+        <div className="p-4 border-b border-slate-800/80 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 overflow-hidden">
+            <motion.div
+              whileHover={{ rotate: 15, scale: 1.05 }}
+              className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-black shrink-0 shadow-lg shadow-amber-500/20 overflow-hidden relative cursor-pointer"
+              onClick={() => setMainScreen(currentUser ? 'app' : 'landing')}
+              title={salonConfig?.name || 'Marcaí'}
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Modo Demo</span>
-            </button>
-          )}
-
-          <div className="h-6 w-px bg-slate-800 hidden sm:block" />
-
-          {/* Salon Specific Branding */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-bold overflow-hidden shadow-xs shrink-0">
               {salonConfig?.logoUrl ? (
                 <img
                   src={salonConfig.logoUrl}
-                  alt={salonConfig?.name || 'Salão'}
+                  alt={salonConfig?.name}
                   className="w-full h-full object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <Scissors className="w-4 h-4" />
+                <Scissors className="w-5 h-5" />
               )}
-            </div>
-            <div className="leading-tight">
-              <h1 className="font-bold text-xs sm:text-sm text-slate-100 flex items-center gap-1.5 truncate max-w-[140px] sm:max-w-xs">
-                {salonConfig?.name || 'Marcaí'}
-              </h1>
-              <p className="text-[10px] text-slate-400 hidden sm:block truncate max-w-[180px]">
-                {salonConfig?.slogan}
-              </p>
-            </div>
+            </motion.div>
+
+            {!isCollapsed && (
+              <motion.div
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                className="leading-tight overflow-hidden"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="font-extrabold text-sm text-white tracking-tight truncate">
+                    {salonConfig?.name || 'Marcaí'}
+                  </span>
+                </div>
+                <p className="text-[10px] text-amber-400/90 font-medium truncate">
+                  {salonConfig?.slogan || 'Barbearia & Salão'}
+                </p>
+              </motion.div>
+            )}
           </div>
+
+          {/* Collapse Toggle Button */}
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all cursor-pointer border border-slate-800"
+            title={isCollapsed ? 'Expandir Menu' : 'Recolher Menu'}
+          >
+            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
         </div>
 
-        {/* View Switcher: Admin vs Public vs Professional (Desktop) */}
-        {isTeamMember ? (
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-bold gap-2">
-            <Users className="w-3.5 h-3.5 text-purple-400" />
-            <span>Perfil Profissional: {salonConfig?.name || 'Salão'}</span>
-          </div>
-        ) : (
-          <div className="hidden lg:flex items-center gap-1.5 bg-slate-800/90 p-1 rounded-xl border border-slate-700">
-            <button
-              onClick={() => setViewMode('admin')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                viewMode === 'admin'
-                  ? 'bg-amber-500 text-slate-950 shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5" />
-              Painel do Salão
-            </button>
-            <button
-              onClick={() => setViewMode('professional')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                viewMode === 'professional'
-                  ? 'bg-purple-600 text-white shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              Área do Profissional
-            </button>
-            <button
-              onClick={() => setViewMode('public')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                viewMode === 'public'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              Página Pública de Agendamento
-            </button>
-          </div>
-        )}
+        {/* Sidebar Navigation Items List */}
+        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5 scrollbar-none">
+          {categories.map((cat) => {
+            const catItems = navItems.filter((item) => item.category === cat.id);
+            if (catItems.length === 0) return null;
 
-        {/* Actions (Login / Account, Settings, Reset Demo) */}
-        <div className="hidden sm:flex items-center gap-2">
-          {viewMode === 'admin' && <ApiStatusIndicator />}
-          {/* User Auth Button */}
-          <button
-            onClick={onOpenAuthModal}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-              currentUser
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
-                : 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 border-amber-500 hover:brightness-110 shadow-xs'
-            }`}
-          >
-            {currentUser ? (
-              <>
-                {currentUser.photoURL ? (
-                  <img
-                    src={currentUser.photoURL}
-                    alt={currentUser.displayName || 'User'}
-                    className="w-4 h-4 rounded-full border border-amber-400 object-cover"
-                  />
-                ) : (
-                  <UserIcon className="w-3.5 h-3.5" />
+            return (
+              <div key={cat.id} className="space-y-1">
+                {!isCollapsed && (
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 px-3 mb-1.5">
+                    {cat.title}
+                  </p>
                 )}
-                <span className="max-w-[90px] truncate hidden md:inline">
-                  {currentUser.displayName || currentUser.email?.split('@')[0] || 'Minha Conta'}
-                </span>
-              </>
-            ) : (
-              <>
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Entrar / Cadastrar</span>
-              </>
-            )}
-          </button>
 
-          {!isTeamMember && (
-            <button
-              onClick={onOpenSettings}
-              title="Configurações do Salão"
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors border border-transparent hover:border-slate-700"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          )}
+                {catItems.map((item) => {
+                  const isActive = currentTab === item.id && viewMode === 'admin';
 
-          {!currentUser && (
-            <button
-              onClick={onResetDemo}
-              title="Restaurar Dados de Exemplo"
-              className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-400 hover:text-amber-300 hover:bg-slate-800 rounded-xl border border-slate-800 hover:border-slate-700 transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Resetar Demo</span>
-            </button>
-          )}
-        </div>
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        if (viewMode !== 'admin') setViewMode('admin');
+                        handleTabSelect(item.id);
+                      }}
+                      className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-xs transition-all cursor-pointer group ${
+                        isActive
+                          ? 'text-amber-300 font-bold'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/60'
+                      }`}
+                      title={isCollapsed ? item.label : undefined}
+                    >
+                      {/* Active Pill Glow Background */}
+                      {isActive && (
+                        <motion.div
+                          layoutId="sidebarActivePill"
+                          transition={{ type: 'spring', stiffness: 400, damping: 35 }}
+                          className="absolute inset-0 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border-l-4 border-amber-400 rounded-xl"
+                        />
+                      )}
 
-        {/* Mobile Hamburger Button */}
-        <div className="flex sm:hidden items-center gap-1.5">
-          {!isTeamMember && (
-            <button
-              onClick={onOpenSettings}
-              title="Configurações"
-              className="p-2 text-slate-300 hover:text-white bg-slate-800/80 rounded-xl"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="p-2 text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl"
-            aria-label="Menu"
-          >
-            {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+                      <span className={`relative z-10 transition-transform group-hover:scale-110 ${isActive ? 'text-amber-400' : 'text-slate-400 group-hover:text-amber-400'}`}>
+                        {item.icon}
+                      </span>
 
-      {/* Mobile Collapsible Dropdown Menu */}
-      {isMobileMenuOpen && (
-        <div className="sm:hidden bg-slate-950 border-t border-slate-800 p-4 space-y-3 animate-fadeIn">
-          <div className="space-y-1.5">
-            <p className="text-[10px] uppercase font-bold tracking-wider text-slate-500 px-1">Modos de Visualização</p>
-            {isTeamMember ? (
-              <div className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-bold">
-                <Users className="w-4 h-4 text-purple-400" />
-                <span>Perfil Profissional: {salonConfig?.name || 'Salão'}</span>
+                      {!isCollapsed && (
+                        <span className="relative z-10 truncate flex-1 text-left">
+                          {item.label}
+                        </span>
+                      )}
+
+                      {!isCollapsed && item.badge && (
+                        <span className="relative z-10 text-[9px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded-md">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-            ) : (
-              <>
+            );
+          })}
+        </div>
+
+        {/* Sidebar Footer: Mode Switcher & Quick Actions */}
+        <div className="p-3 border-t border-slate-800/80 bg-slate-950/80 space-y-2">
+          {!isCollapsed ? (
+            <div className="space-y-1.5">
+              <p className="text-[10px] uppercase font-bold text-slate-500 px-1">Modo de Acesso</p>
+              <div className="grid grid-cols-1 gap-1 text-[11px]">
                 <button
-                  onClick={() => { setViewMode('admin'); setIsMobileMenuOpen(false); }}
-                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
-                    viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300'
+                  onClick={() => setViewMode('admin')}
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl font-bold transition-all ${
+                    viewMode === 'admin'
+                      ? 'bg-amber-500 text-slate-950 shadow-md'
+                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
-                  <Settings className="w-4 h-4" />
-                  Painel do Salão (Admin)
+                  <Settings className="w-3.5 h-3.5" />
+                  <span>Painel do Salão</span>
                 </button>
+
                 <button
-                  onClick={() => { setViewMode('professional'); setIsMobileMenuOpen(false); }}
-                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
-                    viewMode === 'professional' ? 'bg-purple-600 text-white' : 'bg-slate-900 text-slate-300'
+                  onClick={() => setViewMode('professional')}
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl font-bold transition-all ${
+                    viewMode === 'professional'
+                      ? 'bg-purple-600 text-white shadow-md'
+                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
-                  <Users className="w-4 h-4" />
-                  Área do Profissional
+                  <Users className="w-3.5 h-3.5 text-purple-300" />
+                  <span>Área do Profissional</span>
                 </button>
+
                 <button
-                  onClick={() => { setViewMode('public'); setIsMobileMenuOpen(false); }}
-                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
-                    viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300'
+                  onClick={() => setViewMode('public')}
+                  className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl font-bold transition-all ${
+                    viewMode === 'public'
+                      ? 'bg-emerald-500 text-slate-950 shadow-md'
+                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
-                  <Globe className="w-4 h-4" />
-                  Página Pública de Agendamento
+                  <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Ver Agendamento Público</span>
                 </button>
-              </>
-            )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2">
+              <button
+                onClick={() => setViewMode('admin')}
+                className={`p-2 rounded-xl transition-all ${viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:bg-slate-900'}`}
+                title="Painel Admin"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode('public')}
+                className={`p-2 rounded-xl transition-all ${viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:bg-slate-900'}`}
+                title="Página Pública"
+              >
+                <Globe className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </motion.aside>
+
+      {/* TOP NAVBAR HEADER (Persistent for Actions, User Profile & Mobile Trigger) */}
+      <header className="bg-slate-950/95 text-white border-b border-slate-800/80 sticky top-0 z-30 shadow-md backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          {/* Mobile Hamburger & Salon Brand */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsMobileOpen(true)}
+              className="lg:hidden p-2 text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl hover:bg-amber-500/20 transition-all cursor-pointer"
+              aria-label="Abrir Menu Lateral"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex lg:hidden items-center justify-center text-slate-950 font-bold overflow-hidden shadow-xs shrink-0">
+                {salonConfig?.logoUrl ? (
+                  <img src={salonConfig.logoUrl} alt={salonConfig?.name} className="w-full h-full object-cover" />
+                ) : (
+                  <Scissors className="w-4 h-4" />
+                )}
+              </div>
+              <div className="leading-tight">
+                <h1 className="font-extrabold text-xs sm:text-sm text-slate-100 flex items-center gap-1.5">
+                  <span className="text-amber-400">{salonConfig?.name || 'Marcaí'}</span>
+                  {isDemoMode && (
+                    <span className="text-[9px] uppercase font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded-md hidden xs:inline-block">
+                      Demo
+                    </span>
+                  )}
+                </h1>
+                <p className="text-[10px] text-slate-400 hidden sm:block">
+                  {viewMode === 'admin'
+                    ? `Painel Admin — ${navItems.find((n) => n.id === currentTab)?.label || 'Gestão'}`
+                    : viewMode === 'professional'
+                    ? 'Área do Profissional'
+                    : 'Página Pública'}
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-800/80 space-y-2">
+          {/* Desktop Right Header Actions */}
+          <div className="flex items-center gap-2">
+            {viewMode === 'admin' && <ApiStatusIndicator />}
+
+            {/* Auth Button */}
             <button
-              onClick={() => { onOpenAuthModal(); setIsMobileMenuOpen(false); }}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
+              onClick={onOpenAuthModal}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                currentUser
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                  : 'bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 border-amber-400 hover:brightness-110 shadow-xs'
+              }`}
             >
-              <LogIn className="w-4 h-4" />
-              {currentUser ? 'Minha Conta / Sair' : 'Entrar / Cadastrar Salão'}
+              {currentUser ? (
+                <>
+                  {currentUser.photoURL ? (
+                    <img
+                      src={currentUser.photoURL}
+                      alt={currentUser.displayName || 'User'}
+                      className="w-4 h-4 rounded-full border border-amber-400 object-cover"
+                    />
+                  ) : (
+                    <UserIcon className="w-3.5 h-3.5" />
+                  )}
+                  <span className="max-w-[100px] truncate hidden sm:inline">
+                    {currentUser.displayName || currentUser.email?.split('@')[0] || 'Minha Conta'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Entrar / Cadastrar</span>
+                </>
+              )}
             </button>
+
+            {!isTeamMember && (
+              <button
+                onClick={onOpenSettings}
+                title="Configurações do Salão"
+                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all border border-slate-800 hover:border-slate-700 cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
 
             {!currentUser && (
               <button
-                onClick={() => { onResetDemo(); setIsMobileMenuOpen(false); }}
-                className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs font-medium"
+                onClick={onResetDemo}
+                title="Restaurar Dados de Exemplo"
+                className="hidden md:flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-400 hover:text-amber-300 hover:bg-slate-800 rounded-xl border border-slate-800 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Restaurar Dados de Exemplo
+                <span>Reset Demo</span>
               </button>
             )}
           </div>
         </div>
-      )}
+      </header>
 
-      {/* Admin Navigation Tabs */}
-      {viewMode === 'admin' && (
-        <div className="bg-slate-950/80 border-t border-slate-800/80 overflow-x-auto scrollbar-none">
-          <div className="max-w-7xl mx-auto px-4 flex items-center gap-1 min-w-max">
-            <NavTab
-              id="dashboard"
-              label="Visão Geral"
-              icon={<Sparkles className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
+      {/* MOBILE SLIDE-OVER DRAWER MENU */}
+      <AnimatePresence>
+        {isMobileOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            {/* Backdrop Blur Overlay */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileOpen(false)}
+              className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
             />
-            <NavTab
-              id="agenda"
-              label="Agenda & Horários"
-              icon={<Calendar className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
-            <NavTab
-              id="professionals"
-              label="Equipe / Profissionais"
-              icon={<Users className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
-            <NavTab
-              id="services"
-              label="Serviços & Catálogo"
-              icon={<Scissors className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
-            <NavTab
-              id="inventory"
-              label="Estoque & PDV"
-              icon={<ShoppingBag className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
-            <NavTab
-              id="financial"
-              label="Financeiro & Relatórios"
-              icon={<TrendingUp className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
-            <NavTab
-              id="clients"
-              label="Clientes"
-              icon={<UserCheck className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
-            <NavTab
-              id="marketing"
-              label="Divulgação & QR Code"
-              icon={<QrCode className="w-4 h-4" />}
-              current={currentTab}
-              onClick={setCurrentTab}
-            />
+
+            {/* Slide-in Sidebar Panel */}
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+              className="absolute top-0 left-0 bottom-0 w-80 max-w-[85vw] bg-slate-950 border-r border-slate-800 text-white flex flex-col shadow-2xl z-10"
+            >
+              {/* Header */}
+              <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-bold overflow-hidden">
+                    {salonConfig?.logoUrl ? (
+                      <img src={salonConfig.logoUrl} alt={salonConfig?.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <Scissors className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-sm text-white">{salonConfig?.name || 'Marcaí'}</h3>
+                    <p className="text-[10px] text-amber-400">{salonConfig?.slogan}</p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setIsMobileOpen(false)}
+                  className="p-2 text-slate-400 hover:text-white bg-slate-900 rounded-xl border border-slate-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Mode Selector Mobile */}
+              <div className="p-3 bg-slate-900/60 border-b border-slate-800/80 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase text-slate-500 px-1">Modo de Visualização</p>
+                <div className="grid grid-cols-1 gap-1 text-xs">
+                  <button
+                    onClick={() => { setViewMode('admin'); setIsMobileOpen(false); }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold ${
+                      viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300'
+                    }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                    Painel do Salão (Admin)
+                  </button>
+                  <button
+                    onClick={() => { setViewMode('professional'); setIsMobileOpen(false); }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold ${
+                      viewMode === 'professional' ? 'bg-purple-600 text-white' : 'bg-slate-900 text-slate-300'
+                    }`}
+                  >
+                    <Users className="w-4 h-4" />
+                    Área do Profissional
+                  </button>
+                  <button
+                    onClick={() => { setViewMode('public'); setIsMobileOpen(false); }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold ${
+                      viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300'
+                    }`}
+                  >
+                    <Globe className="w-4 h-4" />
+                    Página Pública de Agendamento
+                  </button>
+                </div>
+              </div>
+
+              {/* Navigation Items */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {categories.map((cat) => {
+                  const catItems = navItems.filter((i) => i.category === cat.id);
+                  return (
+                    <div key={cat.id} className="space-y-1">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-2 mb-1">
+                        {cat.title}
+                      </p>
+                      {catItems.map((item) => {
+                        const isActive = currentTab === item.id && viewMode === 'admin';
+                        return (
+                          <button
+                            key={item.id}
+                            onClick={() => {
+                              if (viewMode !== 'admin') setViewMode('admin');
+                              handleTabSelect(item.id);
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                              isActive
+                                ? 'bg-amber-500 text-slate-950 shadow-md'
+                                : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              {item.icon}
+                              <span>{item.label}</span>
+                            </div>
+                            {item.badge && (
+                              <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black ${
+                                isActive ? 'bg-slate-950 text-amber-300' : 'bg-amber-400/20 text-amber-300'
+                              }`}>
+                                {item.badge}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Mobile Drawer Footer */}
+              <div className="p-4 border-t border-slate-800 space-y-2">
+                <button
+                  onClick={() => { onOpenAuthModal(); setIsMobileOpen(false); }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
+                >
+                  <LogIn className="w-4 h-4" />
+                  {currentUser ? 'Minha Conta / Sair' : 'Entrar / Cadastrar Salão'}
+                </button>
+              </div>
+            </motion.aside>
           </div>
-        </div>
-      )}
-    </header>
+        )}
+      </AnimatePresence>
+    </>
   );
 };
-
-const NavTab: React.FC<{
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  current: string;
-  onClick: (id: string) => void;
-}> = ({ id, label, icon, current, onClick }) => {
-  const active = current === id;
-  return (
-    <button
-      onClick={() => onClick(id)}
-      className={`flex items-center gap-2 px-3.5 py-3 text-xs font-medium border-b-2 transition-all whitespace-nowrap ${
-        active
-          ? 'border-amber-400 text-amber-400 bg-slate-900/80 font-semibold'
-          : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/30'
-      }`}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-};
-

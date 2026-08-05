@@ -67,6 +67,7 @@ export interface Appointment {
   time: string; // HH:mm
   durationMinutes: number;
   price: number; // Total service price
+  originalPrice?: number; // Pre-discount price if promotion applied
   status: AppointmentStatus;
   paymentMethod?: PaymentMethod;
   notes?: string;
@@ -74,6 +75,8 @@ export interface Appointment {
   itemsPurchased?: PurchasedProductItem[];
   commissionAmount?: number;
   isPaid?: boolean;
+  promotionCode?: string;
+  discountAmount?: number;
 }
 
 export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'outros';
@@ -137,6 +140,42 @@ export interface Client {
   totalSpent: number;
   lastVisit?: string;
   createdAt: string;
+  loyaltyStamps?: number;
+}
+
+export type PromotionType = 
+  | 'coupon'        // Cupom de Desconto (ex: CUPOM10, VERAO2026)
+  | 'loyalty'       // Cartão Fidelidade (ex: 10 agendamentos = 1 presente/desconto)
+  | 'happy_hour'    // Desconto Horário de Pouco Movimento (ex: Terça a Quinta 9h às 12h)
+  | 'combo'         // Pacote / Combo de Serviços (ex: Cabelo + Barba com Desconto)
+  | 'referral'      // Programa de Indicação (Indique um amigo e ganhe bônus)
+  | 'birthday'      // Especial Aniversariantes (Desconto no mês do aniversário)
+  | 'first_visit';  // Boas-Vindas / Primeiro Agendamento
+
+export interface Promotion {
+  id: string;
+  title: string;
+  description: string;
+  type: PromotionType;
+  code?: string; // Para cupons (ex: "VERAO15")
+  discountType: 'percentage' | 'fixed' | 'free_service' | 'points';
+  discountValue: number; // Ex: 15 (% ou R$)
+  minSpend?: number; // Valor mínimo do agendamento
+  validUntil?: string; // YYYY-MM-DD
+  active: boolean;
+  applicableServiceIds?: string[]; // IDs dos serviços elegíveis (ou todos se vazio)
+  usageCount?: number;
+  maxUsages?: number;
+  // Especificidades de Happy Hour
+  happyHourDays?: number[]; // Dias da semana (0=Dom, 1=Seg, ... 6=Sáb)
+  happyHourStart?: string; // "09:00"
+  happyHourEnd?: string; // "12:00"
+  // Especificidades de Fidelidade
+  loyaltyTargetVisits?: number; // Ex: 10 visitas/agendamentos para prêmio
+  loyaltyRewardDescription?: string; // Ex: "Corte de Cabelo Grátis"
+  // Especificidades de Indicação
+  referralBonusAmount?: number; // Valor em R$ concedido ao cliente
+  createdAt: string;
 }
 
 export interface SalonConfig {
@@ -156,6 +195,7 @@ export interface SalonConfig {
   secondaryColorHover?: string;
   whatsappApiUrl?: string;
   whatsappApiToken?: string;
+  whatsappApiProvider?: 'zapi' | 'evolution' | 'generic';
   whatsappAutoSendOnBooking?: boolean;
   whatsappCustomTemplate?: string;
   whatsappReminder24h?: boolean;

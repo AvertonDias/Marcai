@@ -7,7 +7,8 @@ import {
   Appointment,
   FinancialRecord,
   Client,
-  StockTransaction
+  StockTransaction,
+  Promotion
 } from '../types';
 import {
   INITIAL_SALON_CONFIG,
@@ -18,6 +19,7 @@ import {
   INITIAL_FINANCIAL_RECORDS,
   INITIAL_CLIENTS,
   INITIAL_STOCK_TRANSACTIONS,
+  INITIAL_PROMOTIONS,
   TODAY_STR
 } from '../data/mockData';
 
@@ -31,7 +33,8 @@ const KEYS = {
   APPOINTMENTS: 'beauty_salon_appointments_v1',
   FINANCIAL: 'beauty_salon_financial_v1',
   CLIENTS: 'beauty_salon_clients_v1',
-  STOCK_TX: 'beauty_salon_stock_tx_v1'
+  STOCK_TX: 'beauty_salon_stock_tx_v1',
+  PROMOTIONS: 'beauty_salon_promotions_v1'
 };
 
 export const EMPTY_SALON_CONFIG: SalonConfig = {
@@ -105,7 +108,8 @@ export function loadStorageData(salonId: string = 'default') {
     appointments: get<Appointment[]>(KEYS.APPOINTMENTS, isDemo ? INITIAL_APPOINTMENTS : []),
     financial: get<FinancialRecord[]>(KEYS.FINANCIAL, isDemo ? INITIAL_FINANCIAL_RECORDS : []),
     clients: get<Client[]>(KEYS.CLIENTS, isDemo ? INITIAL_CLIENTS : []),
-    stockTransactions: get<StockTransaction[]>(KEYS.STOCK_TX, isDemo ? INITIAL_STOCK_TRANSACTIONS : [])
+    stockTransactions: get<StockTransaction[]>(KEYS.STOCK_TX, isDemo ? INITIAL_STOCK_TRANSACTIONS : []),
+    promotions: get<Promotion[]>(KEYS.PROMOTIONS, isDemo ? INITIAL_PROMOTIONS : [])
   };
 }
 

@@ -81,34 +81,53 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// Z-API Webhook Endpoint
-// Configured in Z-API Dashboard as Webhook for incoming messages
+// WhatsApp Webhook Endpoint (Supports Evolution API, Z-API, and generic webhooks)
 app.post('/api/whatsapp/webhook', async (req, res) => {
   try {
     const payload = req.body || {};
     console.log('Received WhatsApp Webhook Payload:', JSON.stringify(payload));
 
-    // Handle Z-API standard incoming payload structure
-    const isGroup = payload.isGroup || payload.group || false;
-    const fromMe = payload.fromMe || payload.isMe || false;
+    // Handle Evolution API structure or Z-API structure
+    let senderPhone = '';
+    let messageText = '';
+    let senderName = 'Cliente';
+    let fromMe = false;
+    let isGroup = false;
+
+    // Check Evolution API structure
+    if (payload.data && (payload.event === 'messages.upsert' || payload.data.key)) {
+      const data = payload.data;
+      fromMe = data.key?.fromMe || false;
+      const remoteJid = data.key?.remoteJid || '';
+      isGroup = remoteJid.includes('@g.us');
+      senderPhone = remoteJid.split('@')[0].split(':')[0] || '';
+      senderName = data.pushName || 'Cliente';
+
+      // Evolution API message text extraction
+      const msgObj = data.message || {};
+      messageText = msgObj.conversation || msgObj.extendedTextMessage?.text || msgObj.imageMessage?.caption || msgObj.videoMessage?.caption || '';
+    } else {
+      // Handle Z-API or generic structure
+      isGroup = payload.isGroup || payload.group || false;
+      fromMe = payload.fromMe || payload.isMe || false;
+      senderPhone = payload.phone || payload.connectedPhone || payload.senderPhone || payload.participant || '';
+      messageText = payload.text?.message || payload.text || payload.body || payload.message || '';
+      senderName = payload.senderName || payload.pushName || 'Cliente';
+    }
 
     // Ignore group messages or messages sent by the salon itself
     if (isGroup || fromMe) {
       return res.status(200).json({ status: 'ignored', reason: 'group or self message' });
     }
 
-    const senderPhone = payload.phone || payload.connectedPhone || payload.senderPhone || payload.participant || '';
-    const messageText = payload.text?.message || payload.text || payload.body || payload.message || '';
-    const senderName = payload.senderName || payload.pushName || 'Cliente';
-
     if (!messageText || !senderPhone) {
       return res.status(200).json({ status: 'ignored', reason: 'missing text or phone' });
     }
 
-    // Determine target Z-API endpoint for auto reply
-    const zapiInstance = process.env.ZAPI_INSTANCE_ID || '3F70EDD937BC81D2BB1E0AAB1AF13E31';
-    const zapiToken = process.env.ZAPI_TOKEN || '937E3D53E0E0FE2DB03222E1';
-    const customApiUrl = req.query.apiUrl as string || `https://api.z-api.io/instances/${zapiInstance}/token/${zapiToken}/send-text`;
+    // Determine target WhatsApp API endpoint and token for auto reply
+    const customApiUrl = req.query.apiUrl as string || process.env.WHATSAPP_API_URL || '';
+    const customApiToken = req.query.apiToken as string || process.env.WHATSAPP_API_TOKEN || '';
+    const provider = (req.query.provider as string) || (customApiUrl.includes('/message/sendText') ? 'evolution' : 'zapi');
 
     // Generate AI response with Gemini
     const ai = getGeminiClient();
@@ -147,24 +166,38 @@ Regras de resposta:
       replyText = `Olá, ${senderName}! ✨ Obrigado pela mensagem. Em breve nossa equipe responderá você. Para agendar seu horário online agora, acesse nosso link de agendamento!`;
     }
 
-    // Send AI Reply back via Z-API
+    // Send AI Reply back if customApiUrl is configured
     if (replyText && customApiUrl) {
-      const clientToken = process.env.ZAPI_CLIENT_TOKEN || '';
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (clientToken) {
-        headers['Client-Token'] = clientToken;
+      let bodyData: any = {};
+
+      if (provider === 'evolution' || customApiUrl.includes('/message/sendText')) {
+        if (customApiToken) {
+          headers['apikey'] = customApiToken;
+          headers['Authorization'] = `Bearer ${customApiToken}`;
+        }
+        bodyData = {
+          number: senderPhone.replace(/\D/g, ''),
+          text: replyText
+        };
+      } else {
+        if (customApiToken) {
+          headers['Client-Token'] = customApiToken;
+          headers['Authorization'] = `Bearer ${customApiToken}`;
+        }
+        bodyData = {
+          phone: senderPhone.replace(/\D/g, ''),
+          message: replyText
+        };
       }
 
-      const zapiResponse = await fetch(customApiUrl, {
+      const replyResponse = await fetch(customApiUrl, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          phone: senderPhone,
-          message: replyText
-        })
+        body: JSON.stringify(bodyData)
       });
 
-      console.log('Z-API Send Text Response status:', zapiResponse.status);
+      console.log('WhatsApp Send Reply status:', replyResponse.status);
     }
 
     return res.status(200).json({
@@ -179,36 +212,57 @@ Regras de resposta:
   }
 });
 
-// Manual Send Message Route
+// Manual Send Message Route (Supports Evolution API and Z-API)
 app.post('/api/whatsapp/send', async (req, res) => {
   try {
-    const { phone, message, apiUrl, apiToken } = req.body;
+    const { phone, message, apiUrl, apiToken, provider } = req.body;
     if (!phone || !message) {
-      return res.status(400).json({ error: 'phone and message are required' });
+      return res.status(400).json({ error: 'Telefone e mensagem são obrigatórios' });
     }
 
-    const targetUrl = apiUrl || `https://api.z-api.io/instances/${process.env.ZAPI_INSTANCE_ID || '3F70EDD937BC81D2BB1E0AAB1AF13E31'}/token/${process.env.ZAPI_TOKEN || '937E3D53E0E0FE2DB03222E1'}/send-text`;
-    
+    if (!apiUrl) {
+      return res.status(400).json({ error: 'URL da API do WhatsApp não configurada' });
+    }
+
+    const cleanPhone = phone.replace(/\D/g, '');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (apiToken) {
-      headers['Authorization'] = `Bearer ${apiToken}`;
-      headers['Client-Token'] = apiToken;
+    const isEvolution = provider === 'evolution' || apiUrl.includes('/message/sendText') || apiUrl.toLowerCase().includes('evolution');
+
+    let bodyData: any = {};
+
+    if (isEvolution) {
+      if (apiToken) {
+        headers['apikey'] = apiToken;
+        headers['Authorization'] = `Bearer ${apiToken}`;
+      }
+      bodyData = {
+        number: cleanPhone,
+        text: message
+      };
+    } else {
+      if (apiToken) {
+        headers['Authorization'] = `Bearer ${apiToken}`;
+        headers['Client-Token'] = apiToken;
+      }
+      bodyData = {
+        phone: cleanPhone,
+        number: cleanPhone,
+        message,
+        text: message
+      };
     }
 
-    const response = await fetch(targetUrl, {
+    const response = await fetch(apiUrl, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        phone,
-        message
-      })
+      body: JSON.stringify(bodyData)
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({ status: response.status }));
     return res.status(response.status).json(data);
-  } catch (error) {
+  } catch (error: any) {
     console.error('Send message error:', error);
-    return res.status(500).json({ error: 'Failed to send WhatsApp message' });
+    return res.status(500).json({ error: error?.message || 'Falha ao enviar mensagem' });
   }
 });
 

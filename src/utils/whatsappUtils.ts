@@ -118,35 +118,50 @@ export async function sendWhatsAppNotification(params: WhatsAppMessageParams): P
 
   const apiUrl = params.salonConfig?.whatsappApiUrl;
   const apiToken = params.salonConfig?.whatsappApiToken;
+  const provider = params.salonConfig?.whatsappApiProvider || 'evolution';
 
   if (apiUrl && apiUrl.trim().startsWith('http') && phone) {
     try {
+      const cleanPhone = formatWhatsAppNumber(phone);
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
 
-      if (apiToken && apiToken.trim()) {
-        const token = apiToken.trim();
-        headers['Authorization'] = `Bearer ${token}`;
-        headers['Client-Token'] = token;
+      const token = apiToken ? apiToken.trim() : '';
+      const isEvolution = provider === 'evolution' || apiUrl.includes('/message/sendText') || apiUrl.toLowerCase().includes('evolution');
+
+      if (isEvolution) {
+        if (token) {
+          headers['apikey'] = token;
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+      } else {
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+          headers['Client-Token'] = token;
+        }
       }
+
+      const bodyData = isEvolution
+        ? { number: cleanPhone, text: message }
+        : {
+            phone: cleanPhone,
+            number: cleanPhone,
+            message: message,
+            text: message
+          };
 
       const response = await fetch(apiUrl.trim(), {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          phone: formatWhatsAppNumber(phone),
-          number: formatWhatsAppNumber(phone),
-          message: message,
-          text: message
-        })
+        body: JSON.stringify(bodyData)
       });
 
       if (response.ok) {
         return { success: true, url, apiSent: true };
       }
     } catch (err) {
-      console.warn('WhatsApp Z-API dispatch error, falling back to wa.me link:', err);
+      console.warn('WhatsApp API dispatch error, falling back to wa.me link:', err);
     }
   }
 

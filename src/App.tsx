@@ -9,7 +9,8 @@ import {
   Client,
   StockTransaction,
   PaymentMethod,
-  PurchasedProductItem
+  PurchasedProductItem,
+  Promotion
 } from './types';
 import {
   loadStorageData,
@@ -32,6 +33,8 @@ import {
   saveFinancialToFirestore,
   saveClientToFirestore,
   saveStockTxToFirestore,
+  savePromotionToFirestore,
+  deletePromotionFromFirestore,
   getLinkedProfessionalAccount
 } from './utils/firebaseSync';
 import { Navbar } from './components/Navbar';
@@ -44,6 +47,7 @@ import { InventoryPage } from './app/InventoryPage';
 import { FinancialPage } from './app/FinancialPage';
 import { ClientsPage } from './app/ClientsPage';
 import { MarketingPage } from './app/MarketingPage';
+import { PromotionsView } from './components/PromotionsView';
 import { SalonSettingsModal } from './components/SalonSettingsModal';
 import { ProfessionalPanelPage } from './app/ProfessionalPanelPage';
 import { AuthModal } from './components/AuthModal';
@@ -153,6 +157,7 @@ export default function App() {
   const [financialRecords, setFinancialRecords] = useState<FinancialRecord[]>(initialData.financial);
   const [clients, setClients] = useState<Client[]>(initialData.clients);
   const [stockTransactions, setStockTransactions] = useState<StockTransaction[]>(initialData.stockTransactions);
+  const [promotions, setPromotions] = useState<Promotion[]>(initialData.promotions);
 
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [preSelectedProId, setPreSelectedProId] = useState<string | undefined>(undefined);
@@ -229,6 +234,8 @@ export default function App() {
           'financial': 'financial',
           'clientes': 'clients',
           'clients': 'clients',
+          'promocoes': 'promotions',
+          'promotions': 'promotions',
           'marketing': 'marketing',
           'divulgacao': 'marketing'
         };
@@ -275,6 +282,7 @@ export default function App() {
         'inventory': '#estoque',
         'financial': '#financeiro',
         'clients': '#clientes',
+        'promotions': '#promocoes',
         'marketing': '#marketing'
       };
       const baseHash = hashNameMap[currentTab] || '#dashboard';
@@ -372,6 +380,7 @@ export default function App() {
     setFinancialRecords(data.financial);
     setClients(data.clients);
     setStockTransactions(data.stockTransactions);
+    setPromotions(data.promotions);
   }, [activeSalonId, authLoading]);
 
   // Seed & Subscribe to Firestore real-time updates for activeSalonId
@@ -417,6 +426,10 @@ export default function App() {
         onStockTx: (txs) => {
           setStockTransactions(txs);
           saveStorageData('beauty_salon_stock_tx_v1', txs, activeSalonId);
+        },
+        onPromotions: (promos) => {
+          setPromotions(promos);
+          saveStorageData('beauty_salon_promotions_v1', promos, activeSalonId);
         }
       });
     });
@@ -868,7 +881,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 font-sans text-slate-900 selection:bg-amber-400 selection:text-slate-950">
+    <div className={`min-h-screen bg-slate-950 font-sans text-slate-100 selection:bg-amber-400 selection:text-slate-950 ${viewMode !== 'public' ? 'flex flex-col lg:flex-row' : ''}`}>
       {/* Dynamic Theme Styles Overrides */}
       <style>{`
         :root {
@@ -971,129 +984,161 @@ export default function App() {
           onBackToAdmin={currentUser ? () => setViewMode('admin') : undefined}
           onOpenAuthModal={() => setIsAuthModalOpen(true)}
         />
-      ) : viewMode === 'professional' ? (
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <ProfessionalPanelPage
-            professionals={professionals}
-            appointments={appointments}
-            services={services}
-            salonConfig={salonConfig}
-            salonId={activeSalonId}
-            onAddProfessional={handleAddProfessional}
-            onUpdateProfessional={handleUpdateProfessional}
-            onUpdateService={handleUpdateService}
-            onCheckoutAppointment={handleCheckoutAppointment}
-            onUpdateAppointment={handleUpdateAppointment}
-            isTeamMember={isTeamMember}
-            teamMemberProId={teamMemberProId}
-          />
-        </main>
       ) : (
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          {currentTab === 'dashboard' && (
-            <DashboardPage
-              appointments={appointments}
-              financialRecords={financialRecords}
-              services={services}
-              professionals={professionals}
-              products={products}
-              clients={clients}
-              salonConfig={salonConfig}
-              salonId={activeSalonId}
-              onNavigateTab={setCurrentTab}
-              onUpdateAppointment={handleUpdateAppointment}
-              onOpenNewAppointment={() => setCurrentTab('agenda')}
-              onOpenQuickSale={() => setCurrentTab('inventory')}
-            />
-          )}
+        <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+          {viewMode === 'professional' ? (
+            <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+              <ProfessionalPanelPage
+                professionals={professionals}
+                appointments={appointments}
+                services={services}
+                salonConfig={salonConfig}
+                salonId={activeSalonId}
+                onAddProfessional={handleAddProfessional}
+                onUpdateProfessional={handleUpdateProfessional}
+                onUpdateService={handleUpdateService}
+                onCheckoutAppointment={handleCheckoutAppointment}
+                onUpdateAppointment={handleUpdateAppointment}
+                isTeamMember={isTeamMember}
+                teamMemberProId={teamMemberProId}
+              />
+            </main>
+          ) : (
+            <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+              {currentTab === 'dashboard' && (
+                <DashboardPage
+                  appointments={appointments}
+                  financialRecords={financialRecords}
+                  services={services}
+                  professionals={professionals}
+                  products={products}
+                  clients={clients}
+                  salonConfig={salonConfig}
+                  salonId={activeSalonId}
+                  onNavigateTab={setCurrentTab}
+                  onUpdateAppointment={handleUpdateAppointment}
+                  onOpenNewAppointment={() => setCurrentTab('agenda')}
+                  onOpenQuickSale={() => setCurrentTab('inventory')}
+                />
+              )}
 
-          {currentTab === 'agenda' && (
-            <AgendaPage
-              appointments={appointments}
-              professionals={professionals}
-              services={services}
-              clients={clients}
-              products={products}
-              salonConfig={salonConfig}
-              salonId={activeSalonId}
-              onAddAppointment={handleAddAppointment}
-              onUpdateAppointment={handleUpdateAppointment}
-              onDeleteAppointment={(id) => {
-                if (window.confirm('Deseja excluir este agendamento?')) {
-                  const updated = appointments.filter((a) => a.id !== id);
-                  setAppointments(updated);
-                  saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);
-                }
-              }}
-              onCompleteAppointment={handleCheckoutAppointment}
-            />
-          )}
+              {currentTab === 'agenda' && (
+                <AgendaPage
+                  appointments={appointments}
+                  professionals={professionals}
+                  services={services}
+                  clients={clients}
+                  products={products}
+                  salonConfig={salonConfig}
+                  salonId={activeSalonId}
+                  onAddAppointment={handleAddAppointment}
+                  onUpdateAppointment={handleUpdateAppointment}
+                  onDeleteAppointment={(id) => {
+                    if (window.confirm('Deseja excluir este agendamento?')) {
+                      const updated = appointments.filter((a) => a.id !== id);
+                      setAppointments(updated);
+                      saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);
+                    }
+                  }}
+                  onCompleteAppointment={handleCheckoutAppointment}
+                />
+              )}
 
-          {currentTab === 'professionals' && (
-            <ProfessionalsPage
-              professionals={professionals}
-              services={services}
-              salonConfig={salonConfig}
-              salonId={activeSalonId}
-              onAddProfessional={handleAddProfessional}
-              onUpdateProfessional={handleUpdateProfessional}
-              onUpdateSalonConfig={updateConfig}
-              onDeleteProfessional={handleDeleteProfessional}
-            />
-          )}
+              {currentTab === 'professionals' && (
+                <ProfessionalsPage
+                  professionals={professionals}
+                  services={services}
+                  salonConfig={salonConfig}
+                  salonId={activeSalonId}
+                  onAddProfessional={handleAddProfessional}
+                  onUpdateProfessional={handleUpdateProfessional}
+                  onUpdateSalonConfig={updateConfig}
+                  onDeleteProfessional={handleDeleteProfessional}
+                />
+              )}
 
-          {currentTab === 'services' && (
-            <ServicesPage
-              services={services}
-              salonId={activeSalonId}
-              onAddService={handleAddService}
-              onUpdateService={handleUpdateService}
-            />
-          )}
+              {currentTab === 'services' && (
+                <ServicesPage
+                  services={services}
+                  salonId={activeSalonId}
+                  onAddService={handleAddService}
+                  onUpdateService={handleUpdateService}
+                />
+              )}
 
-          {currentTab === 'inventory' && (
-            <InventoryPage
-              products={products}
-              stockTransactions={stockTransactions}
-              salonConfig={salonConfig}
-              salonId={activeSalonId}
-              onAddProduct={handleAddProduct}
-              onUpdateProduct={handleUpdateProduct}
-              onStockTransaction={handleStockMovement}
-            />
-          )}
+              {currentTab === 'inventory' && (
+                <InventoryPage
+                  products={products}
+                  stockTransactions={stockTransactions}
+                  salonConfig={salonConfig}
+                  salonId={activeSalonId}
+                  onAddProduct={handleAddProduct}
+                  onUpdateProduct={handleUpdateProduct}
+                  onStockTransaction={handleStockMovement}
+                />
+              )}
 
-          {currentTab === 'financial' && (
-            <FinancialPage
-              financialRecords={financialRecords}
-              professionals={professionals}
-              salonId={activeSalonId}
-              onAddRecord={handleAddFinancialRecord}
-            />
-          )}
+              {currentTab === 'financial' && (
+                <FinancialPage
+                  financialRecords={financialRecords}
+                  professionals={professionals}
+                  salonId={activeSalonId}
+                  onAddRecord={handleAddFinancialRecord}
+                />
+              )}
 
-          {currentTab === 'clients' && (
-            <ClientsPage
-              clients={clients}
-              appointments={appointments}
-              salonId={activeSalonId}
-              onAddClient={handleAddClient}
-              onUpdateClient={(updatedClient) => {
-                const updatedClients = clients.map((c) => (c.id === updatedClient.id ? updatedClient : c));
-                setClients(updatedClients);
-                saveStorageData('beauty_salon_clients_v1', updatedClients, activeSalonId);
-              }}
-            />
-          )}
+              {currentTab === 'clients' && (
+                <ClientsPage
+                  clients={clients}
+                  appointments={appointments}
+                  salonId={activeSalonId}
+                  onAddClient={handleAddClient}
+                  onUpdateClient={(updatedClient) => {
+                    const updatedClients = clients.map((c) => (c.id === updatedClient.id ? updatedClient : c));
+                    setClients(updatedClients);
+                    saveStorageData('beauty_salon_clients_v1', updatedClients, activeSalonId);
+                  }}
+                />
+              )}
 
-          {currentTab === 'marketing' && (
-            <MarketingPage
-              salonConfig={salonConfig}
-              professionals={professionals}
-              salonId={activeSalonId}
-            />
+              {currentTab === 'promotions' && (
+                <PromotionsView
+                  promotions={promotions}
+                  services={services}
+                  onAddPromotion={(newPromo) => {
+                    const updated = [newPromo, ...promotions];
+                    setPromotions(updated);
+                    saveStorageData('beauty_salon_promotions_v1', updated, activeSalonId);
+                    savePromotionToFirestore(newPromo, activeSalonId);
+                    showToast('Promoção criada com sucesso!', 'success');
+                  }}
+                  onUpdatePromotion={(updatedPromo) => {
+                    const updated = promotions.map((p) => (p.id === updatedPromo.id ? updatedPromo : p));
+                    setPromotions(updated);
+                    saveStorageData('beauty_salon_promotions_v1', updated, activeSalonId);
+                    savePromotionToFirestore(updatedPromo, activeSalonId);
+                    showToast('Promoção atualizada!', 'success');
+                  }}
+                  onDeletePromotion={(promoId) => {
+                    const updated = promotions.filter((p) => p.id !== promoId);
+                    setPromotions(updated);
+                    saveStorageData('beauty_salon_promotions_v1', updated, activeSalonId);
+                    deletePromotionFromFirestore(promoId, activeSalonId);
+                    showToast('Promoção removida!', 'warning');
+                  }}
+                />
+              )}
+
+              {currentTab === 'marketing' && (
+                <MarketingPage
+                  salonConfig={salonConfig}
+                  professionals={professionals}
+                  salonId={activeSalonId}
+                />
+              )}
+            </main>
           )}
-        </main>
+        </div>
       )}
 
       {/* Salon Settings Modal */}

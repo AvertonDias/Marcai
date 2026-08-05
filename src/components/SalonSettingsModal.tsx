@@ -44,11 +44,13 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   const [secondaryColorHover, setSecondaryColorHover] = useState<string>(salonConfig?.secondaryColorHover || '#111827');
   const [whatsappApiUrl, setWhatsappApiUrl] = useState<string>(salonConfig?.whatsappApiUrl || '');
   const [whatsappApiToken, setWhatsappApiToken] = useState<string>(salonConfig?.whatsappApiToken || '');
+  const [whatsappApiProvider, setWhatsappApiProvider] = useState<'evolution' | 'zapi' | 'generic'>(salonConfig?.whatsappApiProvider || 'evolution');
   const [whatsappCustomTemplate, setWhatsappCustomTemplate] = useState<string>(salonConfig?.whatsappCustomTemplate || '');
   const [whatsappReminder24h, setWhatsappReminder24h] = useState<boolean>(salonConfig?.whatsappReminder24h ?? true);
   const [whatsappReminder2h, setWhatsappReminder2h] = useState<boolean>(salonConfig?.whatsappReminder2h ?? true);
   const [whatsappReminder1h, setWhatsappReminder1h] = useState<boolean>(salonConfig?.whatsappReminder1h ?? false);
   const [isPairingModalOpen, setIsPairingModalOpen] = useState<boolean>(false);
+  const [isTestingWhatsApp, setIsTestingWhatsApp] = useState<boolean>(false);
 
   useEffect(() => {
     if (isOpen && salonConfig) {
@@ -67,6 +69,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       setSecondaryColorHover(salonConfig.secondaryColorHover || '#111827');
       setWhatsappApiUrl(salonConfig.whatsappApiUrl || '');
       setWhatsappApiToken(salonConfig.whatsappApiToken || '');
+      setWhatsappApiProvider(salonConfig.whatsappApiProvider || 'evolution');
       setWhatsappCustomTemplate(salonConfig.whatsappCustomTemplate || '');
       setWhatsappReminder24h(salonConfig.whatsappReminder24h ?? true);
       setWhatsappReminder2h(salonConfig.whatsappReminder2h ?? true);
@@ -91,6 +94,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       secondaryColorHover !== (salonConfig.secondaryColorHover || '#111827') ||
       whatsappApiUrl !== (salonConfig.whatsappApiUrl || '') ||
       whatsappApiToken !== (salonConfig.whatsappApiToken || '') ||
+      whatsappApiProvider !== (salonConfig.whatsappApiProvider || 'evolution') ||
       whatsappCustomTemplate !== (salonConfig.whatsappCustomTemplate || '') ||
       whatsappReminder24h !== (salonConfig.whatsappReminder24h ?? true) ||
       whatsappReminder2h !== (salonConfig.whatsappReminder2h ?? true) ||
@@ -160,6 +164,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       secondaryColorHover: secondaryColorHover || '#111827',
       whatsappApiUrl: whatsappApiUrl || '',
       whatsappApiToken: whatsappApiToken || '',
+      whatsappApiProvider,
       whatsappCustomTemplate: whatsappCustomTemplate || '',
       whatsappReminder24h,
       whatsappReminder2h,
@@ -167,6 +172,40 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
     });
 
     onClose();
+  };
+
+  const handleTestWhatsApp = async () => {
+    if (!whatsappApiUrl) {
+      alert('Por favor, informe a URL da API do WhatsApp.');
+      return;
+    }
+    const targetPhone = prompt('Digite o número de telefone de teste com DDD (ex: 11999998888):', whatsapp || phone || '');
+    if (!targetPhone) return;
+
+    setIsTestingWhatsApp(true);
+    try {
+      const res = await fetch('/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: targetPhone,
+          message: '✨ *Teste de Integração WhatsApp* - MarcAí Salão\n\nSua API do WhatsApp foi configurada e está funcionando perfeitamente! 🚀',
+          apiUrl: whatsappApiUrl,
+          apiToken: whatsappApiToken,
+          provider: whatsappApiProvider
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        alert('✅ Mensagem de teste enviada com sucesso!');
+      } else {
+        alert(`❌ Falha ao enviar teste: ${data.error || data.message || 'Verifique a URL e a chave API'}`);
+      }
+    } catch (err: any) {
+      alert(`❌ Erro de conexão ao enviar teste: ${err.message}`);
+    } finally {
+      setIsTestingWhatsApp(false);
+    }
   };
 
   return (
@@ -460,7 +499,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
                 <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                Integração WhatsApp & Resposta Automática com IA
+                Integração WhatsApp & Resposta Automática
               </h4>
 
               <button
@@ -469,39 +508,155 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
                 className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
               >
                 <Smartphone className="w-4 h-4" />
-                Conectar Dispositivo
+                Conectar por Código
               </button>
             </div>
             
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Você pode conectar o WhatsApp do salão com <strong>Código de Pareamento por Telefone (8 dígitos)</strong> sem precisar de câmera, ou via URL de Gateway de API (Z-API).
+              Você pode enviar confirmações e respostas via <strong>Evolution API</strong> (recomendado para Vercel/Render/Cloud), <strong>Z-API</strong> ou Conexão direta por Código de Pareamento de 8 dígitos.
             </p>
+
+            {/* Provider selector */}
+            <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-[11px] font-bold text-emerald-950">
+                  ⚡ Escolha a Provedora do WhatsApp:
+                </label>
+                <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md">
+                  Vercel Compatible
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWhatsappApiProvider('evolution');
+                    if (!whatsappApiUrl) {
+                      setWhatsappApiUrl('https://sua-evolution-api.com/message/sendText/minha-instancia');
+                    }
+                  }}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    whatsappApiProvider === 'evolution'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-bold shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span>🚀 Evolution API</span>
+                    {whatsappApiProvider === 'evolution' && <span className="text-emerald-600 font-black">✓</span>}
+                  </div>
+                  <p className="text-[10px] font-normal text-slate-500 mt-1">
+                    Open-source oficial (v1/v2). Perfeito para Vercel.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWhatsappApiProvider('zapi');
+                    if (!whatsappApiUrl) {
+                      setWhatsappApiUrl('https://api.z-api.io/instances/SUA_INSTANCIA/token/SEU_TOKEN/send-text');
+                    }
+                  }}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    whatsappApiProvider === 'zapi'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-bold shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span>⚡ Z-API</span>
+                    {whatsappApiProvider === 'zapi' && <span className="text-emerald-600 font-black">✓</span>}
+                  </div>
+                  <p className="text-[10px] font-normal text-slate-500 mt-1">
+                    Gateway de API pago Z-API.
+                  </p>
+                </button>
+              </div>
+
+              {/* Endpoint and Key inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {whatsappApiProvider === 'evolution'
+                      ? 'URL de Envio da Evolution API:'
+                      : 'URL de Envio da Z-API:'}
+                  </label>
+                  <input
+                    type="url"
+                    value={whatsappApiUrl}
+                    onChange={(e) => setWhatsappApiUrl(e.target.value)}
+                    placeholder={
+                      whatsappApiProvider === 'evolution'
+                        ? 'https://sua-evolution.com/message/sendText/nome-instancia'
+                        : 'https://api.z-api.io/instances/.../send-text'
+                    }
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono focus:outline-none focus:bg-white focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {whatsappApiProvider === 'evolution' ? 'API Key da Instância (apikey):' : 'Client-Token / Security Token:'}
+                  </label>
+                  <input
+                    type="password"
+                    value={whatsappApiToken}
+                    onChange={(e) => setWhatsappApiToken(e.target.value)}
+                    placeholder={whatsappApiProvider === 'evolution' ? 'Ex: B6173E83729... ou Global API Key' : 'Token de segurança'}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono focus:outline-none focus:bg-white focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Test Button */}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={handleTestWhatsApp}
+                  disabled={isTestingWhatsApp || !whatsappApiUrl}
+                  className="bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  {isTestingWhatsApp ? 'Enviando Teste...' : '📲 Testar Envio de Mensagem'}
+                </button>
+              </div>
+            </div>
 
             {/* Webhook Configuration box */}
             <div className="bg-white p-3 rounded-xl border border-emerald-200 space-y-2">
               <label className="block text-[11px] font-bold text-emerald-900">
-                🤖 URL de Webhook para Z-API (Atendimento Automático por IA):
+                🤖 Webhook para Resposta Automática por IA (Gemini):
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   readOnly
-                  value={`${window.location.origin}/api/whatsapp/webhook`}
+                  value={`${window.location.origin}/api/whatsapp/webhook?apiUrl=${encodeURIComponent(whatsappApiUrl)}&apiToken=${encodeURIComponent(whatsappApiToken)}&provider=${whatsappApiProvider}`}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 font-mono select-all focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText(`${window.location.origin}/api/whatsapp/webhook`);
-                    alert('URL do Webhook copiada com sucesso! Cole na aba "Webhooks" do seu painel Z-API.');
+                    const webhookUrl = `${window.location.origin}/api/whatsapp/webhook?apiUrl=${encodeURIComponent(whatsappApiUrl)}&apiToken=${encodeURIComponent(whatsappApiToken)}&provider=${whatsappApiProvider}`;
+                    navigator.clipboard.writeText(webhookUrl);
+                    alert('URL do Webhook copiada com sucesso! Cole na configuração de Webhook da sua Evolution API ou Z-API.');
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition-colors"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition-colors cursor-pointer"
                 >
                   Copiar
                 </button>
               </div>
               <p className="text-[10px] text-slate-500 leading-normal">
-                No painel da <strong>Z-API</strong>, vá em <em>Webhooks &rarr; Ao Receber Mensagem</em> e cole o link acima. A IA do Gemini responderá automaticamente aos clientes com informações do salão, horários e link de agendamento.
+                {whatsappApiProvider === 'evolution' ? (
+                  <span>
+                    Na <strong>Evolution API</strong>, ative Webhook na instância, selecione o evento <code>MESSAGES_UPSERT</code> e cole a URL acima.
+                  </span>
+                ) : (
+                  <span>
+                    No painel da <strong>Z-API</strong>, vá em <em>Webhooks &rarr; Ao Receber Mensagem</em> e cole o link acima.
+                  </span>
+                )}
               </p>
             </div>
 
@@ -556,34 +711,6 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
                   />
                   <span className="font-semibold text-slate-700">1h Antes</span>
                 </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  URL de Envios Z-API / Gateway (Opcional)
-                </label>
-                <input
-                  type="url"
-                  value={whatsappApiUrl}
-                  onChange={(e) => setWhatsappApiUrl(e.target.value)}
-                  placeholder="https://api.z-api.io/instances/.../send-text"
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Client-Token Z-API / Bearer Token (Opcional)
-                </label>
-                <input
-                  type="password"
-                  value={whatsappApiToken}
-                  onChange={(e) => setWhatsappApiToken(e.target.value)}
-                  placeholder="Token de segurança Z-API"
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono focus:outline-none"
-                />
               </div>
             </div>
           </div>

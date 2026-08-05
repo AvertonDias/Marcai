@@ -6,7 +6,8 @@ import {
   Appointment,
   FinancialRecord,
   Client,
-  StockTransaction
+  StockTransaction,
+  Promotion
 } from '../types';
 
 // Dynamic date helper so demo data is relative to current date
@@ -935,3 +936,86 @@ export const INITIAL_STOCK_TRANSACTIONS: StockTransaction[] = [
     note: 'Nota fiscal de reposição #4490'
   }
 ];
+
+export const INITIAL_PROMOTIONS: Promotion[] = [
+  {
+    id: 'promo-1',
+    title: 'Boas-Vindas 15% OFF',
+    description: '15% de desconto no primeiro agendamento online para novos clientes.',
+    type: 'first_visit',
+    code: 'BEMVINDO15',
+    discountType: 'percentage',
+    discountValue: 15,
+    minSpend: 40,
+    active: true,
+    usageCount: 24,
+    createdAt: getRelativeDateStr(-30)
+  },
+  {
+    id: 'promo-2',
+    title: 'Cartão Fidelidade VIP (10 Selos)',
+    description: 'A cada 10 serviços realizados, ganhe 1 Corte de Cabelo / Barba Grátis ou R$ 50 de desconto!',
+    type: 'loyalty',
+    discountType: 'free_service',
+    discountValue: 50,
+    loyaltyTargetVisits: 10,
+    loyaltyRewardDescription: '1 Corte ou Serviço de até R$ 50 Grátis',
+    active: true,
+    usageCount: 18,
+    createdAt: getRelativeDateStr(-60)
+  },
+  {
+    id: 'promo-3',
+    title: 'Happy Hour de Terça a Quinta',
+    description: '20% de desconto em qualquer serviço agendado de Terça a Quinta-feira, entre 09:00 e 12:00.',
+    type: 'happy_hour',
+    code: 'HAPPYHOUR20',
+    discountType: 'percentage',
+    discountValue: 20,
+    happyHourDays: [2, 3, 4], // Terça, Quarta, Quinta
+    happyHourStart: '09:00',
+    happyHourEnd: '12:00',
+    active: true,
+    usageCount: 37,
+    createdAt: getRelativeDateStr(-45)
+  },
+  {
+    id: 'promo-4',
+    title: 'Combo Cabelo + Barba Completo',
+    description: 'Desconto especial de R$ 15 na realização do Combo Cabelo + Barba no mesmo horário.',
+    type: 'combo',
+    code: 'COMBOVIP',
+    discountType: 'fixed',
+    discountValue: 15,
+    minSpend: 70,
+    active: true,
+    usageCount: 19,
+    createdAt: getRelativeDateStr(-20)
+  },
+  {
+    id: 'promo-5',
+    title: 'Programa Indique um Amigo',
+    description: 'Indique um amigo: seu amigo ganha R$ 15 OFF no 1º agendamento e você ganha R$ 15 de crédito no seu próximo retorno!',
+    type: 'referral',
+    code: 'INDIQUE15',
+    discountType: 'fixed',
+    discountValue: 15,
+    referralBonusAmount: 15,
+    active: true,
+    usageCount: 12,
+    createdAt: getRelativeDateStr(-15)
+  },
+  {
+    id: 'promo-6',
+    title: 'Especial Aniversariante do Mês',
+    description: '25% de desconto especial em qualquer serviço durante o mês do seu aniversário.',
+    type: 'birthday',
+    code: 'NIVER25',
+    discountType: 'percentage',
+    discountValue: 25,
+    active: true,
+    usageCount: 8,
+    createdAt: getRelativeDateStr(-90)
+  }
+];
+

@@ -51,8 +51,8 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn" id="pwa-install-modal">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl relative space-y-5 overflow-hidden">
+    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 animate-fadeIn overflow-y-auto py-4 sm:py-8 my-auto" id="pwa-install-modal">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl relative space-y-4 sm:space-y-5 overflow-y-auto my-auto max-h-[calc(100vh-2rem)] flex flex-col">
         {/* Decorative ambient light */}
         <div className="absolute top-0 right-0 -mt-10 -mr-10 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
 

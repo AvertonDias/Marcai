@@ -252,8 +252,8 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
       </div>
 
       {showOverwriteWarning && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-fadeIn" id="overwrite-warning-modal">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl relative space-y-5 overflow-hidden">
+        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-[100] flex items-start sm:items-center justify-center p-2 sm:p-4 animate-fadeIn overflow-y-auto py-4 sm:py-8 my-auto" id="overwrite-warning-modal">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl relative space-y-4 sm:space-y-5 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="text-center space-y-3 pt-2">
               <div className="w-14 h-14 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center justify-center mx-auto text-red-400">
                 <AlertTriangle className="w-7 h-7" />

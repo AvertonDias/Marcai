@@ -33,6 +33,7 @@ interface InventoryViewProps {
   salonConfig?: SalonConfig;
   onAddProduct: (prod: Product) => void;
   onUpdateProduct: (prod: Product) => void;
+  onDeleteProduct?: (prodId: string) => void;
   onStockMovement: (
     productId: string,
     type: 'in' | 'out' | 'adjustment',
@@ -53,6 +54,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   salonConfig,
   onAddProduct,
   onUpdateProduct,
+  onDeleteProduct,
   onStockMovement,
   onDirectSale
 }) => {
@@ -63,6 +65,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   // Product Add/Edit Modal
   const [isProductModalOpen, setIsProductModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
   // Stock Movement Modal
   const [isStockModalOpen, setIsStockModalOpen] = useState<boolean>(false);
@@ -345,6 +348,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         >
                           <Edit className="w-4 h-4" />
                         </button>
+
+                        {onDeleteProduct && (
+                          <button
+                            onClick={() => setProductToDelete(p)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                            title="Excluir Produto"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -357,8 +370,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {/* ADD / EDIT PRODUCT MODAL */}
       {isProductModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-900">
                 {editingProduct ? 'Editar Produto' : 'Novo Produto para Estoque'}
@@ -493,8 +506,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {/* STOCK MOVEMENT MODAL */}
       {isStockModalOpen && selectedProductForStock && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-900">
                 Ajustar Estoque: {selectedProductForStock.name}
@@ -595,8 +608,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {/* POS DIRECT SALE MODAL */}
       {isPosModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <ShoppingCart className="w-5 h-5 text-emerald-600" />
@@ -748,6 +761,46 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </div>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* DELETE PRODUCT CONFIRMATION MODAL */}
+      {productToDelete && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center border border-slate-200 animate-fadeIn my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+            <div className="w-12 h-12 bg-rose-100 rounded-2xl flex items-center justify-center mx-auto text-rose-600">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">Excluir Produto</h3>
+              <p className="text-xs text-slate-600">
+                Tem certeza que deseja excluir o produto{' '}
+                <strong className="text-slate-900">"{productToDelete.name}"</strong>?
+                Esta ação é permanente, removerá o item do catálogo de estoque e não poderá ser desfeita.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setProductToDelete(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteProduct) onDeleteProduct(productToDelete.id);
+                  setProductToDelete(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md transition-all"
+              >
+                Sim, Excluir
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,11 +1,12 @@
 import React from 'react';
 import { ProfessionalPanel } from '../components/ProfessionalPanel';
-import { Professional, Appointment, Service, PaymentMethod, PurchasedProductItem, SalonConfig } from '../types';
+import { Professional, Appointment, Service, Client, PaymentMethod, PurchasedProductItem, SalonConfig } from '../types';
 
 interface ProfessionalPanelPageProps {
   professionals: Professional[];
   appointments: Appointment[];
   services: Service[];
+  clients?: Client[];
   salonConfig?: SalonConfig;
   salonId?: string;
   onAddProfessional?: (pro: Professional) => void;

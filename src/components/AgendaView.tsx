@@ -20,7 +20,9 @@ import {
   Gift,
   Sparkles,
   Check,
-  Edit2
+  Edit2,
+  UserCheck,
+  Flag
 } from 'lucide-react';
 import {
   Appointment,
@@ -30,14 +32,16 @@ import {
   PaymentMethod,
   PurchasedProductItem,
   SalonConfig,
-  Promotion
+  Promotion,
+  Client
 } from '../types';
 import {
   formatCurrency,
   formatDateBR,
   formatDateLongBR,
   TODAY_STR,
-  generateAvailableTimeSlots
+  generateAvailableTimeSlots,
+  timeToMinutes
 } from '../utils/storage';
 import { formatPhone, formatWhatsAppNumber } from '../utils/phoneMask';
 import { generateGoogleCalendarUrl } from '../utils/calendarUtils';
@@ -47,7 +51,6 @@ import { PixPaymentDisplay } from './PixPaymentDisplay';
 import { checkIsNationalHoliday } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
-import { Flag } from 'lucide-react';
 
 interface AgendaViewProps {
   appointments: Appointment[];
@@ -55,6 +58,7 @@ interface AgendaViewProps {
   services: Service[];
   products: Product[];
   promotions: Promotion[];
+  clients?: Client[];
   salonConfig?: SalonConfig;
   onAddAppointment: (apt: Appointment) => void;
   onUpdateAppointment: (apt: Appointment) => void;
@@ -71,6 +75,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   services = [],
   products = [],
   promotions = [],
+  clients = [],
   salonConfig,
   onAddAppointment,
   onUpdateAppointment,
@@ -86,10 +91,21 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [isNewModalOpen, setIsNewModalOpen] = useState<boolean>(false);
   const [newClientName, setNewClientName] = useState<string>('');
   const [newClientPhone, setNewClientPhone] = useState<string>('');
+  const [showClientDropdown, setShowClientDropdown] = useState<boolean>(false);
   const [newServiceId, setNewServiceId] = useState<string>(services[0]?.id || '');
   const [newProId, setNewProId] = useState<string>(professionals[0]?.id || '');
   const [newTime, setNewTime] = useState<string>('09:00');
   const [newNotes, setNewNotes] = useState<string>('');
+
+  // Autocomplete Clients for Manual Appointment
+  const autocompleteClients = React.useMemo(() => {
+    if (!clients || clients.length === 0) return [];
+    if (!newClientName.trim()) return clients.slice(0, 8);
+    const term = newClientName.toLowerCase();
+    return clients.filter(
+      (c) => c.name.toLowerCase().includes(term) || (c.phone || '').includes(term)
+    );
+  }, [clients, newClientName]);
 
   // Checkout Modal State
   const [checkoutApt, setCheckoutApt] = useState<Appointment | null>(null);
@@ -266,9 +282,9 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
         })
         .sort((a, b) => {
           if (a.date !== b.date) return a.date.localeCompare(b.date);
-          return a.time.localeCompare(b.time);
+          return timeToMinutes(a.time) - timeToMinutes(b.time);
         })
-    : filteredAppointments;
+    : [...filteredAppointments].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
 
   const groupedPendingAppointments = React.useMemo(() => {
     if (!showAllPending) return {} as Record<string, Appointment[]>;
@@ -985,34 +1001,86 @@ ${gCalUrl}`;
 
       {/* NEW MANUAL APPOINTMENT MODAL */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
                 <PlusCircle className="w-5 h-5 text-amber-500" />
                 Novo Agendamento Manual
               </h3>
               <button
                 onClick={() => setIsNewModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 p-1"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateManualAppointment} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nome do Cliente *
-                </label>
+            <form onSubmit={handleCreateManualAppointment} className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0">
+              <div className="relative">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nome do Cliente *
+                  </label>
+                  {clients.length > 0 && (
+                    <span className="text-[10px] text-amber-600 font-semibold bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/50">
+                      {clients.length} cadastrados
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   required
                   value={newClientName}
-                  onChange={(e) => setNewClientName(e.target.value)}
-                  placeholder="Ex: Carlos Oliveira"
+                  onFocus={() => setShowClientDropdown(true)}
+                  onChange={(e) => {
+                    setNewClientName(e.target.value);
+                    setShowClientDropdown(true);
+                  }}
+                  placeholder="Digite para buscar ou criar novo..."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
                 />
+
+                {/* CLIENT AUTOCOMPLETE DROPDOWN */}
+                {showClientDropdown && autocompleteClients.length > 0 && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-2xl shadow-xl max-h-52 overflow-y-auto divide-y divide-slate-100">
+                    <div className="p-2.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                      <span className="flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5 text-amber-500" />
+                        Selecione um Cliente ({autocompleteClients.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowClientDropdown(false)}
+                        className="text-slate-400 hover:text-slate-600 text-xs px-1 font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {autocompleteClients.map((cli) => (
+                      <button
+                        key={cli.id}
+                        type="button"
+                        onClick={() => {
+                          setNewClientName(cli.name);
+                          if (cli.phone) setNewClientPhone(formatPhone(cli.phone));
+                          setShowClientDropdown(false);
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-amber-50/80 transition-colors flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">{cli.name}</p>
+                          <p className="text-[11px] text-slate-500">{cli.phone}</p>
+                        </div>
+                        {cli.totalVisits > 0 && (
+                          <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full shrink-0">
+                            {cli.totalVisits} visitas
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1153,11 +1221,11 @@ ${gCalUrl}`;
 
       {/* CHECKOUT / COMPLETION MODAL */}
       {checkoutApt && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-5 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div>
-                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                   Caixa & Conclusão de Atendimento
                 </h3>
@@ -1167,7 +1235,7 @@ ${gCalUrl}`;
               </div>
               <button
                 onClick={() => setCheckoutApt(null)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 p-1"
               >
                 ✕
               </button>
@@ -1421,8 +1489,8 @@ ${gCalUrl}`;
 
       {/* WhatsApp Message Dispatch Modal */}
       {whatsappModalApt && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 text-white space-y-4 shadow-2xl">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-4 sm:p-6 text-white space-y-4 shadow-2xl my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
@@ -1543,8 +1611,8 @@ ${gCalUrl}`;
 
       {/* RESCHEDULE APPOINTMENT MODAL */}
       {rescheduleApt && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <CalendarDays className="w-5 h-5 text-sky-600" />

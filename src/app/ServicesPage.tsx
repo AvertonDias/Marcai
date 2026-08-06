@@ -7,6 +7,7 @@ interface ServicesPageProps {
   salonId?: string;
   onAddService: (srv: Service) => void;
   onUpdateService: (srv: Service) => void;
+  onDeleteService?: (srvId: string) => void;
 }
 
 export const ServicesPage: React.FC<ServicesPageProps> = (props) => {

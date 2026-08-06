@@ -24,7 +24,7 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule, SalonConfig, TimeOffPeriod } from '../types';
-import { formatCurrency, formatDateBR, formatDateLongBR, TODAY_STR, formatWhatsAppNumber } from '../utils/storage';
+import { formatCurrency, formatDateBR, formatDateLongBR, TODAY_STR, formatWhatsAppNumber, timeToMinutes } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
 import { sendWhatsAppNotification } from '../utils/whatsappUtils';
 import { WorkScheduleSelector } from './WorkScheduleSelector';
@@ -266,14 +266,14 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
 
   const displayedAppointments = useMemo(() => {
     if (showAllPending) {
-      return proAppointments
+      return [...proAppointments]
         .filter((apt) => apt.status === 'scheduled')
         .sort((a, b) => {
           if (a.date !== b.date) return a.date.localeCompare(b.date);
-          return a.time.localeCompare(b.time);
+          return timeToMinutes(a.time) - timeToMinutes(b.time);
         });
     }
-    return filteredAppointments.sort((a, b) => a.time.localeCompare(b.time));
+    return [...filteredAppointments].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   }, [showAllPending, proAppointments, filteredAppointments]);
 
   const groupedPendingAppointments = useMemo(() => {
@@ -1127,30 +1127,43 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
             </div>
           </div>
 
-          {/* Table list of completed appointments with commissions */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Extrato de Comissões por Atendimento
-              </h3>
+          {/* Table list of completed appointments with commissions & products */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden space-y-3 p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-3">
+              <div>
+                <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                  Extrato Detalhado de Atendimentos & Vendas ({proAppointments.filter((a) => a.status === 'completed').length})
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Lista completa de serviços executados e produtos adicionados no caixa
+                </p>
+              </div>
+
+              <button
+                onClick={() => window.print()}
+                className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs px-3.5 py-2 rounded-xl transition-all shadow-sm w-fit"
+              >
+                Imprimir Meu Relatório
+              </button>
             </div>
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-100 font-bold">
                   <tr>
-                    <th className="p-4">Data</th>
-                    <th className="p-4">Cliente</th>
-                    <th className="p-4">Serviço Realizado</th>
-                    <th className="p-4">Valor Total</th>
-                    <th className="p-4">Sua Comissão ({currentPro.commissionRate}%)</th>
+                    <th className="p-3">Data</th>
+                    <th className="p-3">Cliente</th>
+                    <th className="p-3">Serviço Realizado</th>
+                    <th className="p-3 text-right">Valor Serviço</th>
+                    <th className="p-3">Produtos Vendidos</th>
+                    <th className="p-3 text-right">Sua Comissão ({currentPro.commissionRate}%)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {proAppointments.filter((a) => a.status === 'completed').length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-400">
-                        Nenhuma comissão registrada para repasse ainda.
+                      <td colSpan={6} className="p-8 text-center text-slate-400">
+                        Nenhum atendimento ou comissão registrada ainda.
                       </td>
                     </tr>
                   ) : (
@@ -1162,11 +1175,24 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
 
                         return (
                           <tr key={apt.id} className="hover:bg-slate-50/50 transition-colors">
-                            <td className="p-4 font-semibold text-slate-900">{formatDateBR(apt.date)}</td>
-                            <td className="p-4 text-slate-800">{apt.clientName}</td>
-                            <td className="p-4 text-slate-700">{srv?.name || 'Serviço'}</td>
-                            <td className="p-4 text-slate-500">{formatCurrency(apt.price)}</td>
-                            <td className="p-4 font-bold text-emerald-600">{formatCurrency(comAmount)}</td>
+                            <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{formatDateBR(apt.date)} às {apt.time}</td>
+                            <td className="p-3 text-slate-800 font-bold">{apt.clientName}</td>
+                            <td className="p-3 text-slate-700 font-medium">{srv?.name || 'Serviço'}</td>
+                            <td className="p-3 text-right text-slate-900 font-bold">{formatCurrency(apt.price)}</td>
+                            <td className="p-3">
+                              {apt.itemsPurchased && apt.itemsPurchased.length > 0 ? (
+                                <div className="space-y-0.5">
+                                  {apt.itemsPurchased.map((it, idx) => (
+                                    <p key={idx} className="text-[10px] font-bold text-purple-700">
+                                      • {it.productName} ({it.quantity}x {formatCurrency(it.unitPrice)})
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 text-[11px]">-</span>
+                              )}
+                            </td>
+                            <td className="p-3 text-right font-black text-amber-600">{formatCurrency(comAmount)}</td>
                           </tr>
                         );
                       })
@@ -1301,8 +1327,8 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
 
       {/* QUICK CHECKOUT MODAL */}
       {checkoutApt && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
+          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-900">Finalizar Atendimento</h3>
               <button

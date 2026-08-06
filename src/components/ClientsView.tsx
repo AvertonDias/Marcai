@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserCheck, Search, Phone, Mail, PlusCircle, MessageCircle, Calendar } from 'lucide-react';
+import { UserCheck, Search, Phone, Mail, PlusCircle, MessageCircle, Calendar, Pencil, Edit3, Trash2 } from 'lucide-react';
 import { Client, SalonConfig, Promotion, Appointment } from '../types';
 import { formatCurrency, formatDateBR, formatWhatsAppNumber } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
@@ -7,8 +7,10 @@ import { LoyaltyCard } from './LoyaltyCard';
 
 interface ClientsViewProps {
   clients: Client[];
-  salonConfig: SalonConfig;
+  salonConfig?: SalonConfig;
   onAddClient: (client: Client) => void;
+  onUpdateClient?: (client: Client) => void;
+  onDeleteClient?: (clientId: string) => void;
   appointments?: Appointment[];
   promotions?: Promotion[];
 }
@@ -17,11 +19,15 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   clients = [],
   salonConfig,
   onAddClient,
+  onUpdateClient,
+  onDeleteClient,
   appointments = [],
   promotions = []
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
 
   const [name, setName] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
@@ -35,23 +41,55 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     );
   });
 
-  const handleCreateClient = (e: React.FormEvent) => {
+  const handleOpenAddModal = () => {
+    setEditingClient(null);
+    setName('');
+    setPhone('');
+    setEmail('');
+    setNotes('');
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEditModal = (client: Client) => {
+    setEditingClient(client);
+    setName(client.name);
+    setPhone(client.phone);
+    setEmail(client.email || '');
+    setNotes(client.notes || '');
+    setIsModalOpen(true);
+  };
+
+  const handleSaveClient = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone) return;
 
-    const newCli: Client = {
-      id: 'cli-' + Date.now(),
-      name,
-      phone,
-      email,
-      notes,
-      totalVisits: 0,
-      totalSpent: 0,
-      createdAt: new Date().toISOString().split('T')[0]
-    };
+    if (editingClient) {
+      const updatedCli: Client = {
+        ...editingClient,
+        name,
+        phone,
+        email,
+        notes
+      };
+      if (onUpdateClient) {
+        onUpdateClient(updatedCli);
+      }
+    } else {
+      const newCli: Client = {
+        id: 'cli-' + Date.now(),
+        name,
+        phone,
+        email,
+        notes,
+        totalVisits: 0,
+        totalSpent: 0,
+        createdAt: new Date().toISOString().split('T')[0]
+      };
+      onAddClient(newCli);
+    }
 
-    onAddClient(newCli);
     setIsModalOpen(false);
+    setEditingClient(null);
     setName('');
     setPhone('');
     setEmail('');
@@ -79,7 +117,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={handleOpenAddModal}
           className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
         >
           <PlusCircle className="w-4 h-4 text-amber-400" />
@@ -108,7 +146,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             key={client.id}
             className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 hover:shadow-md transition-shadow"
           >
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-bold text-slate-900 text-base">{client.name}</h3>
                 <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
@@ -117,15 +155,34 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 </p>
               </div>
 
-              <a
-                href={getWhatsAppLink(client.phone, client.name)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1.5 rounded-xl border border-emerald-200 transition-colors"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                WhatsApp
-              </a>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => handleOpenEditModal(client)}
+                  className="flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-amber-200/80 transition-colors"
+                  title="Editar Cliente"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-amber-600" />
+                  Editar
+                </button>
+                <a
+                  href={getWhatsAppLink(client.phone, client.name)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1.5 rounded-xl border border-emerald-200 transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp
+                </a>
+                {onDeleteClient && (
+                  <button
+                    onClick={() => setClientToDelete(client)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors"
+                    title="Excluir Cliente"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {client.notes && (
@@ -164,21 +221,24 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         ))}
       </div>
 
-      {/* ADD CLIENT MODAL */}
+      {/* ADD / EDIT CLIENT MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Novo Cliente</h3>
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <UserCheck className="w-5 h-5 text-amber-500" />
+                {editingClient ? 'Editar Cliente' : 'Novo Cliente'}
+              </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 font-bold p-1"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateClient} className="space-y-4">
+            <form onSubmit={handleSaveClient} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Nome Completo *
@@ -236,6 +296,46 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE CLIENT CONFIRMATION MODAL */}
+      {clientToDelete && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center border border-slate-200 animate-fadeIn my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+            <div className="w-12 h-12 bg-rose-100 rounded-2xl flex items-center justify-center mx-auto text-rose-600">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">Excluir Cliente</h3>
+              <p className="text-xs text-slate-600">
+                Tem certeza que deseja excluir o(a) cliente{' '}
+                <strong className="text-slate-900">"{clientToDelete.name}"</strong>?
+                Esta ação é permanente e não poderá ser desfeita.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setClientToDelete(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteClient) onDeleteClient(clientToDelete.id);
+                  setClientToDelete(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md transition-all"
+              >
+                Sim, Excluir
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -66,6 +66,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return acc + serviceTotal + productTotal;
   }, 0);
 
+  // Compute Pending Appointments Count
+  const pendingAppointmentsCount = appointments.filter(
+    (apt) => apt.status === 'scheduled' || (apt.status as string) === 'pending'
+  ).length;
+
   // Compute Low Stock
   const lowStockProducts = products.filter((p) => p.stock <= p.minStockAlert);
 
@@ -138,6 +143,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <PlusCircle className="w-4 h-4" />
             Novo Agendamento
+          </button>
+          <button
+            onClick={() => onNavigateTab('agenda')}
+            className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 transition-all active:scale-95 relative"
+          >
+            <Clock className="w-4 h-4 text-amber-400" />
+            <span>Agendamentos Pendentes</span>
+            {pendingAppointmentsCount > 0 && (
+              <span className="bg-amber-500 text-slate-950 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">
+                {pendingAppointmentsCount}
+              </span>
+            )}
           </button>
           <button
             onClick={onOpenQuickSale}

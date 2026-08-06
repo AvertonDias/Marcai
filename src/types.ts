@@ -190,6 +190,14 @@ export interface Promotion {
   createdAt: string;
 }
 
+export type ThemeCategory = 'barbearia' | 'salao_feminino' | 'estetica' | 'custom';
+
+export interface ThemeConfig {
+  id: string; // e.g., 'preto_premium', 'marsala', 'verde_agua', 'custom', etc.
+  mode: 'light' | 'dark';
+  customPrimaryColor?: string; // Single HEX code for brand color (e.g., '#B71C1C')
+}
+
 export interface SalonConfig {
   name: string;
   slogan: string;
@@ -201,6 +209,7 @@ export interface SalonConfig {
   allowProInvites?: boolean;
   proInviteCode?: string;
   pixKey?: string;
+  theme?: ThemeConfig;
   primaryColor?: string;
   primaryColorHover?: string;
   secondaryColor?: string;
@@ -213,4 +222,42 @@ export interface SalonConfig {
   whatsappReminder24h?: boolean;
   whatsappReminder2h?: boolean;
   whatsappReminder1h?: boolean;
+}
+
+export type NotificationType = 
+  | 'appointment_new' 
+  | 'appointment_status' 
+  | 'appointment_cancel' 
+  | 'loyalty' 
+  | 'promo' 
+  | 'inventory' 
+  | 'financial' 
+  | 'system';
+
+export type NotificationTarget = 'professional' | 'client' | 'all';
+
+export interface NotificationItem {
+  id: string;
+  targetRole: NotificationTarget;
+  professionalId?: string;
+  clientId?: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  createdAt: string; // ISO date string
+  read: boolean;
+  actionUrl?: string;
+}
+
+export interface NotificationSettings {
+  pushEnabled: boolean;
+  notifyProNewBooking: boolean;
+  notifyProCancelation: boolean;
+  notifyProInventoryAlert: boolean;
+  notifyProFinancialGoal: boolean;
+  notifyClientStatusChange: boolean;
+  notifyClientLoyaltyPoints: boolean;
+  notifyClientPromotions: boolean;
+  vapidKey: string;
+  soundEnabled: boolean;
 }

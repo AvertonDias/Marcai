@@ -9,8 +9,11 @@ import {
   FinancialRecord,
   Client,
   StockTransaction,
-  Promotion
+  Promotion,
+  NotificationItem,
+  NotificationSettings
 } from '../types';
+import { DEFAULT_NOTIFICATION_SETTINGS } from './notificationService';
 import {
   INITIAL_SALON_CONFIG,
   INITIAL_PROFESSIONALS,
@@ -35,7 +38,9 @@ const KEYS = {
   FINANCIAL: 'beauty_salon_financial_v1',
   CLIENTS: 'beauty_salon_clients_v1',
   STOCK_TX: 'beauty_salon_stock_tx_v1',
-  PROMOTIONS: 'beauty_salon_promotions_v1'
+  PROMOTIONS: 'beauty_salon_promotions_v1',
+  NOTIFICATIONS: 'beauty_salon_notifications_v1',
+  NOTIFICATION_SETTINGS: 'beauty_salon_notif_settings_v1'
 };
 
 export const EMPTY_SALON_CONFIG: SalonConfig = {
@@ -110,7 +115,9 @@ export function loadStorageData(salonId: string = 'default') {
     financial: get<FinancialRecord[]>(KEYS.FINANCIAL, isDemo ? INITIAL_FINANCIAL_RECORDS : []),
     clients: get<Client[]>(KEYS.CLIENTS, isDemo ? INITIAL_CLIENTS : []),
     stockTransactions: get<StockTransaction[]>(KEYS.STOCK_TX, isDemo ? INITIAL_STOCK_TRANSACTIONS : []),
-    promotions: get<Promotion[]>(KEYS.PROMOTIONS, isDemo ? INITIAL_PROMOTIONS : [])
+    promotions: get<Promotion[]>(KEYS.PROMOTIONS, isDemo ? INITIAL_PROMOTIONS : []),
+    notifications: get<NotificationItem[]>(KEYS.NOTIFICATIONS, []),
+    notificationSettings: get<NotificationSettings>(KEYS.NOTIFICATION_SETTINGS, DEFAULT_NOTIFICATION_SETTINGS)
   };
 }
 
@@ -335,6 +342,17 @@ export function formatWhatsAppNumber(phone: string): string {
     return clean;
   }
   return '55' + clean;
+}
+
+/**
+ * Convert time string "HH:MM" to total minutes from midnight for accurate chronological sorting
+ */
+export function timeToMinutes(timeStr: string): number {
+  if (!timeStr) return 0;
+  const parts = timeStr.trim().split(':');
+  const hours = parseInt(parts[0], 10) || 0;
+  const minutes = parseInt(parts[1], 10) || 0;
+  return hours * 60 + minutes;
 }
 
 

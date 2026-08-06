@@ -342,6 +342,20 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     };
   }, []);
 
+  // Auto-exibe o modal de instalação do PWA na página pública se ainda não estiver instalado (isStandalone === false) e não tiver sido exibido nesta sessão
+  useEffect(() => {
+    if (!isStandalone) {
+      const alreadyShown = sessionStorage.getItem('pwa_prompt_shown');
+      if (!alreadyShown) {
+        const timer = setTimeout(() => {
+          setShowInstallModal(true);
+          sessionStorage.setItem('pwa_prompt_shown', 'true');
+        }, 2000); // 2 segundos de delay para uma experiência fluida
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [isStandalone]);
+
   const handleInstallClick = async () => {
     if (deferredPrompt) {
       deferredPrompt.prompt();
@@ -515,22 +529,12 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const getWhatsAppLink = () => {
     if (!createdApt || !currentService) return '#';
     const proName = professionals.find((p) => p.id === createdApt.professionalId)?.name || salonConfig?.name || 'Salão';
-    const gCalUrl = generateGoogleCalendarUrl({
-      title: `${currentService.name} - ${salonConfig?.name || 'Salão'}`,
-      description: `Agendamento de ${currentService.name} com ${proName}.\nCliente: ${createdApt.clientName}`,
-      location: salonConfig?.address || salonConfig?.name || '',
-      date: createdApt.date,
-      time: createdApt.time,
-      durationMinutes: createdApt.durationMinutes || currentService.durationMinutes || 60
-    });
 
-    const msg = `Olá! Acabei de agendar um horário no ${salonConfig?.name || 'Salão'}:
+    const msg = `Olá! Acabei de solicitar um agendamento no ${salonConfig?.name || 'Salão'}:
 - *Serviço:* ${currentService.name} (${formatCurrency(currentService.price)})
 - *Profissional:* ${proName}
 - *Data:* ${formatDateBR(createdApt.date)} às ${createdApt.time}
 - *Cliente:* ${createdApt.clientName} (${createdApt.clientPhone})
-
-📅 *Salvar na Agenda:* ${gCalUrl}
 
 Por favor, confirmem o meu agendamento! Obrigado.`;
 
@@ -1387,8 +1391,8 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
       {/* MEUS AGENDAMENTOS MODAL */}
       {showMyAppointmentsModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[calc(100vh-2rem)] sm:max-h-[90vh] overflow-y-auto my-auto flex flex-col">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-amber-400" />
@@ -1531,12 +1535,12 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
       {/* INSTALL PWA MODAL */}
       {showInstallModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Smartphone className="w-5 h-5 text-amber-400" />
-                <h3 className="text-lg font-bold text-white">Instalar Aplicativo</h3>
+                <h3 className="text-lg font-bold text-white">Instalar App do {salonConfig?.name || 'Salão'}</h3>
               </div>
               <button
                 onClick={() => setShowInstallModal(false)}
@@ -1547,7 +1551,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             </div>
 
             <p className="text-xs text-slate-300">
-              Tenha o agendamento do <strong className="text-white">{salonConfig?.name || 'Salão'}</strong> na palma da sua mão com acesso rápido na tela inicial do seu celular ou computador!
+              Facilite seus próximos agendamentos no <strong className="text-amber-400 font-extrabold">{salonConfig?.name || 'Salão'}</strong>! Instale nosso aplicativo e tenha acesso rápido diretamente na tela inicial do seu celular ou computador, sem precisar abrir o navegador.
             </p>
 
             <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700 space-y-3 text-xs text-slate-300">
@@ -1577,8 +1581,8 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
       {/* CUSTOM CANCEL CONFIRMATION MODAL */}
       {cancelApt && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 text-center">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="space-y-2">
               <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
                 <XCircle className="w-6 h-6 text-rose-500 animate-pulse" />

@@ -826,8 +826,8 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
       {/* Modal - Create / Edit Promotion */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-6 my-8">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fadeIn py-4 sm:py-8 my-auto">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 space-y-4 sm:space-y-6 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -1226,8 +1226,8 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
       {/* Modal - Delete Confirmation */}
       {promoToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl border border-slate-100">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fadeIn py-4 sm:py-8 my-auto">
+          <div className="bg-white rounded-2xl w-full max-w-md p-4 sm:p-6 shadow-xl border border-slate-100 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="flex items-start gap-4">
               <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-rose-600 flex-shrink-0 animate-pulse">
                 <Trash2 className="w-5 h-5" />

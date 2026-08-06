@@ -86,7 +86,7 @@ export function buildWhatsAppMessage({
     return customMsg;
   }
 
-  let defaultMsg = `Olá, *${appointment.clientName}*! ✅\n\nSeu agendamento no *${salonName}* foi confirmado com sucesso!\n\n` +
+  let defaultMsg = `Olá, *${appointment.clientName}*! ✅\n\nSeu agendamento no *${salonName}* foi *CONFIRMADO*!\n\n` +
     `📌 *Serviço:* ${serviceName}\n` +
     `📅 *Data:* ${dateFormatted} às ${timeStr}\n` +
     `👤 *Profissional:* ${proName}\n` +
@@ -96,7 +96,8 @@ export function buildWhatsAppMessage({
     defaultMsg += `📝 *Observação:* ${customNote}\n`;
   }
 
-  defaultMsg += `\n📅 *Adicionar à sua Agenda:* ${calendarUrl}\n\n` +
+  defaultMsg += `\n📅 *Adicionar ao seu Calendário (Google / Celular):*\n${calendarUrl}\n\n` +
+    `💡 *Como cadastrar na sua agenda:* Clique no link acima, escolha o aplicativo de calendário do seu celular (como Google Agenda ou Apple Calendário) e toque em "Salvar" para agendar com lembrete automático!\n\n` +
     `Agradecemos pela preferência e aguardamos sua visita! ✨`;
 
   return defaultMsg;

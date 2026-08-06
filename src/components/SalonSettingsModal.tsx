@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Scissors, Check, Smartphone } from 'lucide-react';
-import { SalonConfig } from '../types';
+import { Settings, Scissors, Check, Smartphone, Palette, Sun, Moon, Sparkles, CheckCircle2, Bell, Volume2, ShieldCheck } from 'lucide-react';
+import { SalonConfig, ThemeCategory, ThemeConfig } from '../types';
 import { formatPhone } from '../utils/phoneMask';
 import { ImageUploadInput } from './ImageUploadInput';
 import { WhatsAppPairingModal } from './WhatsAppPairingModal';
+import { PRESET_THEMES, getThemePalette, ThemePalette } from '../utils/themeEngine';
+import { ThemePreviewCard } from './ThemePreviewCard';
 
 interface SalonSettingsModalProps {
   salonConfig: SalonConfig;
@@ -13,12 +15,15 @@ interface SalonSettingsModalProps {
   onSave: (newConfig: SalonConfig) => void;
 }
 
-const COLOR_PRESETS = [
-  { name: 'Ouro Real', primary: '#f59e0b', primaryHover: '#d97706', secondary: '#1f2937', secondaryHover: '#111827' },
-  { name: 'Rosa Soft', primary: '#ec4899', primaryHover: '#db2777', secondary: '#111827', secondaryHover: '#030712' },
-  { name: 'Esmeralda', primary: '#10b981', primaryHover: '#059669', secondary: '#1e293b', secondaryHover: '#0f172a' },
-  { name: 'Roxo Real', primary: '#8b5cf6', primaryHover: '#7c3aed', secondary: '#0f172a', secondaryHover: '#020617' },
-  { name: 'Azul Naval', primary: '#0ea5e9', primaryHover: '#0284c7', secondary: '#0f172a', secondaryHover: '#020617' },
+const BRAND_SWATCHES = [
+  { name: 'Vinho / Marsala', hex: '#8C1D40' },
+  { name: 'Azul Real', hex: '#1E88E5' },
+  { name: 'Verde Floresta', hex: '#2E7D32' },
+  { name: 'Vermelho Rubro', hex: '#B71C1C' },
+  { name: 'Âmbar Dourado', hex: '#D97706' },
+  { name: 'Roxo Imperial', hex: '#7C3AED' },
+  { name: 'Rosa Chic', hex: '#DB2777' },
+  { name: 'Preto Nobre', hex: '#111111' },
 ];
 
 export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
@@ -38,10 +43,19 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   const [allowMultiPro, setAllowMultiPro] = useState<boolean>(!!salonConfig?.allowMultiPro);
   const [allowProInvites, setAllowProInvites] = useState<boolean>(salonConfig?.allowProInvites ?? true);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
-  const [primaryColor, setPrimaryColor] = useState<string>(salonConfig?.primaryColor || '#f59e0b');
-  const [primaryColorHover, setPrimaryColorHover] = useState<string>(salonConfig?.primaryColorHover || '#d97706');
-  const [secondaryColor, setSecondaryColor] = useState<string>(salonConfig?.secondaryColor || '#1f2937');
-  const [secondaryColorHover, setSecondaryColorHover] = useState<string>(salonConfig?.secondaryColorHover || '#111827');
+
+  // New Theme Engine state
+  const [selectedThemeId, setSelectedThemeId] = useState<string>(
+    salonConfig?.theme?.id || 'marsala'
+  );
+  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(
+    salonConfig?.theme?.mode || 'light'
+  );
+  const [customColor, setCustomColor] = useState<string>(
+    salonConfig?.theme?.customPrimaryColor || salonConfig?.primaryColor || '#8C1D40'
+  );
+  const [activeCategory, setActiveCategory] = useState<ThemeCategory>('barbearia');
+
   const [whatsappApiUrl, setWhatsappApiUrl] = useState<string>(salonConfig?.whatsappApiUrl || '');
   const [whatsappApiToken, setWhatsappApiToken] = useState<string>(salonConfig?.whatsappApiToken || '');
   const [whatsappApiProvider, setWhatsappApiProvider] = useState<'evolution' | 'web' | 'generic'>(salonConfig?.whatsappApiProvider || 'web');
@@ -63,10 +77,18 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       setPixKey(salonConfig.pixKey || '');
       setAllowMultiPro(!!salonConfig.allowMultiPro);
       setAllowProInvites(salonConfig.allowProInvites ?? true);
-      setPrimaryColor(salonConfig.primaryColor || '#f59e0b');
-      setPrimaryColorHover(salonConfig.primaryColorHover || '#d97706');
-      setSecondaryColor(salonConfig.secondaryColor || '#1f2937');
-      setSecondaryColorHover(salonConfig.secondaryColorHover || '#111827');
+
+      setSelectedThemeId(salonConfig.theme?.id || (salonConfig.primaryColor ? 'custom' : 'marsala'));
+      setThemeMode(salonConfig.theme?.mode || 'light');
+      setCustomColor(salonConfig.theme?.customPrimaryColor || salonConfig.primaryColor || '#8C1D40');
+
+      const preset = PRESET_THEMES.find((p) => p.id === (salonConfig.theme?.id || 'marsala'));
+      if (preset) {
+        setActiveCategory(preset.category);
+      } else if (salonConfig.theme?.id === 'custom') {
+        setActiveCategory('custom');
+      }
+
       setWhatsappApiUrl(salonConfig.whatsappApiUrl || '');
       setWhatsappApiToken(salonConfig.whatsappApiToken || '');
       setWhatsappApiProvider(salonConfig.whatsappApiProvider || 'evolution');
@@ -76,6 +98,12 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       setWhatsappReminder1h(salonConfig.whatsappReminder1h ?? false);
     }
   }, [isOpen, salonConfig]);
+
+  const livePalette = getThemePalette({
+    id: selectedThemeId,
+    mode: themeMode,
+    customPrimaryColor: customColor
+  });
 
   const isDirty = Boolean(
     isOpen && salonConfig && (
@@ -88,10 +116,9 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       pixKey !== (salonConfig.pixKey || '') ||
       allowMultiPro !== (!!salonConfig.allowMultiPro) ||
       allowProInvites !== (salonConfig.allowProInvites ?? true) ||
-      primaryColor !== (salonConfig.primaryColor || '#f59e0b') ||
-      primaryColorHover !== (salonConfig.primaryColorHover || '#d97706') ||
-      secondaryColor !== (salonConfig.secondaryColor || '#1f2937') ||
-      secondaryColorHover !== (salonConfig.secondaryColorHover || '#111827') ||
+      selectedThemeId !== (salonConfig.theme?.id || 'marsala') ||
+      themeMode !== (salonConfig.theme?.mode || 'light') ||
+      customColor !== (salonConfig.theme?.customPrimaryColor || salonConfig.primaryColor || '#8C1D40') ||
       whatsappApiUrl !== (salonConfig.whatsappApiUrl || '') ||
       whatsappApiToken !== (salonConfig.whatsappApiToken || '') ||
       whatsappApiProvider !== (salonConfig.whatsappApiProvider || 'evolution') ||
@@ -137,13 +164,6 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const handleApplyPreset = (preset: typeof COLOR_PRESETS[0]) => {
-    setPrimaryColor(preset.primary);
-    setPrimaryColorHover(preset.primaryHover);
-    setSecondaryColor(preset.secondary);
-    setSecondaryColorHover(preset.secondaryHover);
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
@@ -151,6 +171,14 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       alert('O nome do estabelecimento é obrigatório.');
       return;
     }
+
+    const finalThemeConfig: ThemeConfig = {
+      id: selectedThemeId,
+      mode: themeMode,
+      customPrimaryColor: selectedThemeId === 'custom' ? customColor : undefined
+    };
+
+    const computedPalette = getThemePalette(finalThemeConfig);
 
     onSave({
       ...salonConfig,
@@ -163,10 +191,11 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       pixKey: pixKey || '',
       allowMultiPro: !!allowMultiPro,
       allowProInvites: allowProInvites ?? true,
-      primaryColor: primaryColor || '#f59e0b',
-      primaryColorHover: primaryColorHover || '#d97706',
-      secondaryColor: secondaryColor || '#1f2937',
-      secondaryColorHover: secondaryColorHover || '#111827',
+      theme: finalThemeConfig,
+      primaryColor: computedPalette.primary,
+      primaryColorHover: computedPalette.primaryHover,
+      secondaryColor: computedPalette.bg,
+      secondaryColorHover: computedPalette.cardBg,
       whatsappApiUrl: whatsappApiUrl || '',
       whatsappApiToken: whatsappApiToken || '',
       whatsappApiProvider,
@@ -218,20 +247,20 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) handleAttemptClose();
       }}
-      className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8"
     >
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+      <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+          <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
             <Settings className="w-5 h-5 text-amber-500" />
-            Configurações do Salão & Estabelecimento
+            Configurações do Salão
           </h3>
-          <button onClick={handleAttemptClose} className="text-slate-400 hover:text-slate-600">
+          <button onClick={handleAttemptClose} className="text-slate-400 hover:text-slate-600 p-1">
             ✕
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0">
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Nome do Estabelecimento *
@@ -325,83 +354,194 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
             </div>
           </div>
 
-          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Identidade Visual & Cores do Salão
-            </h4>
+          {/* THEME & BRAND COLOR SYSTEM WITH LIVE REAL-TIME PREVIEW */}
+          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Palette className="w-4 h-4 text-amber-500" />
+                Identidade Visual, Temas & Cor da Marca
+              </h4>
 
-            {/* Presets */}
-            <div>
-              <span className="text-[11px] font-semibold text-slate-500 block mb-1.5">
-                Escolha um tema pré-definido:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_PRESETS.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => handleApplyPreset(preset)}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-[11px] font-semibold text-slate-700 hover:border-slate-300 transition-all shadow-xs"
-                  >
-                    <span
-                      className="w-3.5 h-3.5 rounded-full border border-slate-200 shrink-0"
-                      style={{ backgroundColor: preset.primary }}
-                    />
-                    {preset.name}
-                  </button>
-                ))}
+              {/* Light / Dark Mode Toggle */}
+              <div className="flex bg-slate-200/80 p-0.5 rounded-xl text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setThemeMode('light')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all ${
+                    themeMode === 'light'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5 text-amber-500" />
+                  Claro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setThemeMode('dark')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all ${
+                    themeMode === 'dark'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5 text-amber-400" />
+                  Escuro
+                </button>
               </div>
             </div>
 
-            {/* Custom pickers */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  Cor Principal (Destaque)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="color"
-                    value={primaryColor}
-                    onChange={(e) => {
-                      setPrimaryColor(e.target.value);
-                      setPrimaryColorHover(e.target.value);
-                    }}
-                    className="w-10 h-8 rounded-lg cursor-pointer border border-slate-200 shrink-0"
-                  />
-                  <input
-                    type="text"
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    placeholder="#f59e0b"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-900 font-mono focus:outline-none"
-                  />
-                </div>
-              </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              O sistema calcula automaticamente as cores dos botões, cards, fundos e textos garantindo alto contraste e acessibilidade.
+            </p>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                  Cor Secundária (Fundo Escuro)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="color"
-                    value={secondaryColor}
-                    onChange={(e) => {
-                      setSecondaryColor(e.target.value);
-                      setSecondaryColorHover(e.target.value);
-                    }}
-                    className="w-10 h-8 rounded-lg cursor-pointer border border-slate-200 shrink-0"
-                  />
-                  <input
-                    type="text"
-                    value={secondaryColor}
-                    onChange={(e) => setSecondaryColor(e.target.value)}
-                    placeholder="#1f2937"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-900 font-mono focus:outline-none"
-                  />
+            {/* Category Tabs */}
+            <div className="flex flex-wrap gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setActiveCategory('barbearia')}
+                className={`flex-1 min-w-[90px] py-1.5 px-2 rounded-lg text-center transition-all ${
+                  activeCategory === 'barbearia'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                💈 Barbearia
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveCategory('salao_feminino')}
+                className={`flex-1 min-w-[90px] py-1.5 px-2 rounded-lg text-center transition-all ${
+                  activeCategory === 'salao_feminino'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                💅 Feminino
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveCategory('estetica')}
+                className={`flex-1 min-w-[90px] py-1.5 px-2 rounded-lg text-center transition-all ${
+                  activeCategory === 'estetica'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                🌿 Estética
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCategory('custom');
+                  setSelectedThemeId('custom');
+                }}
+                className={`flex-1 min-w-[90px] py-1.5 px-2 rounded-lg text-center transition-all ${
+                  activeCategory === 'custom' || selectedThemeId === 'custom'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                🎨 Cor da Marca
+              </button>
+            </div>
+
+            {/* Theme Presets list for selected category */}
+            {activeCategory !== 'custom' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {PRESET_THEMES.filter((p) => p.category === activeCategory).map((preset) => {
+                  const isSelected = selectedThemeId === preset.id;
+                  const colorSample = themeMode === 'dark' ? preset.dark.primary : preset.light.primary;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setSelectedThemeId(preset.id)}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-left text-xs font-semibold transition-all ${
+                        isSelected
+                          ? 'bg-white border-amber-500 ring-2 ring-amber-500/20 text-slate-900 shadow-sm'
+                          : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
+                        style={{ backgroundColor: colorSample }}
+                      />
+                      <span className="truncate flex-1">{preset.name}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Custom "Cor da Marca" Single HEX Generator */}
+            {(activeCategory === 'custom' || selectedThemeId === 'custom') && (
+              <div className="bg-white p-3.5 rounded-xl border border-slate-200 space-y-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Informe a Cor Principal (HEX da Logomarca)
+                  </label>
+                  <p className="text-[10px] text-slate-500 mb-2">
+                    Digite ou selecione a cor principal do seu estabelecimento. O sistema cria a paleta inteira automaticamente.
+                  </p>
+                  <div className="flex gap-2 items-center">
+                    <input
+                      type="color"
+                      value={customColor}
+                      onChange={(e) => {
+                        setCustomColor(e.target.value);
+                        setSelectedThemeId('custom');
+                      }}
+                      className="w-10 h-9 rounded-xl cursor-pointer border border-slate-200 shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={customColor}
+                      onChange={(e) => {
+                        setCustomColor(e.target.value);
+                        setSelectedThemeId('custom');
+                      }}
+                      placeholder="#8C1D40"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Quick Swatches */}
+                <div>
+                  <span className="text-[10px] font-semibold text-slate-500 block mb-1.5">
+                    Sugestões de cores elegantes:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BRAND_SWATCHES.map((swatch) => (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        onClick={() => {
+                          setCustomColor(swatch.hex);
+                          setSelectedThemeId('custom');
+                        }}
+                        className="flex items-center gap-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[10px] font-semibold text-slate-700 hover:border-slate-300 transition-all"
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/10 shrink-0"
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                        {swatch.name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
+            )}
+
+            {/* REAL-TIME LIVE PREVIEW COMPONENT */}
+            <div className="pt-2">
+              <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-2">
+                ⚡ Preview em Tempo Real (Demonstração):
+              </span>
+              <ThemePreviewCard palette={livePalette} />
             </div>
           </div>
 
@@ -709,6 +849,35 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
                   />
                   <span className="font-semibold text-slate-700">1h Antes</span>
                 </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Web Push Notifications Card */}
+          <div className="bg-amber-500/5 p-4 rounded-2xl border border-amber-500/20 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
+                <Bell className="w-4 h-4 text-amber-500" />
+                Notificações Push no Navegador & PWA
+              </h4>
+              <span className="text-[10px] font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-md flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" />
+                Push Ativo
+              </span>
+            </div>
+
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              O sistema dispara notificações nativas no computador e celular para <strong>Profissionais</strong> (novos agendamentos, alterações e finalizações) e <strong>Clientes</strong> (comprovantes e lembretes).
+            </p>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                <span className="text-[10px] text-slate-400 font-bold block uppercase">VAPID Key (Web Push)</span>
+                <span className="font-mono text-[10px] text-slate-700 truncate block">BAQwf_s2...KK__8</span>
+              </div>
+              <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                <span className="text-[10px] text-slate-400 font-bold block uppercase">FCM Sender ID</span>
+                <span className="font-mono text-[10px] text-slate-700 truncate block">728273165669</span>
               </div>
             </div>
           </div>

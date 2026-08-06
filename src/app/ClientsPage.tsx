@@ -8,6 +8,7 @@ interface ClientsPageProps {
   salonId?: string;
   onAddClient: (cli: Client) => void;
   onUpdateClient: (cli: Client) => void;
+  onDeleteClient?: (clientId: string) => void;
   promotions?: Promotion[];
 }
 

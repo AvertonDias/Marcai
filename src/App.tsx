@@ -10,7 +10,11 @@ import {
   StockTransaction,
   PaymentMethod,
   PurchasedProductItem,
-  Promotion
+  Promotion,
+  NotificationItem,
+  NotificationTarget,
+  NotificationType,
+  NotificationSettings
 } from './types';
 import {
   loadStorageData,
@@ -18,8 +22,17 @@ import {
   resetToDemoData,
   getSalonIdFromUrl,
   TODAY_STR,
-  EMPTY_SALON_CONFIG
+  EMPTY_SALON_CONFIG,
+  formatDateBR
 } from './utils/storage';
+import { getThemePalette } from './utils/themeEngine';
+import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  createNotificationPayload,
+  playNotificationChime,
+  showSystemPushNotification,
+  getNotificationPermissionStatus
+} from './utils/notificationService';
 import {
   seedInitialFirestoreDataIfEmpty,
   clearSalonDemoDataInFirestore,
@@ -28,13 +41,20 @@ import {
   saveProfessionalToFirestore,
   deleteProfessionalFromFirestore,
   saveServiceToFirestore,
+  deleteServiceFromFirestore,
   saveProductToFirestore,
+  deleteProductFromFirestore,
   saveAppointmentToFirestore,
   saveFinancialToFirestore,
+  deleteFinancialRecordFromFirestore,
   saveClientToFirestore,
+  deleteClientFromFirestore,
   saveStockTxToFirestore,
   savePromotionToFirestore,
   deletePromotionFromFirestore,
+  saveNotificationToFirestore,
+  deleteNotificationFromFirestore,
+  saveNotificationSettingsToFirestore,
   getLinkedProfessionalAccount
 } from './utils/firebaseSync';
 import { Navbar } from './components/Navbar';
@@ -55,6 +75,7 @@ import { LandingPage } from './app/LandingPage';
 import { OnboardingPage } from './app/OnboardingPage';
 import { ProJoinPage } from './app/ProJoinPage';
 import { PwaInstallModal } from './components/PwaInstallModal';
+import { NotificationCenter } from './components/NotificationCenter';
 import { auth, onAuthStateChanged, User } from './lib/firebase';
 import { Bell, CheckCircle, AlertCircle, X } from 'lucide-react';
 
@@ -176,6 +197,50 @@ export default function App() {
   const [clients, setClients] = useState<Client[]>(initialData.clients);
   const [stockTransactions, setStockTransactions] = useState<StockTransaction[]>(initialData.stockTransactions);
   const [promotions, setPromotions] = useState<Promotion[]>(initialData.promotions);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(initialData.notifications || []);
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(initialData.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS);
+
+  // Dispatch Push Notification
+  const dispatchPushNotification = (
+    targetRole: NotificationTarget,
+    title: string,
+    message: string,
+    type: NotificationType,
+    options?: { professionalId?: string; clientId?: string; actionUrl?: string }
+  ) => {
+    const notifItem = createNotificationPayload(targetRole, title, message, type, options);
+
+    setNotifications((prev) => {
+      const updated = [notifItem, ...prev];
+      saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+      return updated;
+    });
+
+    saveNotificationToFirestore(notifItem, activeSalonId);
+
+    if (notificationSettings?.soundEnabled) {
+      playNotificationChime();
+    }
+
+    if (notificationSettings?.pushEnabled && getNotificationPermissionStatus() === 'granted') {
+      showSystemPushNotification(title, message, options?.actionUrl);
+    }
+  };
+
+  // Computed Theme Palette from SalonConfig Theme Engine
+  const appPalette = getThemePalette(
+    salonConfig?.theme,
+    salonConfig?.primaryColor
+  );
+
+  // Sync document dark mode class automatically with active theme mode
+  useEffect(() => {
+    if (appPalette.mode === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [appPalette.mode]);
 
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [preSelectedProId, setPreSelectedProId] = useState<string | undefined>(undefined);
@@ -401,6 +466,8 @@ export default function App() {
     setClients(data.clients);
     setStockTransactions(data.stockTransactions);
     setPromotions(data.promotions);
+    if (data.notifications) setNotifications(data.notifications);
+    if (data.notificationSettings) setNotificationSettings(data.notificationSettings);
   }, [activeSalonId, authLoading]);
 
   // Seed & Subscribe to Firestore real-time updates for activeSalonId
@@ -450,6 +517,14 @@ export default function App() {
         onPromotions: (promos) => {
           setPromotions(promos);
           saveStorageData('beauty_salon_promotions_v1', promos, activeSalonId);
+        },
+        onNotifications: (notifs) => {
+          setNotifications(notifs);
+          saveStorageData('beauty_salon_notifications_v1', notifs, activeSalonId);
+        },
+        onNotificationSettings: (settings) => {
+          setNotificationSettings(settings);
+          saveStorageData('beauty_salon_notif_settings_v1', settings, activeSalonId);
         }
       });
     });
@@ -525,6 +600,26 @@ export default function App() {
     updateAppointments(updated);
     saveAppointmentToFirestore(newApt, activeSalonId);
 
+    // Push notifications for BOTH Professional and Client
+    const srvName = services.find((s) => s.id === newApt.serviceId)?.name || 'Serviço';
+    const proName = professionals.find((p) => p.id === newApt.professionalId)?.name || 'Profissional';
+
+    dispatchPushNotification(
+      'professional',
+      '🔔 Novo Agendamento!',
+      `${newApt.clientName} agendou ${srvName} para ${formatDateBR(newApt.date)} às ${newApt.time}.`,
+      'appointment_new',
+      { professionalId: newApt.professionalId }
+    );
+
+    dispatchPushNotification(
+      'client',
+      '✅ Agendamento Solicitado!',
+      `Seu agendamento de ${srvName} com ${proName} para ${formatDateBR(newApt.date)} às ${newApt.time} foi recebido.`,
+      'appointment_new',
+      { clientId: newApt.clientPhone }
+    );
+
     // Sync or create Client Record
     const existingClientIndex = clients.findIndex(
       (c) => (c.phone || '').replace(/\D/g, '') === (newApt.clientPhone || '').replace(/\D/g, '')
@@ -560,12 +655,41 @@ export default function App() {
   };
 
   const handleUpdateAppointment = (updatedApt: Appointment) => {
+    const originalApt = appointments.find((a) => a.id === updatedApt.id);
     const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
     updateAppointments(updated);
     saveAppointmentToFirestore(updatedApt, activeSalonId);
 
+    if (originalApt && originalApt.status !== updatedApt.status) {
+      const srvName = services.find((s) => s.id === updatedApt.serviceId)?.name || 'Serviço';
+      const statusLabels: Record<string, string> = {
+        scheduled: 'Agendado',
+        confirmed: 'Confirmado',
+        in_progress: 'Em Atendimento',
+        completed: 'Concluído',
+        cancelled: 'Cancelado',
+        no_show: 'Não Compareceu'
+      };
+      const statusLabel = statusLabels[updatedApt.status] || updatedApt.status;
+
+      dispatchPushNotification(
+        'client',
+        '✨ Atualização do Agendamento',
+        `Seu agendamento de ${srvName} foi atualizado para "${statusLabel}".`,
+        updatedApt.status === 'cancelled' ? 'appointment_cancel' : 'appointment_status',
+        { clientId: updatedApt.clientPhone }
+      );
+
+      dispatchPushNotification(
+        'professional',
+        '📌 Status Alterado',
+        `Agendamento de ${updatedApt.clientName} alterado para "${statusLabel}".`,
+        updatedApt.status === 'cancelled' ? 'appointment_cancel' : 'appointment_status',
+        { professionalId: updatedApt.professionalId }
+      );
+    }
+
     // Sync Client Name if updated via Agenda
-    const originalApt = appointments.find((a) => a.id === updatedApt.id);
     if (originalApt && originalApt.clientName !== updatedApt.clientName) {
       const existingClientIndex = clients.findIndex(
         (c) => (c.phone || '').replace(/\D/g, '') === (updatedApt.clientPhone || '').replace(/\D/g, '')
@@ -612,6 +736,22 @@ export default function App() {
     const updatedApts = appointments.map((a) => (a.id === appointment.id ? completedApt : a));
     updateAppointments(updatedApts);
     saveAppointmentToFirestore(completedApt, activeSalonId);
+
+    dispatchPushNotification(
+      'client',
+      '🧾 Comprovante de Atendimento',
+      `Obrigado pela visita, ${appointment.clientName}! Atendimento concluído no valor de R$ ${totalRevenue.toFixed(2)}.`,
+      'financial',
+      { clientId: appointment.clientPhone }
+    );
+
+    dispatchPushNotification(
+      'professional',
+      '💰 Atendimento Finalizado',
+      `Atendimento de ${appointment.clientName} finalizado. Comissão gerada: R$ ${commissionAmount.toFixed(2)}.`,
+      'financial',
+      { professionalId: appointment.professionalId }
+    );
 
     // 2. Financial Entry for Service Income
     const serviceIncomeRecord: FinancialRecord = {
@@ -807,6 +947,30 @@ export default function App() {
     showToast('Profissional excluído com sucesso!', 'success');
   };
 
+  const handleDeleteService = (srvId: string) => {
+    updateServices(services.filter((s) => s.id !== srvId));
+    deleteServiceFromFirestore(srvId, activeSalonId);
+    showToast('Serviço excluído com sucesso!', 'success');
+  };
+
+  const handleDeleteClient = (clientId: string) => {
+    updateClientsList(clients.filter((c) => c.id !== clientId));
+    deleteClientFromFirestore(clientId, activeSalonId);
+    showToast('Cliente excluído com sucesso!', 'success');
+  };
+
+  const handleDeleteProduct = (prodId: string) => {
+    updateProducts(products.filter((p) => p.id !== prodId));
+    deleteProductFromFirestore(prodId, activeSalonId);
+    showToast('Produto excluído com sucesso!', 'success');
+  };
+
+  const handleDeleteFinancialRecord = (recordId: string) => {
+    updateFinancial(financialRecords.filter((r) => r.id !== recordId));
+    deleteFinancialRecordFromFirestore(recordId, activeSalonId);
+    showToast('Lançamento financeiro excluído com sucesso!', 'success');
+  };
+
   const handleAddService = (srv: Service) => {
     updateServices([...services, srv]);
     saveServiceToFirestore(srv, activeSalonId);
@@ -931,67 +1095,141 @@ export default function App() {
       {/* Dynamic Theme Styles Overrides */}
       <style>{`
         :root {
-          --brand-primary: ${salonConfig.primaryColor || '#f59e0b'};
-          --brand-primary-hover: ${salonConfig.primaryColorHover || '#d97706'};
-          --brand-secondary: ${salonConfig.secondaryColor || '#1f2937'};
-          --brand-secondary-hover: ${salonConfig.secondaryColorHover || '#111827'};
+          --brand-primary: ${appPalette.primary};
+          --brand-primary-hover: ${appPalette.primaryHover};
+          --brand-primary-light: ${appPalette.primaryLight};
+          --brand-bg: ${appPalette.bg};
+          --brand-card-bg: ${appPalette.cardBg};
+          --brand-card-border: ${appPalette.cardBorder};
+          --brand-text: ${appPalette.text};
+          --brand-text-muted: ${appPalette.textMuted};
+          --brand-button-bg: ${appPalette.buttonBg};
+          --brand-button-text: ${appPalette.buttonText};
+          --brand-accent: ${appPalette.accent};
         }
 
-        /* Override Tailwind Amber Text */
-        .text-amber-300, .text-amber-400, .text-amber-500, .text-amber-600 {
-          color: var(--brand-primary) !important;
-        }
-
-        /* Override Tailwind Amber Backgrounds */
-        .bg-amber-500, .bg-amber-600 {
+        /* Selection highlight */
+        ::selection {
           background-color: var(--brand-primary) !important;
-        }
-        .bg-amber-500\\/10 {
-          background-color: color-mix(in srgb, var(--brand-primary) 10%, transparent) !important;
-        }
-        .bg-amber-500\\/20 {
-          background-color: color-mix(in srgb, var(--brand-primary) 20%, transparent) !important;
+          color: #ffffff !important;
         }
 
-        /* Override Tailwind Amber Hover states */
-        .hover\\:bg-amber-400:hover, .hover\\:bg-amber-500:hover, .hover\\:bg-amber-600:hover {
+        /* Primary Action Buttons across all pages & modals */
+        .bg-amber-300,
+        .bg-amber-400,
+        .bg-amber-500,
+        .bg-amber-600,
+        .bg-amber-700 {
+          background-color: var(--brand-button-bg, var(--brand-primary)) !important;
+          color: var(--brand-button-text, #ffffff) !important;
+        }
+
+        .bg-amber-300 *,
+        .bg-amber-400 *,
+        .bg-amber-500 *,
+        .bg-amber-600 *,
+        .bg-amber-700 * {
+          color: inherit !important;
+        }
+
+        /* Hover states for primary buttons */
+        .hover\\:bg-amber-400:hover,
+        .hover\\:bg-amber-500:hover,
+        .hover\\:bg-amber-600:hover,
+        .hover\\:bg-amber-700:hover {
           background-color: var(--brand-primary-hover) !important;
         }
 
-        /* Override Tailwind Amber Borders */
-        .border-amber-400, .border-amber-500, .border-amber-600 {
+        /* Accent Text & Titles across headers, titles, icons, active tabs */
+        .text-amber-300,
+        .text-amber-400,
+        .text-amber-500,
+        .text-amber-600,
+        .text-amber-700,
+        .text-amber-800,
+        .text-amber-900 {
+          color: var(--brand-primary) !important;
+        }
+
+        .hover\\:text-amber-300:hover,
+        .hover\\:text-amber-400:hover,
+        .hover\\:text-amber-500:hover,
+        .hover\\:text-amber-600:hover {
+          color: var(--brand-primary-hover) !important;
+        }
+
+        /* Accent Borders & Focus Rings */
+        .border-amber-300,
+        .border-amber-400,
+        .border-amber-500,
+        .border-amber-600 {
           border-color: var(--brand-primary) !important;
         }
-        .border-amber-500\\/30 {
+
+        .border-amber-500\\/10,
+        .border-amber-500\\/20,
+        .border-amber-500\\/30,
+        .border-amber-400\\/20,
+        .border-amber-400\\/30 {
           border-color: color-mix(in srgb, var(--brand-primary) 30%, transparent) !important;
         }
 
-        /* Override Focus Styles and Ring colors */
-        .focus\\:border-amber-500:focus, .focus\\:ring-amber-400:focus, .focus\\:ring-amber-500:focus {
+        .focus\\:border-amber-500:focus,
+        .focus\\:ring-amber-400:focus,
+        .focus\\:ring-amber-500:focus,
+        .ring-amber-400,
+        .ring-amber-500 {
           border-color: var(--brand-primary) !important;
           --tw-ring-color: var(--brand-primary) !important;
         }
 
-        /* Override Gradient From/To for Amber elements */
-        .from-amber-500 {
-          --tw-gradient-from: var(--brand-primary) !important;
+        /* Opacity Tints & Badges */
+        .bg-amber-500\\/5,
+        .bg-amber-400\\/5 {
+          background-color: color-mix(in srgb, var(--brand-primary) 5%, transparent) !important;
         }
-        .to-amber-300 {
-          --tw-gradient-to: var(--brand-primary-hover) !important;
+        .bg-amber-500\\/10,
+        .bg-amber-400\\/10 {
+          background-color: color-mix(in srgb, var(--brand-primary) 10%, transparent) !important;
+        }
+        .bg-amber-500\\/15,
+        .bg-amber-400\\/15,
+        .bg-amber-500\\/20,
+        .bg-amber-400\\/20 {
+          background-color: color-mix(in srgb, var(--brand-primary) 20%, transparent) !important;
+        }
+        .bg-amber-500\\/30,
+        .bg-amber-400\\/30 {
+          background-color: color-mix(in srgb, var(--brand-primary) 30%, transparent) !important;
         }
 
-        /* Scoped Dark section background colors dynamically */
-        .dark .bg-slate-800, .dark .bg-slate-800\\/90 {
-          background-color: var(--brand-secondary) !important;
+        /* Gradients */
+        .from-amber-500,
+        .from-amber-400,
+        .from-amber-600 {
+          --tw-gradient-from: var(--brand-primary) !important;
+          --tw-gradient-to: rgb(255 255 255 / 0) !important;
+          --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
         }
-        .dark .bg-slate-800\\/60 {
-          background-color: color-mix(in srgb, var(--brand-secondary) 60%, transparent) !important;
+        .to-amber-300,
+        .to-amber-400,
+        .to-amber-500,
+        .to-amber-600 {
+          --tw-gradient-to: var(--brand-primary-hover) !important;
         }
-        .dark .bg-slate-900, .dark .bg-slate-950, .dark .bg-slate-950\\/80 {
-          background-color: var(--brand-secondary-hover) !important;
+        .via-amber-400,
+        .via-amber-500 {
+          --tw-gradient-stops: var(--tw-gradient-from), var(--brand-primary), var(--tw-gradient-to) !important;
         }
-        .dark .border-slate-700, .dark .border-slate-700\\/60, .dark .border-slate-800, .dark .border-slate-800\\/80 {
-          border-color: color-mix(in srgb, var(--brand-primary) 15%, var(--brand-secondary)) !important;
+
+        /* Ensure Sidebar & Drawer background is strictly solid & non-transparent */
+        aside {
+          opacity: 1 !important;
+        }
+        .dark aside,
+        aside.bg-slate-950,
+        .dark .bg-slate-950 {
+          background-color: #0b0f19 !important;
         }
       `}</style>
 
@@ -1014,6 +1252,50 @@ export default function App() {
         />
       ) : (
         <Navbar
+          notificationCenter={
+            <NotificationCenter
+              notifications={notifications}
+              settings={notificationSettings}
+              notificationSettings={notificationSettings}
+              onUpdateSettings={(newSettings) => {
+                setNotificationSettings(newSettings);
+                saveStorageData('beauty_salon_notif_settings_v1', newSettings, activeSalonId);
+                saveNotificationSettingsToFirestore(newSettings, activeSalonId);
+              }}
+              onMarkAsRead={(id) => {
+                const updated = notifications.map((n) => (n.id === id ? { ...n, read: true, isRead: true } : n));
+                setNotifications(updated);
+                saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+              }}
+              onClearAll={() => {
+                setNotifications([]);
+                saveStorageData('beauty_salon_notifications_v1', [], activeSalonId);
+              }}
+              onDeleteNotification={(id) => {
+                const updated = notifications.filter((n) => n.id !== id);
+                setNotifications(updated);
+                saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+                deleteNotificationFromFirestore(id, activeSalonId);
+              }}
+              onMarkAllAsRead={() => {
+                const updated = notifications.map((n) => ({ ...n, read: true, isRead: true }));
+                setNotifications(updated);
+                saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+              }}
+              onMarkAllRead={() => {
+                const updated = notifications.map((n) => ({ ...n, read: true, isRead: true }));
+                setNotifications(updated);
+                saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+              }}
+              onSendTestNotification={(role, title, message, type) => {
+                dispatchPushNotification(role, title, message, type);
+              }}
+              onTriggerTestPush={(title, body, role) => {
+                dispatchPushNotification(role, title, body, 'system');
+              }}
+              viewMode={viewMode}
+            />
+          }
           currentTab={currentTab}
           setCurrentTab={setCurrentTab}
           salonConfig={salonConfig}
@@ -1034,6 +1316,7 @@ export default function App() {
                 professionals={professionals}
                 appointments={appointments}
                 services={services}
+                clients={clients}
                 salonConfig={salonConfig}
                 salonId={activeSalonId}
                 onAddProfessional={handleAddProfessional}
@@ -1102,17 +1385,20 @@ export default function App() {
                   salonId={activeSalonId}
                   onAddService={handleAddService}
                   onUpdateService={handleUpdateService}
+                  onDeleteService={handleDeleteService}
                 />
               )}
 
               {currentTab === 'inventory' && (
                 <InventoryPage
                   products={products}
+                  clients={clients}
                   stockTransactions={stockTransactions}
                   salonConfig={salonConfig}
                   salonId={activeSalonId}
                   onAddProduct={handleAddProduct}
                   onUpdateProduct={handleUpdateProduct}
+                  onDeleteProduct={handleDeleteProduct}
                   onStockTransaction={handleStockMovement}
                 />
               )}
@@ -1121,8 +1407,13 @@ export default function App() {
                 <FinancialPage
                   financialRecords={financialRecords}
                   professionals={professionals}
+                  appointments={appointments}
+                  services={services}
+                  products={products}
+                  salonConfig={salonConfig}
                   salonId={activeSalonId}
                   onAddRecord={handleAddFinancialRecord}
+                  onDeleteRecord={handleDeleteFinancialRecord}
                 />
               )}
 
@@ -1132,6 +1423,7 @@ export default function App() {
                   appointments={appointments}
                   salonId={activeSalonId}
                   onAddClient={handleAddClient}
+                  onDeleteClient={handleDeleteClient}
                   promotions={promotions}
                   onUpdateClient={(updatedClient) => {
                     const updatedClients = clients.map((c) => (c.id === updatedClient.id ? updatedClient : c));
@@ -1250,8 +1542,8 @@ export default function App() {
 
       {/* RESET/CLEAR DEMO DATA CONFIRMATION MODAL */}
       {showClearDemoConfirm && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 text-center text-white">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center text-white my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="space-y-2">
               <div className="w-12 h-12 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto">
                 <AlertCircle className="w-6 h-6 text-amber-500 animate-pulse" />
@@ -1286,8 +1578,8 @@ export default function App() {
 
       {/* DELETE APPOINTMENT CONFIRMATION MODAL */}
       {appointmentIdToDelete && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 text-center text-white">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center text-white my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
             <div className="space-y-2">
               <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
                 <AlertCircle className="w-6 h-6 text-rose-500 animate-pulse" />

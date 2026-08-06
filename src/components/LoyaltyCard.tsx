@@ -240,33 +240,18 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
       </div>
 
       {/* DETAILED GUIDES & INSTRUCTIONS BOX */}
-      <div className={`p-3.5 rounded-2xl border text-[10px] leading-relaxed space-y-2 ${
+      <div className={`p-3.5 rounded-2xl border text-[10px] leading-relaxed space-y-1.5 ${
         isDark 
           ? 'bg-slate-950/40 border-slate-800 text-slate-400' 
           : 'bg-slate-50 border-slate-200 text-slate-500'
       }`}>
         <p className="font-bold text-xs flex items-center gap-1.5 text-slate-400">
-          <Info className="w-3.5 h-3.5" />
+          <Info className="w-3.5 h-3.5 text-amber-500" />
           Como funciona o Cartão Fidelidade?
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 border-t border-slate-200/50 dark:border-slate-800/50 mt-1">
-          <div className="space-y-1">
-            <p className="font-black text-slate-300 dark:text-slate-300 uppercase flex items-center gap-1">
-              <Smartphone className="w-3 h-3 text-amber-500" /> Para o Cliente:
-            </p>
-            <p>
-              Ao fazer o agendamento e digitar seu telefone, você verá o seu cartão. Se ele estiver completo (cheio de selos), uma opção surgirá para você <strong>"Resgatar Recompensa"</strong>. O valor do serviço será zerado ou descontado na hora!
-            </p>
-          </div>
-          <div className="space-y-1">
-            <p className="font-black text-slate-300 dark:text-slate-300 uppercase flex items-center gap-1">
-              <ShieldCheck className="w-3 h-3 text-emerald-500" /> Para o Profissional:
-            </p>
-            <p>
-              Ao finalizar o agendamento do cliente e abrir o Checkout, se ele for elegível para prêmio, aparecerá um aviso destacado: <strong>"Recompensa Disponível"</strong>. Basta clicar em aplicar para registrar o desconto na fatura do salão.
-            </p>
-          </div>
-        </div>
+        <p className="pt-1.5 border-t border-slate-200/50 dark:border-slate-800/50 mt-1">
+          Ao fazer o agendamento e digitar seu telefone, você verá o seu cartão. Se ele estiver completo (cheio de selos), uma opção surgirá para você <strong>"Resgatar Recompensa"</strong>. O valor do serviço será zerado ou descontado na hora!
+        </p>
       </div>
     </div>
   );

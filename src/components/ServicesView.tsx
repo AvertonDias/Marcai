@@ -17,17 +17,20 @@ interface ServicesViewProps {
   professionals: Professional[];
   onAddService: (srv: Service) => void;
   onUpdateService: (srv: Service) => void;
+  onDeleteService?: (srvId: string) => void;
 }
 
 export const ServicesView: React.FC<ServicesViewProps> = ({
   services = [],
   professionals = [],
   onAddService,
-  onUpdateService
+  onUpdateService,
+  onDeleteService
 }) => {
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('todos');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
+  const [serviceToDelete, setServiceToDelete] = useState<Service | null>(null);
 
   // Form State
   const [name, setName] = useState<string>('');
@@ -189,11 +192,21 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => openEditModal(srv)}
-                  className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
+                  className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
                   title="Editar"
                 >
                   <Edit className="w-4 h-4" />
                 </button>
+
+                {onDeleteService && (
+                  <button
+                    onClick={() => setServiceToDelete(srv)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                    title="Excluir Serviço"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
 
                 <button
                   onClick={() => onUpdateService({ ...srv, active: !srv.active })}
@@ -213,15 +226,15 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
 
       {/* ADD / EDIT SERVICE MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 border border-slate-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900">
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900">
                 {editingService ? 'Editar Serviço' : 'Novo Serviço'}
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 p-1"
               >
                 ✕
               </button>
@@ -342,6 +355,46 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE SERVICE CONFIRMATION MODAL */}
+      {serviceToDelete && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center border border-slate-200 animate-fadeIn my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+            <div className="w-12 h-12 bg-rose-100 rounded-2xl flex items-center justify-center mx-auto text-rose-600">
+              <Trash2 className="w-6 h-6" />
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold text-slate-900">Excluir Serviço</h3>
+              <p className="text-xs text-slate-600">
+                Tem certeza que deseja excluir o serviço{' '}
+                <strong className="text-slate-900">"{serviceToDelete.name}"</strong>?
+                Esta ação é permanente e não poderá ser desfeita.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setServiceToDelete(null)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteService) onDeleteService(serviceToDelete.id);
+                  setServiceToDelete(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md transition-all"
+              >
+                Sim, Excluir
+              </button>
+            </div>
           </div>
         </div>
       )}

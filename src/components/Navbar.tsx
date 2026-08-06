@@ -29,6 +29,7 @@ import { ThemeToggle } from './ThemeToggle';
 
 interface NavbarProps {
   children?: React.ReactNode;
+  notificationCenter?: React.ReactNode;
   currentTab: string;
   setCurrentTab: (tab: string) => void;
   salonConfig: SalonConfig;
@@ -54,6 +55,7 @@ interface NavItem {
 
 export const Navbar: React.FC<NavbarProps> = ({
   children,
+  notificationCenter,
   currentTab,
   setCurrentTab,
   salonConfig,
@@ -298,7 +300,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Sidebar Footer: Mode Switcher & Quick Actions */}
-        <div className="p-3 border-t border-slate-800/80 bg-slate-950/80 space-y-2">
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950 space-y-2">
           {!isCollapsed ? (
             <div className="space-y-1.5">
               <p className="text-[10px] uppercase font-bold text-slate-500 px-1">Modo de Acesso</p>
@@ -410,6 +412,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Desktop Right Header Actions */}
           <div className="flex items-center gap-2">
+            {/* Notification Bell / Push Center */}
+            {notificationCenter}
+
             {/* Cool Animated Dark / Light Theme Toggle */}
             <ThemeToggle />
 
@@ -519,7 +524,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               {/* Mode Selector Mobile */}
-              <div className="p-3 bg-slate-900/60 border-b border-slate-800/80 space-y-1.5">
+              <div className="p-3 bg-slate-900 border-b border-slate-800 space-y-1.5">
                 <p className="text-[10px] font-bold uppercase text-slate-500 px-1">Modo de Visualização</p>
                 <div className="grid grid-cols-1 gap-1 text-xs">
                   <button

@@ -18,7 +18,9 @@ import {
   FinancialRecord,
   Client,
   StockTransaction,
-  Promotion
+  Promotion,
+  NotificationItem,
+  NotificationSettings
 } from '../types';
 import {
   INITIAL_SALON_CONFIG,
@@ -42,7 +44,9 @@ const PATHS = {
   FINANCIAL: 'financial',
   CLIENTS: 'clients',
   STOCK_TX: 'stockTransactions',
-  PROMOTIONS: 'promotions'
+  PROMOTIONS: 'promotions',
+  NOTIFICATIONS: 'notifications',
+  NOTIFICATION_SETTINGS: 'notification_settings'
 };
 
 const getCol = (salonId: string, pathName: string) => {
@@ -197,6 +201,8 @@ export function subscribeToSalonData(
     onClients: (clients: Client[]) => void;
     onStockTx: (txs: StockTransaction[]) => void;
     onPromotions?: (promos: Promotion[]) => void;
+    onNotifications?: (notifs: NotificationItem[]) => void;
+    onNotificationSettings?: (settings: NotificationSettings) => void;
   }
 ) {
   const isDemo = salonId === 'default' || salonId === 'demo';
@@ -350,6 +356,38 @@ export function subscribeToSalonData(
     );
   }
 
+  // Notifications listener
+  if (callbacks.onNotifications) {
+    unsubscribes.push(
+      onSnapshot(
+        getCol(salonId, PATHS.NOTIFICATIONS),
+        (snapshot) => {
+          const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as NotificationItem));
+          // Sort newest first
+          list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          callbacks.onNotifications!(list);
+        },
+        (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.NOTIFICATIONS}`)
+      )
+    );
+  }
+
+  // Notification Settings listener
+  if (callbacks.onNotificationSettings) {
+    unsubscribes.push(
+      onSnapshot(
+        getCol(salonId, PATHS.NOTIFICATION_SETTINGS),
+        (snapshot) => {
+          if (!snapshot.empty) {
+            const settingsDoc = snapshot.docs[0].data() as NotificationSettings;
+            callbacks.onNotificationSettings!(settingsDoc);
+          }
+        },
+        (error) => handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.NOTIFICATION_SETTINGS}`)
+      )
+    );
+  }
+
   return () => {
     unsubscribes.forEach((unsub) => unsub());
   };
@@ -447,6 +485,38 @@ export async function savePromotionToFirestore(promo: Promotion, salonId: string
   }
 }
 
+export async function deleteServiceFromFirestore(srvId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.SERVICES, srvId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.SERVICES}/${srvId}`);
+  }
+}
+
+export async function deleteClientFromFirestore(clientId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.CLIENTS, clientId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.CLIENTS}/${clientId}`);
+  }
+}
+
+export async function deleteProductFromFirestore(productId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.PRODUCTS, productId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PRODUCTS}/${productId}`);
+  }
+}
+
+export async function deleteFinancialRecordFromFirestore(recordId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.FINANCIAL, recordId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.FINANCIAL}/${recordId}`);
+  }
+}
+
 export async function deletePromotionFromFirestore(promoId: string, salonId: string = 'default') {
   try {
     await deleteDoc(getDocRef(salonId, PATHS.PROMOTIONS, promoId));
@@ -479,4 +549,30 @@ export async function getLinkedProfessionalAccount(email: string) {
     console.error('Error getting linked professional account:', e);
   }
   return null;
+}
+
+export async function saveNotificationToFirestore(notif: NotificationItem, salonId: string = 'default') {
+  try {
+    const clean = JSON.parse(JSON.stringify(notif));
+    await setDoc(getDocRef(salonId, PATHS.NOTIFICATIONS, notif.id), clean);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATIONS}/${notif.id}`);
+  }
+}
+
+export async function deleteNotificationFromFirestore(notifId: string, salonId: string = 'default') {
+  try {
+    await deleteDoc(getDocRef(salonId, PATHS.NOTIFICATIONS, notifId));
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATIONS}/${notifId}`);
+  }
+}
+
+export async function saveNotificationSettingsToFirestore(settings: NotificationSettings, salonId: string = 'default') {
+  try {
+    const clean = JSON.parse(JSON.stringify(settings));
+    await setDoc(getDocRef(salonId, PATHS.NOTIFICATION_SETTINGS, 'general'), clean);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATION_SETTINGS}/general`);
+  }
 }

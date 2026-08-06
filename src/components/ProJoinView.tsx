@@ -24,7 +24,7 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
   currentUser
 }) => {
   const [name, setName] = useState<string>('');
-  const [role, setRole] = useState<string>('');
+  const [role, setRole] = useState<string[]>([]);
   const [phone, setPhone] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [bio, setBio] = useState<string>('');
@@ -43,7 +43,9 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
 
   const handleSubmit = async (e?: React.FormEvent, force: boolean = false) => {
     if (e) e.preventDefault();
-    if (!name.trim() || !role.trim()) return;
+    if (!name.trim() || role.length === 0) return;
+
+    const roleStr = role.join(', ');
 
     if (email.trim() && !force) {
       setCheckingEmail(true);
@@ -64,7 +66,8 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
     const newPro: Professional = {
       id: proId,
       name: name.trim(),
-      role: role.trim() || 'Profissional',
+      role: roleStr,
+      roles: role,
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
       email: email.trim(),
       phone: phone.trim(),

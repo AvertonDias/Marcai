@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
 import { UserCheck, Search, Phone, Mail, PlusCircle, MessageCircle, Calendar } from 'lucide-react';
-import { Client, SalonConfig } from '../types';
+import { Client, SalonConfig, Promotion, Appointment } from '../types';
 import { formatCurrency, formatDateBR, formatWhatsAppNumber } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
+import { LoyaltyCard } from './LoyaltyCard';
 
 interface ClientsViewProps {
   clients: Client[];
   salonConfig: SalonConfig;
   onAddClient: (client: Client) => void;
+  appointments?: Appointment[];
+  promotions?: Promotion[];
 }
 
 export const ClientsView: React.FC<ClientsViewProps> = ({
   clients = [],
   salonConfig,
-  onAddClient
+  onAddClient,
+  appointments = [],
+  promotions = []
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -139,6 +144,21 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 <span className="text-[10px] text-slate-400 block font-medium">Total Investido</span>
                 <span className="font-bold text-emerald-600">{formatCurrency(client.totalSpent)}</span>
               </div>
+            </div>
+
+            {/* Fidelity Card Visual */}
+            <div className="pt-2">
+              <LoyaltyCard
+                clientName={client.name}
+                clientPhone={client.phone}
+                totalVisits={Math.max(client.totalVisits, appointments.filter(
+                  (apt) =>
+                    apt.status === 'completed' &&
+                    (apt.clientPhone || '').replace(/\D/g, '') === (client.phone || '').replace(/\D/g, '')
+                ).length)}
+                loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
+                theme="light"
+              />
             </div>
           </div>
         ))}

@@ -47,7 +47,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
   // Step 2: Professional Info
   const [proName, setProName] = useState<string>('');
-  const [proRole, setProRole] = useState<string>('');
+  const [proRole, setProRole] = useState<string[]>([]);
   const [proPhone, setProPhone] = useState<string>('');
   const [workType, setWorkType] = useState<'solo' | 'team'>('solo');
   const [proCommission, setProCommission] = useState<number>(0);
@@ -120,10 +120,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
     // 2. Build First Professional
     const proId = 'pro-' + Date.now();
+    const roleStr = proRole.join(', ') || 'Profissional do Salão';
     const firstProfessional: Professional = {
       id: proId,
       name: proName.trim() || 'Profissional',
-      role: proRole.trim() || 'Profissional do Salão',
+      role: roleStr,
+      roles: proRole,
       avatar:
         'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
       email: '',

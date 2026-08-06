@@ -1,6 +1,6 @@
 import React from 'react';
 import { ClientsView } from '../components/ClientsView';
-import { Client, Appointment } from '../types';
+import { Client, Appointment, Promotion } from '../types';
 
 interface ClientsPageProps {
   clients: Client[];
@@ -8,6 +8,7 @@ interface ClientsPageProps {
   salonId?: string;
   onAddClient: (cli: Client) => void;
   onUpdateClient: (cli: Client) => void;
+  promotions?: Promotion[];
 }
 
 export const ClientsPage: React.FC<ClientsPageProps> = (props) => {

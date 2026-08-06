@@ -116,9 +116,14 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
 
   const handleAttemptClose = () => {
     if (isDirty) {
-      const confirmClose = window.confirm(
-        'Você possui alterações não salvas nas configurações do salão. Deseja sair sem salvar?'
-      );
+      let confirmClose = true;
+      try {
+        confirmClose = window.confirm(
+          'Você possui alterações não salvas nas configurações do salão. Deseja sair sem salvar?'
+        );
+      } catch (e) {
+        confirmClose = true;
+      }
       if (!confirmClose) return;
     }
     onClose();

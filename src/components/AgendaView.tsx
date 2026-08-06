@@ -15,7 +15,12 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageCircle,
-  CalendarDays
+  CalendarDays,
+  Tag,
+  Gift,
+  Sparkles,
+  Check,
+  Edit2
 } from 'lucide-react';
 import {
   Appointment,
@@ -24,7 +29,8 @@ import {
   Product,
   PaymentMethod,
   PurchasedProductItem,
-  SalonConfig
+  SalonConfig,
+  Promotion
 } from '../types';
 import {
   formatCurrency,
@@ -38,12 +44,17 @@ import { generateGoogleCalendarUrl } from '../utils/calendarUtils';
 import { buildWhatsAppMessage, getWhatsAppWebUrl, sendWhatsAppNotification, WhatsAppMessageType } from '../utils/whatsappUtils';
 import { AppointmentStatusBadge } from './DashboardView';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
+import { checkIsNationalHoliday } from '../utils/holidaysUtils';
+import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
+import { LoyaltyCard } from './LoyaltyCard';
+import { Flag } from 'lucide-react';
 
 interface AgendaViewProps {
   appointments: Appointment[];
   professionals: Professional[];
   services: Service[];
   products: Product[];
+  promotions: Promotion[];
   salonConfig?: SalonConfig;
   onAddAppointment: (apt: Appointment) => void;
   onUpdateAppointment: (apt: Appointment) => void;
@@ -59,6 +70,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   professionals = [],
   services = [],
   products = [],
+  promotions = [],
   salonConfig,
   onAddAppointment,
   onUpdateAppointment,
@@ -85,6 +97,140 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [selectedProductsToAttach, setSelectedProductsToAttach] = useState<PurchasedProductItem[]>([]);
   const [productToSelectId, setProductToSelectId] = useState<string>('');
 
+  const [adminCouponInput, setAdminCouponInput] = useState<string>('');
+  const [adminPromoMessage, setAdminPromoMessage] = useState<string>('');
+  const [adminPromoError, setAdminPromoError] = useState<string>('');
+
+  const loyaltyPromo = promotions.find((p) => p.active && p.type === 'loyalty');
+
+  const hasUnclaimedLoyaltyRewardForCheckout = React.useMemo(() => {
+    if (!checkoutApt?.clientPhone || !loyaltyPromo) return false;
+    const cleanPhone = checkoutApt.clientPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) return false;
+
+    const completedCount = appointments.filter(
+      (apt) =>
+        apt.status === 'completed' &&
+        (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone
+    ).length;
+
+    const redeemedCount = appointments.filter(
+      (apt) =>
+        apt.status !== 'cancelled' &&
+        (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone &&
+        (apt.promotionCode || '').toUpperCase().includes('FIDELIDADE')
+    ).length;
+
+    const target = loyaltyPromo.loyaltyTargetVisits || 10;
+    const currentStamps = Math.max(0, completedCount - (redeemedCount * target));
+    
+    return currentStamps >= target;
+  }, [appointments, checkoutApt?.clientPhone, loyaltyPromo]);
+
+  const applyLoyaltyRewardForCheckout = () => {
+    if (!checkoutApt || !loyaltyPromo) return;
+
+    const originalService = services.find(s => s.id === checkoutApt.serviceId);
+    const originalPrice = originalService?.price || checkoutApt.price;
+
+    let discount = 0;
+    if (loyaltyPromo.discountType === 'percentage') {
+      discount = (originalPrice * loyaltyPromo.discountValue) / 100;
+    } else if (loyaltyPromo.discountType === 'fixed') {
+      discount = loyaltyPromo.discountValue;
+    } else if (loyaltyPromo.discountType === 'free_service') {
+      discount = originalPrice;
+    }
+
+    discount = Math.min(discount, originalPrice);
+
+    setCheckoutApt({
+      ...checkoutApt,
+      price: originalPrice - discount,
+      discountAmount: discount,
+      promotionCode: 'FIDELIDADE: ' + (loyaltyPromo.title || 'Recompensa'),
+      originalPrice: originalPrice
+    });
+
+    setAdminPromoMessage('Recompensa de fidelidade aplicada!');
+  };
+
+  React.useEffect(() => {
+    if (checkoutApt) {
+      setAdminCouponInput(checkoutApt.promotionCode || '');
+      setAdminPromoMessage(checkoutApt.promotionCode ? 'Cupom ativo neste agendamento!' : '');
+      setAdminPromoError('');
+    } else {
+      setAdminCouponInput('');
+      setAdminPromoMessage('');
+      setAdminPromoError('');
+    }
+  }, [checkoutApt?.id]);
+
+  const applyAdminCoupon = (code: string) => {
+    setAdminPromoError('');
+    setAdminPromoMessage('');
+    if (!checkoutApt) return;
+    
+    if (!code.trim()) {
+      // Clear applied promo
+      const originalService = services.find(s => s.id === checkoutApt.serviceId);
+      setCheckoutApt({
+        ...checkoutApt,
+        price: originalService?.price || checkoutApt.price,
+        discountAmount: undefined,
+        promotionCode: undefined,
+        originalPrice: undefined
+      });
+      return;
+    }
+
+    const promo = promotions.find(p => p.active && p.code && p.code.trim().toUpperCase() === code.trim().toUpperCase());
+    if (!promo) {
+      setAdminPromoError('Cupom inválido ou expirado.');
+      return;
+    }
+
+    const originalService = services.find(s => s.id === checkoutApt.serviceId);
+    const originalPrice = originalService?.price || checkoutApt.price;
+
+    // Validate min spend
+    if (promo.minSpend && originalPrice < promo.minSpend) {
+      setAdminPromoError(`Exige valor mínimo de ${formatCurrency(promo.minSpend)}.`);
+      return;
+    }
+
+    // Validate service compatibility
+    if (promo.applicableServiceIds && promo.applicableServiceIds.length > 0) {
+      if (!promo.applicableServiceIds.includes(checkoutApt.serviceId)) {
+        setAdminPromoError('Cupom não aplicável a este serviço.');
+        return;
+      }
+    }
+
+    // Calculate discount
+    let discount = 0;
+    if (promo.discountType === 'percentage') {
+      discount = (originalPrice * promo.discountValue) / 100;
+    } else if (promo.discountType === 'fixed') {
+      discount = promo.discountValue;
+    } else if (promo.discountType === 'free_service') {
+      discount = originalPrice;
+    }
+
+    discount = Math.min(discount, originalPrice);
+
+    setCheckoutApt({
+      ...checkoutApt,
+      price: originalPrice - discount,
+      discountAmount: discount,
+      promotionCode: promo.code || promo.title,
+      originalPrice: originalPrice
+    });
+
+    setAdminPromoMessage('Cupom aplicado!');
+  };
+
   // WhatsApp Confirmation Modal State
   const [whatsappModalApt, setWhatsappModalApt] = useState<Appointment | null>(null);
   const [whatsappMsgType, setWhatsappMsgType] = useState<WhatsAppMessageType>('confirmation');
@@ -96,6 +242,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [rescheduleTime, setRescheduleTime] = useState<string>('09:00');
   const [rescheduleProId, setRescheduleProId] = useState<string>('');
   const [notifyAfterReschedule, setNotifyAfterReschedule] = useState<boolean>(true);
+
+  // Edit Client Name State
+  const [editingNameAptId, setEditingNameAptId] = useState<string | null>(null);
+  const [editingNameText, setEditingNameText] = useState<string>('');
 
   const allPendingCount = appointments.filter((a) => a.status === 'scheduled').length;
 
@@ -182,9 +332,24 @@ ${gCalUrl}`;
       )
     : [];
 
+  const manualMatchedHappyHour = selectedServiceObj
+    ? findMatchingHappyHour(promotions, selectedServiceObj, selectedDate, newTime)
+    : null;
+
   const handleCreateManualAppointment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClientName || !newClientPhone || !selectedServiceObj || !selectedProObj) return;
+
+    let finalPrice = selectedServiceObj.price;
+    let discountAmount: number | undefined = undefined;
+    let promotionCode: string | undefined = undefined;
+
+    if (manualMatchedHappyHour) {
+      const { discountAmount: discount, finalPrice: calcPrice } = calculateDiscount(manualMatchedHappyHour, selectedServiceObj.price);
+      finalPrice = calcPrice;
+      discountAmount = discount;
+      promotionCode = manualMatchedHappyHour.code || manualMatchedHappyHour.title;
+    }
 
     const newApt: Appointment = {
       id: 'apt-' + Date.now(),
@@ -195,7 +360,10 @@ ${gCalUrl}`;
       date: selectedDate,
       time: newTime,
       durationMinutes: selectedServiceObj.durationMinutes,
-      price: selectedServiceObj.price,
+      price: finalPrice,
+      originalPrice: selectedServiceObj.price,
+      promotionCode,
+      discountAmount,
       status: 'scheduled',
       notes: newNotes,
       createdAt: new Date().toISOString()
@@ -248,6 +416,39 @@ ${gCalUrl}`;
     if (notifyAfterReschedule && updatedApt.clientPhone) {
       setWhatsappModalApt(updatedApt);
       setWhatsappMsgType('rescheduled');
+    }
+  };
+
+  const handleSaveClientName = (apt: Appointment) => {
+    if (!editingNameText.trim()) return;
+    onUpdateAppointment({
+      ...apt,
+      clientName: editingNameText.trim()
+    });
+    setEditingNameAptId(null);
+  };
+
+  // Confirm appointment & send WhatsApp notification to client
+  const handleConfirmAppointment = async (apt: Appointment) => {
+    const updated = { ...apt, status: 'confirmed' as const };
+    onUpdateAppointment(updated);
+
+    // Send WhatsApp confirmation message
+    const res = await sendWhatsAppNotification({
+      appointment: updated,
+      service: getService(apt.serviceId),
+      professional: getPro(apt.professionalId),
+      salonConfig,
+      type: 'confirmation'
+    });
+
+    if (res.apiSent) {
+      alert(`Agendamento confirmado e mensagem de confirmação enviada via WhatsApp para ${apt.clientName}!`);
+    } else if (res.url) {
+      window.open(res.url, '_blank');
+    } else {
+      setWhatsappMsgType('confirmation');
+      setWhatsappModalApt(updated);
     }
   };
 
@@ -311,9 +512,14 @@ ${gCalUrl}`;
                 return;
               }
 
-              const confirmSend = window.confirm(
-                `Deseja enviar o lembrete de agendamento para os ${dayApts.length} cliente(s) desta data?`
-              );
+              let confirmSend = true;
+              try {
+                confirmSend = window.confirm(
+                  `Deseja enviar o lembrete de agendamento para os ${dayApts.length} cliente(s) desta data?`
+                );
+              } catch (e) {
+                confirmSend = true;
+              }
               if (!confirmSend) return;
 
               let sentCount = 0;
@@ -427,8 +633,24 @@ ${gCalUrl}`;
       </div>
 
       {/* Appointments List View */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 mb-5 gap-3">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-sm space-y-4">
+        {!showAllPending && (() => {
+          const holiday = checkIsNationalHoliday(selectedDate);
+          if (!holiday) return null;
+          return (
+            <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center gap-3 text-amber-900 dark:text-amber-200">
+              <div className="p-2 bg-amber-500 text-slate-950 rounded-xl shadow-2xs">
+                <Flag className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">Feriado Nacional</p>
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">{holiday.name} ({formatDateBR(selectedDate)})</p>
+              </div>
+            </div>
+          );
+        })()}
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5 gap-3">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             {showAllPending ? (
               <span>Todos os Agendamentos Pendentes (Outros Dias) - {displayedAppointments.length} item(s)</span>
@@ -490,7 +712,36 @@ ${gCalUrl}`;
 
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-slate-900 text-sm">{apt.clientName}</span>
+                              {editingNameAptId === apt.id ? (
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={editingNameText}
+                                    onChange={(e) => setEditingNameText(e.target.value)}
+                                    className="px-2 py-0.5 border border-slate-300 rounded text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-400 max-w-[150px]"
+                                    autoFocus
+                                    onBlur={() => handleSaveClientName(apt)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') handleSaveClientName(apt);
+                                      if (e.key === 'Escape') setEditingNameAptId(null);
+                                    }}
+                                  />
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1 group">
+                                  <span className="font-bold text-slate-900 text-sm">{apt.clientName}</span>
+                                  <button
+                                    onClick={() => {
+                                      setEditingNameAptId(apt.id);
+                                      setEditingNameText(apt.clientName);
+                                    }}
+                                    title="Editar nome"
+                                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-amber-600 transition-opacity"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
                               <span className="text-xs text-slate-500">{apt.clientPhone}</span>
                             </div>
                             <p className="text-xs text-slate-700 font-medium mt-0.5 flex items-center gap-1">
@@ -539,7 +790,7 @@ ${gCalUrl}`;
 
                           {apt.status === 'scheduled' && (
                             <button
-                              onClick={() => onUpdateAppointment({ ...apt, status: 'confirmed' })}
+                              onClick={() => handleConfirmAppointment(apt)}
                               className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
                             >
                               Confirmar
@@ -603,7 +854,36 @@ ${gCalUrl}`;
 
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-slate-900 text-sm">{apt.clientName}</span>
+                          {editingNameAptId === apt.id ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={editingNameText}
+                                onChange={(e) => setEditingNameText(e.target.value)}
+                                className="px-2 py-0.5 border border-slate-300 rounded text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-400 max-w-[150px]"
+                                autoFocus
+                                onBlur={() => handleSaveClientName(apt)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleSaveClientName(apt);
+                                  if (e.key === 'Escape') setEditingNameAptId(null);
+                                }}
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 group">
+                              <span className="font-bold text-slate-900 text-sm">{apt.clientName}</span>
+                              <button
+                                onClick={() => {
+                                  setEditingNameAptId(apt.id);
+                                  setEditingNameText(apt.clientName);
+                                }}
+                                title="Editar nome"
+                                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-amber-600 transition-opacity"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
                           <span className="text-xs text-slate-500">{apt.clientPhone}</span>
                           {showAllPending && (
                             <span className="bg-amber-100 text-amber-900 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300">
@@ -658,7 +938,7 @@ ${gCalUrl}`;
                       {/* Status Action Buttons */}
                       {apt.status === 'scheduled' && (
                         <button
-                          onClick={() => onUpdateAppointment({ ...apt, status: 'confirmed' })}
+                          onClick={() => handleConfirmAppointment(apt)}
                           className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
                         >
                           Confirmar
@@ -833,6 +1113,24 @@ ${gCalUrl}`;
                 />
               </div>
 
+              {manualMatchedHappyHour && (
+                <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl flex items-start gap-2 animate-pulse">
+                  <Clock className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+                  <div className="text-xs">
+                    <p className="font-bold text-amber-950">Happy Hour Detectado!</p>
+                    <p className="text-amber-800">
+                      Desconto de{' '}
+                      <span className="font-bold">
+                        {manualMatchedHappyHour.discountType === 'percentage'
+                          ? `${manualMatchedHappyHour.discountValue}%`
+                          : formatCurrency(manualMatchedHappyHour.discountValue)}
+                      </span>{' '}
+                      será aplicado automaticamente para esta reserva ({manualMatchedHappyHour.title}).
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -879,12 +1177,119 @@ ${gCalUrl}`;
             <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-1.5 text-xs">
               <div className="flex justify-between font-semibold text-slate-800">
                 <span>Serviço: {getService(checkoutApt.serviceId)?.name}</span>
-                <span className="font-bold text-slate-900">{formatCurrency(checkoutApt.price)}</span>
+                <div className="text-right">
+                  {checkoutApt.originalPrice && checkoutApt.originalPrice !== checkoutApt.price && (
+                    <span className="text-slate-400 line-through mr-1.5 text-[10px]">
+                      {formatCurrency(checkoutApt.originalPrice)}
+                    </span>
+                  )}
+                  <span className="font-bold text-slate-900">{formatCurrency(checkoutApt.price)}</span>
+                </div>
               </div>
               <div className="flex justify-between text-slate-500 text-[11px]">
                 <span>Profissional: {getPro(checkoutApt.professionalId)?.name}</span>
                 <span>Comissão estimada: {getPro(checkoutApt.professionalId)?.commissionRate}%</span>
               </div>
+              {checkoutApt.promotionCode && (
+                <div className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1 pt-1.5 border-t border-slate-200/60 mt-1">
+                  <Tag className="w-3.5 h-3.5 text-emerald-500" />
+                  Cupom Ativo: <span className="uppercase">{checkoutApt.promotionCode}</span>
+                  {checkoutApt.discountAmount && (
+                    <span className="font-normal text-slate-500 ml-1">
+                      (-{formatCurrency(checkoutApt.discountAmount)})
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Loyalty Card display in Checkout Modal */}
+            <div className="pt-1">
+              <LoyaltyCard
+                clientName={checkoutApt.clientName}
+                clientPhone={checkoutApt.clientPhone}
+                totalVisits={appointments.filter(
+                  (apt) =>
+                    apt.status === 'completed' &&
+                    (apt.clientPhone || '').replace(/\D/g, '') === (checkoutApt.clientPhone || '').replace(/\D/g, '')
+                ).length}
+                loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
+                theme="light"
+              />
+              <p className="text-[10px] text-slate-500 mt-2 text-center">
+                * O selo desta visita será adicionado automaticamente após clicar em "Confirmar Recebimento".
+              </p>
+            </div>
+
+            {/* Loyalty Reward Application Prompt for Professionals */}
+            {hasUnclaimedLoyaltyRewardForCheckout && loyaltyPromo && (
+              <div className="bg-amber-50 border border-amber-300 p-3.5 rounded-2xl space-y-2 text-xs">
+                <div className="flex items-start gap-2 text-amber-950">
+                  <Gift className="w-5 h-5 text-amber-600 shrink-0 mt-0.5 animate-bounce" />
+                  <div>
+                    <p className="font-bold text-slate-900">🎉 Recompensa Disponível!</p>
+                    <p className="text-slate-700 leading-tight">
+                      Este cliente completou o cartão fidelidade de <strong>{loyaltyPromo.loyaltyTargetVisits}</strong> selos! Ele tem direito a: 
+                      <strong className="block text-amber-900 mt-0.5">{loyaltyPromo.loyaltyRewardDescription || 'Desconto Especial'}</strong>
+                    </p>
+                  </div>
+                </div>
+                {checkoutApt.promotionCode?.startsWith('FIDELIDADE') ? (
+                  <div className="text-[10px] text-emerald-700 font-bold flex items-center gap-1 bg-emerald-50 p-2 rounded-xl border border-emerald-200">
+                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Recompensa de Fidelidade aplicada a esta fatura!
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={applyLoyaltyRewardForCheckout}
+                    className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-black py-2 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <Gift className="w-4 h-4 text-slate-950" /> Aplicar Recompensa na Fatura
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Admin Coupon Apply Section */}
+            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
+              <label className="block text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-emerald-600" />
+                Aplicar Cupom de Desconto:
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={adminCouponInput}
+                  onChange={(e) => setAdminCouponInput(e.target.value)}
+                  placeholder="Código do cupom (ex: BEMVINDO15)"
+                  className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 font-semibold focus:outline-none focus:border-amber-500 uppercase"
+                />
+                <button
+                  type="button"
+                  onClick={() => applyAdminCoupon(adminCouponInput)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-1.5 rounded-xl transition-colors"
+                >
+                  Aplicar
+                </button>
+                {(checkoutApt.promotionCode || adminCouponInput) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyAdminCoupon('');
+                      setAdminCouponInput('');
+                    }}
+                    className="border border-rose-200 text-rose-500 hover:bg-rose-50 font-semibold text-xs px-2.5 py-1.5 rounded-xl"
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+              {adminPromoError && (
+                <p className="text-[10px] text-rose-600 font-medium">{adminPromoError}</p>
+              )}
+              {adminPromoMessage && (
+                <p className="text-[10px] text-emerald-600 font-medium">{adminPromoMessage}</p>
+              )}
             </div>
 
             {/* Add Products to Checkout Bill */}

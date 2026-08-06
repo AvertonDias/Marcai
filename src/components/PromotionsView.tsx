@@ -25,6 +25,160 @@ import {
 import { Promotion, PromotionType, Service } from '../types';
 import { formatCurrency, formatDateBR } from '../utils/storage';
 
+const PROMOTION_TEMPLATES = [
+  {
+    category: "Boas-Vindas & Atração",
+    items: [
+      {
+        id: "first_15",
+        name: "🎁 Boas-Vindas (15% OFF) - Código: BEMVINDO15",
+        title: "Bem-Vindo ao Salão! 15% OFF",
+        code: "BEMVINDO15",
+        description: "Ganhe 15% de desconto na sua primeira visita ao nosso salão em qualquer serviço.",
+        type: "first_visit" as PromotionType,
+        discountType: "percentage" as const,
+        discountValue: 15,
+        minSpend: 0,
+        maxUsages: 100
+      },
+      {
+        id: "first_fixed",
+        name: "✨ Primeira Visita (R$ 20 Grátis) - Código: QUEROSERVIP",
+        title: "R$ 20 OFF na Primeira Visita",
+        code: "QUEROSERVIP",
+        description: "Ganhe R$ 20 de desconto de presente de boas-vindas na sua primeira visita com agendamento mínimo de R$ 80.",
+        type: "first_visit" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 20,
+        minSpend: 80,
+        maxUsages: 150
+      }
+    ]
+  },
+  {
+    category: "Fidelização & Recorrência",
+    items: [
+      {
+        id: "loyalty_10",
+        name: "🏆 Cartão Fidelidade Clássico (10 Selos -> Serviço Grátis)",
+        title: "Cartão Fidelidade VIP",
+        code: "",
+        description: "A cada serviço realizado você ganha 1 selo. Ao completar 10 selos, você ganha 1 corte ou serviço grátis de recompensa!",
+        type: "loyalty" as PromotionType,
+        discountType: "free_service" as const,
+        discountValue: 0,
+        minSpend: 0,
+        loyaltyTargetVisits: 10,
+        loyaltyRewardDescription: "1 Corte ou Serviço Grátis de Recompensa"
+      },
+      {
+        id: "loyalty_5",
+        name: "⭐ Fidelidade Express (5 Selos -> R$ 30 OFF)",
+        title: "Fidelidade Express",
+        code: "",
+        description: "Complete 5 selos e receba R$ 30 de desconto fixo em qualquer serviço do salão.",
+        type: "loyalty" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 30,
+        minSpend: 0,
+        loyaltyTargetVisits: 5,
+        loyaltyRewardDescription: "R$ 30 de desconto em qualquer serviço"
+      }
+    ]
+  },
+  {
+    category: "Aumento de Ticket Médio",
+    items: [
+      {
+        id: "spend_vip",
+        name: "💎 Cupom Cliente VIP (R$ 50 OFF para gastos acima de R$ 200) - Código: VIP50",
+        title: "Cliente VIP R$ 50 OFF",
+        code: "VIP50",
+        description: "Desconto especial de R$ 50 para agendamentos com valor total a partir de R$ 200.",
+        type: "coupon" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 50,
+        minSpend: 200,
+        maxUsages: 200
+      },
+      {
+        id: "combo_match",
+        name: "⚡ Combo Casal / Amigo (R$ 30 OFF) - Código: COMBO30",
+        title: "Combo Casal & Amigo",
+        code: "COMBO30",
+        description: "Agende serviços casados ou traga um acompanhante e ganhe R$ 30 de desconto no valor total.",
+        type: "combo" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 30,
+        minSpend: 100,
+        maxUsages: 100
+      }
+    ]
+  },
+  {
+    category: "Dias de Pouco Movimento & Happy Hour",
+    items: [
+      {
+        id: "happy_tue",
+        name: "🕒 Terça e Quarta de Manhã (20% OFF) - Código: TERCA20",
+        title: "Happy Hour de Terça a Quinta",
+        code: "TERCA20",
+        description: "Desconto especial de 20% para agendamentos realizados de Terça a Quinta, entre 09:00 e 12:00.",
+        type: "happy_hour" as PromotionType,
+        discountType: "percentage" as const,
+        discountValue: 20,
+        minSpend: 0,
+        happyHourDays: [2, 3, 4],
+        happyHourStart: "09:00",
+        happyHourEnd: "12:00"
+      },
+      {
+        id: "happy_afternoon",
+        name: "☕ Tarde Relaxante (R$ 15 OFF Quinta-Feira)",
+        title: "Quinta à Tarde com Desconto",
+        code: "RELAXQUINTA",
+        description: "Ganhe R$ 15 de desconto em qualquer agendamento de Quinta-Feira entre as 13:00 e as 17:00.",
+        type: "happy_hour" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 15,
+        minSpend: 50,
+        happyHourDays: [5],
+        happyHourStart: "13:00",
+        happyHourEnd: "17:00"
+      }
+    ]
+  },
+  {
+    category: "Datas Especiais & Indicação",
+    items: [
+      {
+        id: "bday_gift",
+        name: "🎉 Aniversariante Especial (R$ 25 de Presente) - Código: MEUNIVER",
+        title: "Parabéns! Presente de R$ 25",
+        code: "MEUNIVER",
+        description: "Ganhe R$ 25 de presente de aniversário para usar em qualquer dia do seu mês festivo!",
+        type: "birthday" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 25,
+        minSpend: 60,
+        maxUsages: 500
+      },
+      {
+        id: "refer_friend",
+        name: "📣 Indique um Amigo (Ganhe R$ 15 e Amigo Ganhe R$ 15) - Código: AMIGO15",
+        title: "Programa Indique e Ganhe R$ 15",
+        code: "AMIGO15",
+        description: "Indique seus amigos! O amigo ganha R$ 15 na primeira visita e você ganha R$ 15 de bônus no seu próximo serviço.",
+        type: "referral" as PromotionType,
+        discountType: "fixed" as const,
+        discountValue: 15,
+        minSpend: 0,
+        referralBonusAmount: 15
+      }
+    ]
+  }
+];
+
 interface PromotionsViewProps {
   promotions: Promotion[];
   services: Service[];
@@ -44,6 +198,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingPromotion, setEditingPromotion] = useState<Promotion | null>(null);
+  const [promoToDelete, setPromoToDelete] = useState<Promotion | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Loyalty Phone Checker State
@@ -61,6 +216,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   const [validUntil, setValidUntil] = useState<string>('');
   const [active, setActive] = useState<boolean>(true);
   const [maxUsages, setMaxUsages] = useState<number>(100);
+  const [maxUsesPerClient, setMaxUsesPerClient] = useState<number>(0);
   
   // Happy Hour specific
   const [happyHourDays, setHappyHourDays] = useState<number[]>([2, 3, 4]); // Ter, Qua, Qui
@@ -74,8 +230,56 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   // Referral specific
   const [referralBonusAmount, setReferralBonusAmount] = useState<number>(15);
 
+  const [selectedTemplate, setSelectedTemplate] = useState<string>('');
+  const [showTemplateSuccess, setShowTemplateSuccess] = useState<boolean>(false);
+
+  const handleSelectTemplate = (templateId: string) => {
+    setSelectedTemplate(templateId);
+    if (!templateId) return;
+
+    // Find the template
+    let foundItem: any = null;
+    for (const cat of PROMOTION_TEMPLATES) {
+      const match = cat.items.find(item => item.id === templateId);
+      if (match) {
+        foundItem = match;
+        break;
+      }
+    }
+
+    if (foundItem) {
+      setTitle(foundItem.title);
+      setDescription(foundItem.description);
+      setType(foundItem.type);
+      setCode(foundItem.code);
+      setDiscountType(foundItem.discountType);
+      setDiscountValue(foundItem.discountValue);
+      setMinSpend(foundItem.minSpend);
+      if (foundItem.maxUsages !== undefined) {
+        setMaxUsages(foundItem.maxUsages);
+      }
+      setMaxUsesPerClient(foundItem.maxUsesPerClient || 0);
+      if (foundItem.type === 'happy_hour' && foundItem.happyHourDays) {
+        setHappyHourDays(foundItem.happyHourDays);
+        setHappyHourStart(foundItem.happyHourStart);
+        setHappyHourEnd(foundItem.happyHourEnd);
+      }
+      if (foundItem.type === 'loyalty') {
+        setLoyaltyTargetVisits(foundItem.loyaltyTargetVisits || 10);
+        setLoyaltyRewardDescription(foundItem.loyaltyRewardDescription || '1 Serviço Grátis');
+      }
+      if (foundItem.type === 'referral') {
+        setReferralBonusAmount(foundItem.referralBonusAmount || 15);
+      }
+
+      setShowTemplateSuccess(true);
+      setTimeout(() => setShowTemplateSuccess(false), 3000);
+    }
+  };
+
   const openNewModal = (initialType: PromotionType = 'coupon') => {
     setEditingPromotion(null);
+    setSelectedTemplate('');
     setTitle('');
     setDescription('');
     setType(initialType);
@@ -86,6 +290,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     setValidUntil('');
     setActive(true);
     setMaxUsages(100);
+    setMaxUsesPerClient(0);
     setHappyHourDays([2, 3, 4]);
     setHappyHourStart('09:00');
     setHappyHourEnd('12:00');
@@ -97,6 +302,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
   const openEditModal = (promo: Promotion) => {
     setEditingPromotion(promo);
+    setSelectedTemplate('');
     setTitle(promo.title);
     setDescription(promo.description);
     setType(promo.type);
@@ -107,6 +313,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     setValidUntil(promo.validUntil || '');
     setActive(promo.active);
     setMaxUsages(promo.maxUsages || 100);
+    setMaxUsesPerClient(promo.maxUsesPerClient || 0);
     setHappyHourDays(promo.happyHourDays || [2, 3, 4]);
     setHappyHourStart(promo.happyHourStart || '09:00');
     setHappyHourEnd(promo.happyHourEnd || '12:00');
@@ -135,6 +342,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       validUntil: validUntil || undefined,
       active,
       maxUsages: maxUsages ? Number(maxUsages) : undefined,
+      maxUsesPerClient: maxUsesPerClient ? Number(maxUsesPerClient) : undefined,
       usageCount: editingPromotion ? editingPromotion.usageCount : 0,
       happyHourDays: type === 'happy_hour' ? happyHourDays : undefined,
       happyHourStart: type === 'happy_hour' ? happyHourStart : undefined,
@@ -555,9 +763,21 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     ) : null}
 
                     {promo.type === 'happy_hour' && promo.happyHourStart && (
-                      <div className="flex items-center justify-between text-amber-900 font-semibold bg-amber-50 p-1.5 rounded-lg border border-amber-200/60">
-                        <span>Horário Válido:</span>
-                        <span>{promo.happyHourStart} às {promo.happyHourEnd}</span>
+                      <div className="text-amber-900 bg-amber-50 p-2 rounded-xl border border-amber-200/60 space-y-1 text-xs">
+                        <div className="flex items-center justify-between font-semibold">
+                          <span>Horário Válido:</span>
+                          <span>{promo.happyHourStart} às {promo.happyHourEnd}</span>
+                        </div>
+                        {promo.happyHourDays && promo.happyHourDays.length > 0 && (
+                          <div className="flex items-center justify-between text-[11px] text-amber-800">
+                            <span>Dias da Semana:</span>
+                            <span className="font-bold">
+                              {promo.happyHourDays
+                                .map((day) => ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][day])
+                                .join(', ')}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -590,11 +810,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       <Edit2 className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => {
-                        if (confirm(`Tem certeza que deseja excluir a promoção "${promo.title}"?`)) {
-                          onDeletePromotion(promo.id);
-                        }
-                      }}
+                      onClick={() => setPromoToDelete(promo)}
                       title="Excluir Promoção"
                       className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
                     >
@@ -631,6 +847,40 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
+              {/* Template / Presets Suggestions Dropdown */}
+              <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-amber-600 animate-pulse" />
+                    💡 Ideias e Códigos de Cupons (Modelos de Sucesso)
+                  </label>
+                  {showTemplateSuccess && (
+                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200 animate-pulse">
+                      ✨ Carregado!
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  Não sabe qual promoção criar? Selecione uma ideia pronta de sucesso abaixo para preencher o formulário automaticamente:
+                </p>
+                <select
+                  value={selectedTemplate}
+                  onChange={(e) => handleSelectTemplate(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-amber-500 shadow-2xs cursor-pointer"
+                >
+                  <option value="">-- Selecionar uma Ideia de Promoção / Cupom... --</option>
+                  {PROMOTION_TEMPLATES.map((group) => (
+                    <optgroup key={group.category} label={group.category}>
+                      {group.items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
               {/* Type Selection Grid */}
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-2">
@@ -760,11 +1010,51 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
               {/* Specific Happy Hour Fields */}
               {type === 'happy_hour' && (
-                <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl space-y-2">
+                <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl space-y-3">
                   <p className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                     <Clock className="w-4 h-4 text-amber-600" />
                     Horário do Happy Hour (Dias de Pouco Movimento)
                   </p>
+                  
+                  {/* Day of Week Selector */}
+                  <div className="space-y-1">
+                    <label className="block text-[10px] text-amber-900 font-semibold mb-1">Escolha os Dias da Semana:</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { value: 0, label: 'Dom' },
+                        { value: 1, label: 'Seg' },
+                        { value: 2, label: 'Ter' },
+                        { value: 3, label: 'Qua' },
+                        { value: 4, label: 'Qui' },
+                        { value: 5, label: 'Sex' },
+                        { value: 6, label: 'Sáb' },
+                      ].map((day) => {
+                        const isSelected = (happyHourDays || []).includes(day.value);
+                        return (
+                          <button
+                            key={day.value}
+                            type="button"
+                            onClick={() => {
+                              const currentDays = happyHourDays || [];
+                              if (isSelected) {
+                                setHappyHourDays(currentDays.filter((d) => d !== day.value));
+                              } else {
+                                setHappyHourDays([...currentDays, day.value]);
+                              }
+                            }}
+                            className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-amber-600 text-white shadow-xs'
+                                : 'bg-white text-slate-600 border border-amber-200 hover:bg-amber-100'
+                            }`}
+                          >
+                            {day.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
                       <label className="block text-[10px] text-amber-900 font-semibold mb-1">Início (HH:mm)</label>
@@ -772,7 +1062,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         type="time"
                         value={happyHourStart}
                         onChange={(e) => setHappyHourStart(e.target.value)}
-                        className="w-full bg-white border border-amber-200 rounded-xl px-3 py-1.5"
+                        className="w-full bg-white border border-amber-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500"
                       />
                     </div>
                     <div>
@@ -781,7 +1071,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         type="time"
                         value={happyHourEnd}
                         onChange={(e) => setHappyHourEnd(e.target.value)}
-                        className="w-full bg-white border border-amber-200 rounded-xl px-3 py-1.5"
+                        className="w-full bg-white border border-amber-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500"
                       />
                     </div>
                   </div>
@@ -821,34 +1111,96 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 </div>
               )}
 
-              {/* Validity Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Válido até (Opcional)
-                  </label>
-                  <input
-                    type="date"
-                    value={validUntil}
-                    onChange={(e) => setValidUntil(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
-                  />
+              {/* Limits and Validity */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Uso Máximo p/ Cliente
+                    </label>
+                    <div className="flex items-center gap-3 mb-2">
+                      <label className="flex items-center gap-1 text-[11px] cursor-pointer">
+                        <input
+                          type="radio"
+                          checked={maxUsesPerClient === 1}
+                          onChange={() => setMaxUsesPerClient(1)}
+                          className="accent-amber-500"
+                        />
+                        Uso Único
+                      </label>
+                      <label className="flex items-center gap-1 text-[11px] cursor-pointer">
+                        <input
+                          type="radio"
+                          checked={maxUsesPerClient === 0}
+                          onChange={() => setMaxUsesPerClient(0)}
+                          className="accent-amber-500"
+                        />
+                        Ilimitado
+                      </label>
+                      <label className="flex items-center gap-1 text-[11px] cursor-pointer">
+                        <input
+                          type="radio"
+                          checked={maxUsesPerClient > 1}
+                          onChange={() => setMaxUsesPerClient(2)}
+                          className="accent-amber-500"
+                        />
+                        Várias
+                      </label>
+                    </div>
+                    {maxUsesPerClient > 1 && (
+                      <input
+                        type="number"
+                        min="2"
+                        value={maxUsesPerClient}
+                        onChange={(e) => setMaxUsesPerClient(Number(e.target.value))}
+                        placeholder="Qts. vezes?"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                      />
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-5">
-                  <label className="relative inline-flex items-center cursor-pointer">
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Limite de Uso Geral (Total)
+                    </label>
                     <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={(e) => setActive(e.target.checked)}
-                      className="sr-only peer"
+                      type="number"
+                      min="0"
+                      value={maxUsages}
+                      onChange={(e) => setMaxUsages(Number(e.target.value))}
+                      placeholder="0 = ilimitado"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
                     />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                  </label>
-                  <span className="text-xs font-bold text-slate-800">
-                    {active ? 'Promoção Ativa' : 'Promoção Pausada'}
-                  </span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Válido até (Opcional)
+                    </label>
+                    <input
+                      type="date"
+                      value={validUntil}
+                      onChange={(e) => setValidUntil(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
+                    />
+                  </div>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                </label>
+                <span className="text-xs font-bold text-slate-800">
+                  {active ? 'Promoção Ativa' : 'Promoção Pausada'}
+                </span>
               </div>
 
               {/* Submit Buttons */}
@@ -868,6 +1220,47 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal - Delete Confirmation */}
+      {promoToDelete && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl border border-slate-100">
+            <div className="flex items-start gap-4">
+              <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-rose-600 flex-shrink-0 animate-pulse">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1.5 flex-1">
+                <h3 className="text-sm font-black text-slate-900">
+                  Excluir Promoção
+                </h3>
+                <p className="text-xs text-slate-500 font-medium leading-relaxed">
+                  Tem certeza que deseja excluir a promoção <strong className="text-slate-800">"{promoToDelete.title}"</strong>? Esta ação é irreversível e os clientes não poderão mais usar este cupom ou participar deste programa.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPromoToDelete(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-all cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeletePromotion(promoToDelete.id);
+                  setPromoToDelete(null);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition-all shadow-md cursor-pointer"
+              >
+                Excluir Promoção
+              </button>
+            </div>
           </div>
         </div>
       )}

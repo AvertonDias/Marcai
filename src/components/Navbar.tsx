@@ -25,9 +25,10 @@ import {
 } from 'lucide-react';
 import { SalonConfig } from '../types';
 import { User } from '../lib/firebase';
-import { ApiStatusIndicator } from './ApiStatusIndicator';
+import { ThemeToggle } from './ThemeToggle';
 
 interface NavbarProps {
+  children?: React.ReactNode;
   currentTab: string;
   setCurrentTab: (tab: string) => void;
   salonConfig: SalonConfig;
@@ -52,6 +53,7 @@ interface NavItem {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  children,
   currentTab,
   setCurrentTab,
   salonConfig,
@@ -68,6 +70,38 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isHeaderVisible, setIsHeaderVisible] = useState(true);
+
+  useEffect(() => {
+    let lastScrollY = window.scrollY;
+    let ticking = false;
+
+    const handleScroll = () => {
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          const currentScrollY = window.scrollY;
+
+          // At the top of page, always show header
+          if (currentScrollY <= 20) {
+            setIsHeaderVisible(true);
+          } else if (currentScrollY > lastScrollY + 8) {
+            // Scrolling down -> hide header on mobile
+            setIsHeaderVisible(false);
+          } else if (currentScrollY < lastScrollY - 8) {
+            // Scrolling up -> show header
+            setIsHeaderVisible(true);
+          }
+
+          lastScrollY = currentScrollY;
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   // Close mobile menu on tab click or view mode change
   const handleTabSelect = (tabId: string) => {
@@ -146,7 +180,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         initial={false}
         animate={{ width: isCollapsed ? 80 : 270 }}
         transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-        className="hidden lg:flex flex-col h-screen sticky top-0 z-40 bg-slate-950 text-slate-100 border-r border-slate-800/80 shadow-2xl shrink-0 select-none overflow-hidden"
+        className="hidden lg:flex flex-col h-screen sticky top-0 z-40 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800/80 shadow-2xl shrink-0 select-none overflow-hidden transition-colors duration-300"
       >
         {/* Decorative Barbershop / Salon Stripe Accent */}
         <div className="h-1.5 w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 shadow-sm" />
@@ -180,11 +214,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="leading-tight overflow-hidden"
               >
                 <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-sm text-white tracking-tight truncate">
+                  <span className="font-extrabold text-sm text-slate-900 dark:text-white tracking-tight truncate">
                     {salonConfig?.name || 'Marcaí'}
                   </span>
                 </div>
-                <p className="text-[10px] text-amber-400/90 font-medium truncate">
+                <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium truncate">
                   {salonConfig?.slogan || 'Barbearia & Salão'}
                 </p>
               </motion.div>
@@ -194,7 +228,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Collapse Toggle Button */}
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all cursor-pointer border border-slate-800"
+            className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer border border-slate-200 dark:border-slate-800"
             title={isCollapsed ? 'Expandir Menu' : 'Recolher Menu'}
           >
             {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
@@ -328,9 +362,15 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </motion.aside>
 
-      {/* TOP NAVBAR HEADER (Persistent for Actions, User Profile & Mobile Trigger) */}
-      <header className="bg-slate-950/95 text-white border-b border-slate-800/80 sticky top-0 z-30 shadow-md backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+      {/* RIGHT CONTENT WRAPPER */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* TOP NAVBAR HEADER (Persistent for Actions, User Profile & Mobile Trigger) */}
+        <header className={`bg-white/90 dark:bg-slate-950/95 text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800/80 sticky top-0 z-30 shadow-xs backdrop-blur-md transition-all duration-300 transform ${
+          isHeaderVisible
+            ? 'translate-y-0 opacity-100'
+            : '-translate-y-full opacity-0 pointer-events-none lg:translate-y-0 lg:opacity-100 lg:pointer-events-auto'
+        }`}>
+          <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
           {/* Mobile Hamburger & Salon Brand */}
           <div className="flex items-center gap-3">
             <button
@@ -350,15 +390,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </div>
               <div className="leading-tight">
-                <h1 className="font-extrabold text-xs sm:text-sm text-slate-100 flex items-center gap-1.5">
-                  <span className="text-amber-400">{salonConfig?.name || 'Marcaí'}</span>
+                <h1 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <span className="text-amber-600 dark:text-amber-400">{salonConfig?.name || 'Marcaí'}</span>
                   {isDemoMode && (
-                    <span className="text-[9px] uppercase font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded-md hidden xs:inline-block">
+                    <span className="text-[9px] uppercase font-bold bg-amber-500/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded-md hidden xs:inline-block">
                       Demo
                     </span>
                   )}
                 </h1>
-                <p className="text-[10px] text-slate-400 hidden sm:block">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 hidden sm:block">
                   {viewMode === 'admin'
                     ? `Painel Admin — ${navItems.find((n) => n.id === currentTab)?.label || 'Gestão'}`
                     : viewMode === 'professional'
@@ -371,7 +411,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Desktop Right Header Actions */}
           <div className="flex items-center gap-2">
-            {viewMode === 'admin' && <ApiStatusIndicator />}
+            {/* Cool Animated Dark / Light Theme Toggle */}
+            <ThemeToggle />
 
             {/* Auth Button */}
             <button
@@ -428,6 +469,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
       </header>
+
+      {/* PAGE MAIN CONTENT */}
+      {children}
+    </div>
 
       {/* MOBILE SLIDE-OVER DRAWER MENU */}
       <AnimatePresence>
@@ -552,7 +597,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               {/* Mobile Drawer Footer */}
-              <div className="p-4 border-t border-slate-800 space-y-2">
+              <div className="p-4 border-t border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold text-slate-400">Aparência</span>
+                  <ThemeToggle showLabel />
+                </div>
                 <button
                   onClick={() => { onOpenAuthModal(); setIsMobileOpen(false); }}
                   className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"

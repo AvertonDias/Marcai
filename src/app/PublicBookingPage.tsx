@@ -1,6 +1,6 @@
 import React from 'react';
 import { PublicBooking } from '../components/PublicBooking';
-import { SalonConfig, Professional, Service, Appointment, Client } from '../types';
+import { SalonConfig, Professional, Service, Appointment, Client, Promotion } from '../types';
 
 interface PublicBookingPageProps {
   salonConfig: SalonConfig;
@@ -8,6 +8,7 @@ interface PublicBookingPageProps {
   services: Service[];
   appointments: Appointment[];
   clients: Client[];
+  promotions: Promotion[];
   preSelectedProId?: string;
   salonId?: string;
   onAddAppointment: (apt: Appointment) => void;

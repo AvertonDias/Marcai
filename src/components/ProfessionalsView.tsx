@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Smartphone
 } from 'lucide-react';
-import { Professional, Service, SalonConfig, DailySchedule } from '../types';
+import { Professional, Service, SalonConfig, DailySchedule, TimeOffPeriod } from '../types';
 import { formatCurrency, generateQrCodeDataUrl } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
 import { RoleSelector } from './RoleSelector';
@@ -60,7 +60,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
   // Form State
   const [name, setName] = useState<string>('');
-  const [role, setRole] = useState<string>('');
+  const [role, setRole] = useState<string[]>([]);
   const [avatar, setAvatar] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
@@ -74,11 +74,13 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
   const [breakEnd, setBreakEnd] = useState<string>('13:00');
   const [hasBreak, setHasBreak] = useState<boolean>(true);
   const [dailySchedules, setDailySchedules] = useState<Record<number, DailySchedule>>({});
+  const [timeOffPeriods, setTimeOffPeriods] = useState<TimeOffPeriod[]>([]);
+  const [holidayRules, setHolidayRules] = useState<Record<string, boolean>>({});
 
   const openNewModal = () => {
     setEditingPro(null);
     setName('');
-    setRole('');
+    setRole([]);
     setAvatar('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80');
     setEmail('');
     setPhone('');
@@ -93,13 +95,15 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
     setBreakEnd('13:00');
     setHasBreak(true);
     setDailySchedules({});
+    setTimeOffPeriods([]);
+    setHolidayRules({});
     setIsModalOpen(true);
   };
 
   const openEditModal = (pro: Professional) => {
     setEditingPro(pro);
     setName(pro.name);
-    setRole(pro.role);
+    setRole(pro.roles || (pro.role ? pro.role.split(',').map((s) => s.trim()).filter(Boolean) : []));
     setAvatar(pro.avatar);
     setEmail(pro.email);
     setPhone(pro.phone);
@@ -113,18 +117,23 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
     setBreakEnd(pro.breakEnd || '13:00');
     setHasBreak(Boolean(pro.breakStart));
     setDailySchedules(pro.dailySchedules || {});
+    setTimeOffPeriods(pro.timeOffPeriods || []);
+    setHolidayRules(pro.holidayRules || {});
     setIsModalOpen(true);
   };
 
   const handleSaveProfessional = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !role) return;
+    if (!name || role.length === 0) return;
+
+    const roleStr = role.join(', ');
 
     if (editingPro) {
       onUpdateProfessional({
         ...editingPro,
         name,
-        role,
+        role: roleStr,
+        roles: role,
         avatar,
         email,
         phone,
@@ -135,13 +144,16 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         workEnd,
         breakStart: hasBreak ? breakStart : '',
         breakEnd: hasBreak ? breakEnd : '',
-        dailySchedules
+        dailySchedules,
+        timeOffPeriods,
+        holidayRules
       });
     } else {
       const newPro: Professional = {
         id: 'pro-' + Date.now(),
         name,
-        role,
+        role: roleStr,
+        roles: role,
         avatar: avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
         email,
         phone,
@@ -153,6 +165,8 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         breakStart: hasBreak ? breakStart : '',
         breakEnd: hasBreak ? breakEnd : '',
         dailySchedules,
+        timeOffPeriods,
+        holidayRules,
         serviceIds: services.map((s) => s.id),
         active: true
       };
@@ -165,7 +179,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
   const isModalDirty = Boolean(
     isModalOpen && (
       name !== (editingPro?.name || '') ||
-      role !== (editingPro?.role || '') ||
+      JSON.stringify(role) !== JSON.stringify(editingPro?.roles || (editingPro?.role ? [editingPro.role] : [])) ||
       avatar !== (editingPro?.avatar || '') ||
       phone !== (editingPro?.phone || '') ||
       bio !== (editingPro?.bio || '')
@@ -174,9 +188,14 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
   const handleCloseModal = () => {
     if (isModalDirty) {
-      const confirmClose = window.confirm(
-        'Você possui alterações não salvas neste profissional. Deseja sair sem salvar?'
-      );
+      let confirmClose = true;
+      try {
+        confirmClose = window.confirm(
+          'Você possui alterações não salvas neste profissional. Deseja sair sem salvar?'
+        );
+      } catch (e) {
+        confirmClose = true;
+      }
       if (!confirmClose) return;
     }
     setIsModalOpen(false);
@@ -426,6 +445,10 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                 onToggleHasBreak={setHasBreak}
                 dailySchedules={dailySchedules}
                 onChangeDailySchedules={setDailySchedules}
+                timeOffPeriods={timeOffPeriods}
+                onChangeTimeOffPeriods={setTimeOffPeriods}
+                holidayRules={holidayRules}
+                onChangeHolidayRules={setHolidayRules}
               />
 
               <div>

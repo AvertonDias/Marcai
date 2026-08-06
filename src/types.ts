@@ -19,10 +19,19 @@ export interface DailySchedule {
   breakEnd?: string;
 }
 
+export interface TimeOffPeriod {
+  id: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+  reason: string;    // e.g. "Férias", "Folga", "Curso", "Licença"
+  type?: 'vacation' | 'day_off' | 'other';
+}
+
 export interface Professional {
   id: string;
   name: string;
-  role: string; // e.g. "Barbeiro Master", "Cabeleireira & Colorista", "Designer de Unhas"
+  role: string; // e.g. "Barbeiro Master", "Cabeleireira & Colorista"
+  roles?: string[]; // Array of multiple roles/specialties
   avatar: string;
   email: string;
   phone: string;
@@ -34,6 +43,8 @@ export interface Professional {
   breakStart?: string; // "12:00"
   breakEnd?: string; // "13:00"
   dailySchedules?: Record<number, DailySchedule>; // Custom schedule per weekday (0-6)
+  timeOffPeriods?: TimeOffPeriod[]; // Periods when pro is on vacation/folga
+  holidayRules?: Record<string, boolean>; // map of date "YYYY-MM-DD" or "MM-DD" => true (works on holiday) or false (day off)
   serviceIds: string[];
   active: boolean;
   password?: string;
@@ -166,6 +177,7 @@ export interface Promotion {
   applicableServiceIds?: string[]; // IDs dos serviços elegíveis (ou todos se vazio)
   usageCount?: number;
   maxUsages?: number;
+  maxUsesPerClient?: number; // Adicionado para uso único ou limite por cliente
   // Especificidades de Happy Hour
   happyHourDays?: number[]; // Dias da semana (0=Dom, 1=Seg, ... 6=Sáb)
   happyHourStart?: string; // "09:00"

@@ -369,7 +369,8 @@ export async function saveConfigToFirestore(config: SalonConfig, salonId: string
 
 export async function saveProfessionalToFirestore(pro: Professional, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.PROFESSIONALS, pro.id), pro);
+    const clean = JSON.parse(JSON.stringify(pro));
+    await setDoc(getDocRef(salonId, PATHS.PROFESSIONALS, pro.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PROFESSIONALS}/${pro.id}`);
   }
@@ -385,7 +386,8 @@ export async function deleteProfessionalFromFirestore(proId: string, salonId: st
 
 export async function saveServiceToFirestore(srv: Service, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.SERVICES, srv.id), srv);
+    const clean = JSON.parse(JSON.stringify(srv));
+    await setDoc(getDocRef(salonId, PATHS.SERVICES, srv.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.SERVICES}/${srv.id}`);
   }
@@ -393,7 +395,8 @@ export async function saveServiceToFirestore(srv: Service, salonId: string = 'de
 
 export async function saveProductToFirestore(prod: Product, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.PRODUCTS, prod.id), prod);
+    const clean = JSON.parse(JSON.stringify(prod));
+    await setDoc(getDocRef(salonId, PATHS.PRODUCTS, prod.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PRODUCTS}/${prod.id}`);
   }
@@ -401,7 +404,8 @@ export async function saveProductToFirestore(prod: Product, salonId: string = 'd
 
 export async function saveAppointmentToFirestore(apt: Appointment, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.APPOINTMENTS, apt.id), apt);
+    const clean = JSON.parse(JSON.stringify(apt));
+    await setDoc(getDocRef(salonId, PATHS.APPOINTMENTS, apt.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.APPOINTMENTS}/${apt.id}`);
   }
@@ -409,7 +413,8 @@ export async function saveAppointmentToFirestore(apt: Appointment, salonId: stri
 
 export async function saveFinancialToFirestore(fin: FinancialRecord, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.FINANCIAL, fin.id), fin);
+    const clean = JSON.parse(JSON.stringify(fin));
+    await setDoc(getDocRef(salonId, PATHS.FINANCIAL, fin.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.FINANCIAL}/${fin.id}`);
   }
@@ -417,7 +422,8 @@ export async function saveFinancialToFirestore(fin: FinancialRecord, salonId: st
 
 export async function saveClientToFirestore(client: Client, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.CLIENTS, client.id), client);
+    const clean = JSON.parse(JSON.stringify(client));
+    await setDoc(getDocRef(salonId, PATHS.CLIENTS, client.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.CLIENTS}/${client.id}`);
   }
@@ -425,7 +431,8 @@ export async function saveClientToFirestore(client: Client, salonId: string = 'd
 
 export async function saveStockTxToFirestore(tx: StockTransaction, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.STOCK_TX, tx.id), tx);
+    const clean = JSON.parse(JSON.stringify(tx));
+    await setDoc(getDocRef(salonId, PATHS.STOCK_TX, tx.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.STOCK_TX}/${tx.id}`);
   }
@@ -433,7 +440,8 @@ export async function saveStockTxToFirestore(tx: StockTransaction, salonId: stri
 
 export async function savePromotionToFirestore(promo: Promotion, salonId: string = 'default') {
   try {
-    await setDoc(getDocRef(salonId, PATHS.PROMOTIONS, promo.id), promo);
+    const clean = JSON.parse(JSON.stringify(promo));
+    await setDoc(getDocRef(salonId, PATHS.PROMOTIONS, promo.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PROMOTIONS}/${promo.id}`);
   }

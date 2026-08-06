@@ -21,14 +21,18 @@ import {
   X,
   XCircle,
   Bell,
-  ShieldCheck
+  ShieldCheck,
+  Tag,
+  Gift
 } from 'lucide-react';
 import {
   SalonConfig,
   Professional,
   Service,
   Appointment,
-  ServiceCategory
+  ServiceCategory,
+  Promotion,
+  Client
 } from '../types';
 import { generateGoogleCalendarUrl, generateIcsDataUrl } from '../utils/calendarUtils';
 import {
@@ -42,12 +46,17 @@ import {
 import { formatPhone } from '../utils/phoneMask';
 import { sendWhatsAppNotification } from '../utils/whatsappUtils';
 import { AppointmentStatusBadge } from './DashboardView';
+import { checkIsTimeOff, checkIsNationalHoliday } from '../utils/holidaysUtils';
+import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
+import { LoyaltyCard } from './LoyaltyCard';
 
 interface PublicBookingProps {
   salonConfig: SalonConfig;
   professionals: Professional[];
   services: Service[];
   existingAppointments: Appointment[];
+  promotions: Promotion[];
+  clients?: Client[];
   onAddAppointment: (newApt: Appointment) => void;
   onUpdateAppointment?: (updatedApt: Appointment) => void;
   preSelectedProId?: string;
@@ -60,6 +69,8 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   professionals = [],
   services = [],
   existingAppointments = [],
+  promotions = [],
+  clients = [],
   onAddAppointment,
   onUpdateAppointment,
   preSelectedProId,
@@ -74,11 +85,225 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(TODAY_STR);
   const [selectedTime, setSelectedTime] = useState<string>('');
 
+  // Selected Service & Pro objects
+  const currentService = services.find((s) => s.id === selectedServiceId);
+  const currentPro = professionals.find((p) => p.id === selectedProId);
+
+  const [useLoyaltyReward, setUseLoyaltyReward] = useState<boolean>(false);
+  const [cancelApt, setCancelApt] = useState<Appointment | null>(null);
+
   // Client Info State
   const [clientName, setClientName] = useState<string>('');
   const [clientPhone, setClientPhone] = useState<string>('');
   const [clientEmail, setClientEmail] = useState<string>('');
   const [clientNotes, setClientNotes] = useState<string>('');
+
+  // Coupon / Promotion States
+  const [couponInput, setCouponInput] = useState<string>('');
+  const [appliedPromo, setAppliedPromo] = useState<Promotion | null>(null);
+  const [promoMessage, setPromoMessage] = useState<string>('');
+  const [promoError, setPromoError] = useState<string>('');
+
+  const checkIfPromotionAlreadyUsed = (promo: Promotion, phoneStr: string): boolean => {
+    if (!phoneStr || !promo) return false;
+    const cleanPhone = phoneStr.replace(/\D/g, '');
+    if (cleanPhone.length < 10) return false;
+
+    let useCount = 0;
+    existingAppointments.forEach((apt) => {
+      if (apt.status === 'cancelled') return;
+      const cleanAptPhone = (apt.clientPhone || '').replace(/\D/g, '');
+      if (cleanAptPhone !== cleanPhone) return;
+
+      const aptPromoCode = (apt.promotionCode || '').trim().toUpperCase();
+      const promoCode = (promo.code || '').trim().toUpperCase();
+      const promoTitle = (promo.title || '').trim().toUpperCase();
+
+      if (promoCode && (aptPromoCode === promoCode || aptPromoCode.includes(promoCode))) {
+        useCount++;
+      } else if (promoTitle && (aptPromoCode === promoTitle || aptPromoCode.includes(promoTitle))) {
+        useCount++;
+      }
+    });
+
+    const maxUses = promo.maxUsesPerClient || (promo.type === 'first_visit' ? 1 : 0);
+    if (maxUses > 0 && useCount >= maxUses) {
+      return true;
+    }
+    
+    return false;
+  };
+
+  const applyCouponCode = (code: string) => {
+    setPromoError('');
+    setPromoMessage('');
+    if (!code.trim()) {
+      setAppliedPromo(null);
+      return;
+    }
+
+    const promo = promotions.find(
+      (p) =>
+        p.active &&
+        p.code &&
+        p.code.trim().toUpperCase() === code.trim().toUpperCase()
+    );
+
+    if (!promo) {
+      setPromoError('Cupom inválido ou expirado.');
+      setAppliedPromo(null);
+      return;
+    }
+
+    if (clientPhone) {
+      if (checkIfPromotionAlreadyUsed(promo, clientPhone)) {
+        setPromoError('Você já atingiu o limite de usos para esta promoção.');
+        setAppliedPromo(null);
+        return;
+      }
+    }
+
+    if (promo.validUntil && new Date(promo.validUntil) < new Date(TODAY_STR)) {
+      setPromoError('Este cupom já expirou.');
+      setAppliedPromo(null);
+      return;
+    }
+
+    if (
+      promo.maxUsages !== undefined &&
+      promo.usageCount !== undefined &&
+      promo.usageCount >= promo.maxUsages
+    ) {
+      setPromoError('Este cupom atingiu o limite de usos.');
+      setAppliedPromo(null);
+      return;
+    }
+
+    const servicePrice = currentService?.price || 0;
+    if (promo.minSpend && servicePrice < promo.minSpend) {
+      setPromoError(
+        `Este cupom exige um valor mínimo de agendamento de ${formatCurrency(promo.minSpend)}.`
+      );
+      setAppliedPromo(null);
+      return;
+    }
+
+    if (promo.applicableServiceIds && promo.applicableServiceIds.length > 0 && currentService) {
+      if (!promo.applicableServiceIds.includes(currentService.id)) {
+        setPromoError('Este cupom não é aplicável ao serviço selecionado.');
+        setAppliedPromo(null);
+        return;
+      }
+    }
+
+    setAppliedPromo(promo);
+    setPromoMessage('Cupom aplicado com sucesso!');
+  };
+
+  useEffect(() => {
+    if (appliedPromo && clientPhone) {
+      const cleanPhone = clientPhone.replace(/\D/g, '');
+      if (cleanPhone.length >= 10) {
+        if (checkIfPromotionAlreadyUsed(appliedPromo, clientPhone)) {
+          setAppliedPromo(null);
+          setPromoMessage('');
+          setPromoError('Você já atingiu o limite de usos para esta promoção.');
+        }
+      }
+    }
+  }, [clientPhone, appliedPromo, existingAppointments]);
+
+  const matchedHappyHourPromo = useMemo(() => {
+    return findMatchingHappyHour(promotions, currentService, selectedDate, selectedTime);
+  }, [promotions, currentService, selectedDate, selectedTime]);
+
+  const loyaltyPromo = useMemo(() => {
+    return promotions.find((p) => p.active && p.type === 'loyalty');
+  }, [promotions]);
+
+  const { customerStamps, hasUnclaimedLoyaltyReward } = useMemo(() => {
+    if (!clientPhone || !loyaltyPromo) return { customerStamps: 0, hasUnclaimedLoyaltyReward: false };
+    const cleanPhone = clientPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 10) return { customerStamps: 0, hasUnclaimedLoyaltyReward: false };
+    
+    const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
+    const databaseVisits = matchedClient ? matchedClient.totalVisits : 0;
+
+    const completedCount = Math.max(databaseVisits, existingAppointments.filter(
+      (apt) =>
+        apt.status === 'completed' &&
+        (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone
+    ).length);
+    
+    const redeemedCount = existingAppointments.filter(
+      (apt) =>
+        apt.status !== 'cancelled' &&
+        (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone &&
+        (apt.promotionCode || '').toUpperCase().includes('FIDELIDADE')
+    ).length;
+
+    const target = loyaltyPromo.loyaltyTargetVisits || 10;
+    const currentStamps = Math.max(0, completedCount - (redeemedCount * target));
+    const eligible = currentStamps >= target;
+
+    return {
+      customerStamps: currentStamps,
+      hasUnclaimedLoyaltyReward: eligible
+    };
+  }, [existingAppointments, clientPhone, loyaltyPromo, clients]);
+
+  const { discountAmount, finalPrice, appliedHappyHour } = useMemo(() => {
+    const originalPrice = currentService?.price || 0;
+    
+    if (useLoyaltyReward && loyaltyPromo) {
+      let discount = 0;
+      if (loyaltyPromo.discountType === 'percentage') {
+        discount = (originalPrice * loyaltyPromo.discountValue) / 100;
+      } else if (loyaltyPromo.discountType === 'fixed') {
+        discount = loyaltyPromo.discountValue;
+      } else if (loyaltyPromo.discountType === 'free_service') {
+        discount = originalPrice;
+      }
+      discount = Math.min(discount, originalPrice);
+      return {
+        discountAmount: discount,
+        finalPrice: originalPrice - discount,
+        appliedHappyHour: null
+      };
+    }
+
+    let promoToApply = appliedPromo;
+    let isHappyHour = false;
+
+    if (matchedHappyHourPromo) {
+      if (!appliedPromo) {
+        promoToApply = matchedHappyHourPromo;
+        isHappyHour = true;
+      } else {
+        const getPromoDiscount = (p: Promotion) => {
+          if (p.discountType === 'percentage') return (originalPrice * p.discountValue) / 100;
+          if (p.discountType === 'fixed') return p.discountValue;
+          if (p.discountType === 'free_service') return originalPrice;
+          return 0;
+        };
+        if (getPromoDiscount(matchedHappyHourPromo) > getPromoDiscount(appliedPromo)) {
+          promoToApply = matchedHappyHourPromo;
+          isHappyHour = true;
+        }
+      }
+    }
+
+    if (!promoToApply) {
+      return { discountAmount: 0, finalPrice: originalPrice, appliedHappyHour: null };
+    }
+
+    const { discountAmount: discount, finalPrice: calculatedPrice } = calculateDiscount(promoToApply, originalPrice);
+    return {
+      discountAmount: discount,
+      finalPrice: calculatedPrice,
+      appliedHappyHour: isHappyHour ? promoToApply : null
+    };
+  }, [appliedPromo, matchedHappyHourPromo, currentService, useLoyaltyReward, loyaltyPromo]);
 
   // Confirmation modal data
   const [createdApt, setCreatedApt] = useState<Appointment | null>(null);
@@ -143,10 +368,6 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     });
   }, [services, selectedCategory, preSelectedProId]);
 
-  // Selected Service & Pro objects
-  const currentService = services.find((s) => s.id === selectedServiceId);
-  const currentPro = professionals.find((p) => p.id === selectedProId);
-
   // Filter professionals eligible for the selected service
   const eligibleProfessionals = useMemo(() => {
     if (!currentService) return activeProfessionals;
@@ -196,12 +417,19 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     return Array.from(allSlotsSet).sort((a, b) => a.localeCompare(b));
   }, [selectedDate, selectedProId, currentPro, eligibleProfessionals, currentService, existingAppointments]);
 
-  // Handle final submission
+    // Handle final submission
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName || !clientPhone || !currentService || !selectedDate || !selectedTime) {
       alert('Por favor, preencha todos os campos obrigatórios.');
       return;
+    }
+
+    if (appliedPromo) {
+      if (checkIfPromotionAlreadyUsed(appliedPromo, clientPhone)) {
+        alert('Você já atingiu o limite de usos para esta promoção.');
+        return;
+      }
     }
 
     // Determine pro (if 'any', pick the first eligible professional who is actually available at selectedTime)
@@ -230,7 +458,14 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
       date: selectedDate,
       time: selectedTime,
       durationMinutes: currentService.durationMinutes,
-      price: currentService.price,
+      price: finalPrice,
+      originalPrice: currentService.price,
+      promotionCode: useLoyaltyReward
+        ? 'FIDELIDADE: ' + (loyaltyPromo?.title || 'Recompensa')
+        : (appliedPromo 
+          ? (appliedPromo.code || appliedPromo.title) 
+          : (appliedHappyHour ? (appliedHappyHour.code || appliedHappyHour.title) : undefined)),
+      discountAmount: discountAmount > 0 ? discountAmount : undefined,
       status: 'scheduled',
       notes: clientNotes,
       createdAt: new Date().toISOString()
@@ -661,15 +896,56 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
 
               {availableSlots.length === 0 ? (
-                <div className="p-6 bg-slate-900/60 rounded-2xl border border-slate-700 text-center">
-                  <Info className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-slate-300">
-                    Sem horários livres para esta data.
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Por favor, escolha outro dia ou tente outro profissional.
-                  </p>
-                </div>
+                (() => {
+                  const timeOff = currentPro ? checkIsTimeOff(selectedDate, currentPro.timeOffPeriods) : { isTimeOff: false };
+                  const holiday = checkIsNationalHoliday(selectedDate);
+
+                  if (timeOff.isTimeOff) {
+                    return (
+                      <div className="p-6 bg-amber-500/10 rounded-2xl border border-amber-500/30 text-center">
+                        <Info className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                        <p className="text-sm font-bold text-amber-300">
+                          {currentPro ? currentPro.name : 'O profissional'} está indisponível nesta data.
+                        </p>
+                        <p className="text-xs text-slate-300 mt-1">
+                          Motivo: <span className="font-semibold text-amber-400">{timeOff.period?.reason || 'Férias / Folga'}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-2">
+                          Por favor, selecione outro dia no calendário acima.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  if (holiday) {
+                    return (
+                      <div className="p-6 bg-rose-500/10 rounded-2xl border border-rose-500/30 text-center">
+                        <Info className="w-8 h-8 text-rose-400 mx-auto mb-2" />
+                        <p className="text-sm font-bold text-rose-300">
+                          {holiday.name} ({formatDateBR(selectedDate)})
+                        </p>
+                        <p className="text-xs text-slate-300 mt-1">
+                          Não haverá atendimento neste feriado para o profissional selecionado.
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-2">
+                          Por favor, escolha outro dia ou selecione outro profissional.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="p-6 bg-slate-900/60 rounded-2xl border border-slate-700 text-center">
+                      <Info className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-slate-300">
+                        Sem horários livres para esta data.
+                      </p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Por favor, escolha outro dia ou tente outro profissional.
+                      </p>
+                    </div>
+                  );
+                })()
               ) : (
                 <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
                   {availableSlots.map((slot) => (
@@ -751,8 +1027,83 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
               <div className="flex justify-between text-slate-300 pt-2 border-t border-slate-800 font-bold text-sm">
                 <span className="text-slate-300">Valor Total:</span>
-                <span className="text-amber-400">{formatCurrency(currentService?.price || 0)}</span>
+                <div>
+                  {discountAmount > 0 && (
+                    <span className="text-slate-400 line-through mr-2 text-xs">
+                      {formatCurrency(currentService?.price || 0)}
+                    </span>
+                  )}
+                  <span className="text-amber-400">{formatCurrency(finalPrice)}</span>
+                </div>
               </div>
+              {appliedHappyHour && (
+                <div className="bg-amber-400/10 border border-amber-400/20 p-2.5 rounded-xl flex flex-col gap-0.5 mt-1 animate-pulse">
+                  <span className="font-bold text-amber-400 flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    Happy Hour Ativo!
+                  </span>
+                  <span className="text-slate-400 text-[10px] leading-relaxed">
+                    Desconto automático aplicado para este dia e horário! ({appliedHappyHour.title})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Cupom / Código Promocional Section */}
+            <div className="bg-slate-900/60 p-4 rounded-2xl border border-slate-700/80 space-y-3">
+              <div className="flex items-center gap-1.5">
+                <Tag className="w-4 h-4 text-amber-400" />
+                <span className="text-xs font-bold text-white">Tem um Cupom de Desconto?</span>
+              </div>
+              
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value)}
+                  placeholder="Digite o código (Ex: BEMVINDO15)"
+                  className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-amber-400 uppercase font-semibold"
+                />
+                <button
+                  type="button"
+                  onClick={() => applyCouponCode(couponInput)}
+                  className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs transition-colors"
+                >
+                  Aplicar
+                </button>
+              </div>
+
+              {promoError && (
+                <p className="text-[10px] text-red-400 font-medium flex items-center gap-1">
+                  <XCircle className="w-3 h-3 animate-bounce" /> {promoError}
+                </p>
+              )}
+
+              {promoMessage && (
+                <p className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 animate-pulse" /> {promoMessage}
+                </p>
+              )}
+
+              {appliedPromo && (
+                <div className="bg-emerald-500/10 border border-emerald-500/20 p-2.5 rounded-xl flex items-center justify-between text-[11px]">
+                  <div className="pr-4">
+                    <span className="font-bold text-emerald-400">{appliedPromo.code || appliedPromo.title}</span>
+                    <span className="text-slate-400 block mt-0.5 text-[10px] leading-relaxed">{appliedPromo.description}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedPromo(null);
+                      setCouponInput('');
+                      setPromoMessage('');
+                    }}
+                    className="text-slate-400 hover:text-white flex-shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Form Inputs */}
@@ -784,6 +1135,63 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400"
                 />
               </div>
+
+              {/* Promo Banner for Unclaimed Loyalty Reward */}
+              {hasUnclaimedLoyaltyReward && loyaltyPromo && (
+                <div className="bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 p-4 rounded-2xl border border-amber-300 shadow-lg space-y-3 animate-pulse">
+                  <div className="flex items-start gap-2.5">
+                    <Gift className="w-5 h-5 text-slate-950 mt-0.5 shrink-0 animate-bounce" />
+                    <div className="text-xs">
+                      <p className="font-black text-slate-950 text-sm">🎉 RECOMPENSA DISPONÍVEL!</p>
+                      <p className="font-bold text-slate-900 leading-tight">
+                        Você completou seu cartão fidelidade de {loyaltyPromo.loyaltyTargetVisits} selos e tem direito a: 
+                        <span className="underline block mt-1 text-slate-950 font-black">{loyaltyPromo.loyaltyRewardDescription || 'Desconto Especial'}!</span>
+                      </p>
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 bg-slate-950/10 hover:bg-slate-950/20 px-3 py-2 rounded-xl cursor-pointer select-none border border-slate-950/20 transition-all">
+                    <input
+                      type="checkbox"
+                      checked={useLoyaltyReward}
+                      onChange={(e) => setUseLoyaltyReward(e.target.checked)}
+                      className="w-4.5 h-4.5 accent-slate-950 rounded cursor-pointer"
+                    />
+                    <span className="text-xs font-black text-slate-950">
+                      Resgatar Recompensa neste agendamento (Grátis/Desconto)
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {/* Live Loyalty Card Preview */}
+              {clientPhone.replace(/\D/g, '').length >= 10 && (
+                <div className="pt-1">
+                  <LoyaltyCard
+                    clientName={(() => {
+                      const cleanPhone = clientPhone.replace(/\D/g, '');
+                      const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
+                      return matchedClient?.name || clientName || 'Seu Nome';
+                    })()}
+                    clientPhone={clientPhone}
+                    totalVisits={(() => {
+                      const cleanPhone = clientPhone.replace(/\D/g, '');
+                      const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
+                      const databaseVisits = matchedClient ? matchedClient.totalVisits : 0;
+                      const apptCount = existingAppointments.filter(
+                        (apt) =>
+                          apt.status === 'completed' &&
+                          (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone
+                      ).length;
+                      return Math.max(databaseVisits, apptCount);
+                    })()}
+                    loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
+                    theme="dark"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-2 text-center px-2">
+                    * O selo desta visita será adicionado automaticamente após a conclusão do atendimento no salão.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -880,20 +1288,6 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
             </div>
 
-            {/* QR Code section */}
-            {qrCodeDataUrl && (
-              <div className="bg-slate-900 p-4 rounded-2xl border border-slate-700 inline-block">
-                <p className="text-xs font-semibold text-slate-300 mb-2 flex items-center justify-center gap-1">
-                  <QrCode className="w-4 h-4 text-amber-400" />
-                  QR Code do Agendamento
-                </p>
-                <img
-                  src={qrCodeDataUrl}
-                  alt="QR Code"
-                  className="w-40 h-40 mx-auto rounded-lg border border-slate-700"
-                />
-              </div>
-            )}
 
             {/* Calendar Buttons */}
             {createdApt && currentService && (
@@ -1012,6 +1406,33 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
             </div>
 
+            {/* Loyalty Card display in Search Modal */}
+            {searchPhone.replace(/\D/g, '').length >= 10 && (
+              <div className="pt-1">
+                <LoyaltyCard
+                  clientName={(() => {
+                    const cleanPhone = searchPhone.replace(/\D/g, '');
+                    const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
+                    return matchedClient?.name || myAppointments[0]?.clientName || 'Cliente Conectado';
+                  })()}
+                  clientPhone={searchPhone}
+                  totalVisits={(() => {
+                    const cleanPhone = searchPhone.replace(/\D/g, '');
+                    const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
+                    const databaseVisits = matchedClient ? matchedClient.totalVisits : 0;
+                    const apptCount = existingAppointments.filter(
+                      (apt) =>
+                        apt.status === 'completed' &&
+                        (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone
+                    ).length;
+                    return Math.max(databaseVisits, apptCount);
+                  })()}
+                  loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
+                  theme="dark"
+                />
+              </div>
+            )}
+
             <div className="space-y-3 pt-2">
               {searchPhone.replace(/\D/g, '').length < 4 ? (
                 <div className="text-center py-8 text-slate-500 text-xs">
@@ -1048,19 +1469,21 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                             Profissional: <strong className="text-white">{pro.name}</strong>
                           </p>
                         )}
-                        <p className="flex items-center gap-1.5">
+                        <div className="flex items-center justify-between pt-1">
                           <span className="text-emerald-400 font-bold">{formatCurrency(apt.price)}</span>
-                        </p>
+                          {apt.promotionCode && apt.promotionCode.toUpperCase().includes('FIDELIDADE') && (
+                            <span className="bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded-md font-bold text-[10px] flex items-center gap-1">
+                              <Gift className="w-3 h-3 text-amber-400 animate-pulse" />
+                              Recompensa Fidelidade!
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {canCancel && onUpdateAppointment && (
                         <div className="pt-2 flex justify-end">
                           <button
-                            onClick={() => {
-                              if (confirm('Deseja realmente cancelar este agendamento?')) {
-                                onUpdateAppointment({ ...apt, status: 'cancelled' });
-                              }
-                            }}
+                            onClick={() => setCancelApt(apt)}
                             className="bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 px-3 py-1.5 rounded-xl font-semibold transition-colors flex items-center gap-1"
                           >
                             <XCircle className="w-3.5 h-3.5" />
@@ -1128,6 +1551,44 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             >
               Entendido
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOM CANCEL CONFIRMATION MODAL */}
+      {cancelApt && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 text-center">
+            <div className="space-y-2">
+              <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
+                <XCircle className="w-6 h-6 text-rose-500 animate-pulse" />
+              </div>
+              <h3 className="text-base font-black text-white">Cancelar Agendamento?</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Deseja realmente cancelar seu agendamento de <strong className="text-white">{services.find(s => s.id === cancelApt.serviceId)?.name || 'serviço'}</strong> no dia <strong className="text-white">{formatDateBR(cancelApt.date)}</strong> às <strong className="text-white">{cancelApt.time}</strong>?
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCancelApt(null)}
+                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl text-xs font-bold transition-all border border-slate-700"
+              >
+                Não, voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onUpdateAppointment) {
+                    onUpdateAppointment({ ...cancelApt, status: 'cancelled' });
+                  }
+                  setCancelApt(null);
+                }}
+                className="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-2.5 rounded-xl text-xs font-bold transition-all"
+              >
+                Sim, cancelar
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { checkIsTimeOff, checkIsNationalHoliday, isProWorkingOnHoliday } from './holidaysUtils';
 import {
   SalonConfig,
   Professional,
@@ -149,6 +150,21 @@ export function generateAvailableTimeSlots(
   // Parse target date (YYYY-MM-DD)
   const [year, month, day] = dateStr.split('-').map(Number);
   if (!year || !month || !day) return [];
+
+  // Check 1: Time off / Vacation period check
+  const timeOffStatus = checkIsTimeOff(dateStr, professional.timeOffPeriods);
+  if (timeOffStatus.isTimeOff) {
+    return [];
+  }
+
+  // Check 2: Brazilian National Holiday or Custom Holiday check
+  const holiday = checkIsNationalHoliday(dateStr);
+  if (holiday) {
+    const worksOnHoliday = isProWorkingOnHoliday(dateStr, professional.holidayRules);
+    if (!worksOnHoliday) {
+      return [];
+    }
+  }
 
   const dateObj = new Date(year, month - 1, day);
   const dayOfWeek = dateObj.getDay();

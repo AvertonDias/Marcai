@@ -161,6 +161,8 @@ export default function App() {
 
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [preSelectedProId, setPreSelectedProId] = useState<string | undefined>(undefined);
+  const [showClearDemoConfirm, setShowClearDemoConfirm] = useState<boolean>(false);
+  const [appointmentIdToDelete, setAppointmentIdToDelete] = useState<string | null>(null);
 
   // Main Top-level View State ('app' | 'landing' | 'demo' | 'pro-join' | 'onboarding')
   const [mainScreen, setMainScreen] = useState<'app' | 'landing' | 'demo' | 'pro-join' | 'onboarding'>(() => {
@@ -507,13 +509,19 @@ export default function App() {
 
     // Sync or create Client Record
     const existingClientIndex = clients.findIndex(
-      (c) => c.phone.replace(/\D/g, '') === newApt.clientPhone.replace(/\D/g, '')
+      (c) => (c.phone || '').replace(/\D/g, '') === (newApt.clientPhone || '').replace(/\D/g, '')
     );
 
     if (existingClientIndex >= 0) {
       const updatedClients = [...clients];
-      updatedClients[existingClientIndex].totalVisits += 1;
-      updatedClients[existingClientIndex].lastVisit = newApt.date;
+      updatedClients[existingClientIndex] = {
+        ...updatedClients[existingClientIndex],
+        name: newApt.clientName, // update name
+        email: newApt.clientEmail || updatedClients[existingClientIndex].email,
+        notes: newApt.notes || updatedClients[existingClientIndex].notes,
+        totalVisits: updatedClients[existingClientIndex].totalVisits + 1,
+        lastVisit: newApt.date
+      };
       updateClientsList(updatedClients);
       saveClientToFirestore(updatedClients[existingClientIndex], activeSalonId);
     } else {
@@ -537,6 +545,23 @@ export default function App() {
     const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
     updateAppointments(updated);
     saveAppointmentToFirestore(updatedApt, activeSalonId);
+
+    // Sync Client Name if updated via Agenda
+    const originalApt = appointments.find((a) => a.id === updatedApt.id);
+    if (originalApt && originalApt.clientName !== updatedApt.clientName) {
+      const existingClientIndex = clients.findIndex(
+        (c) => (c.phone || '').replace(/\D/g, '') === (updatedApt.clientPhone || '').replace(/\D/g, '')
+      );
+      if (existingClientIndex >= 0) {
+        const updatedClients = [...clients];
+        updatedClients[existingClientIndex] = {
+          ...updatedClients[existingClientIndex],
+          name: updatedApt.clientName
+        };
+        updateClientsList(updatedClients);
+        saveClientToFirestore(updatedClients[existingClientIndex], activeSalonId);
+      }
+    }
   };
 
   // Checkout Appointment (Complete & Pay)
@@ -635,7 +660,7 @@ export default function App() {
 
     // 5. Update Client Total Spent
     const clientIndex = clients.findIndex(
-      (c) => c.phone.replace(/\D/g, '') === appointment.clientPhone.replace(/\D/g, '')
+      (c) => (c.phone || '').replace(/\D/g, '') === (appointment.clientPhone || '').replace(/\D/g, '')
     );
     if (clientIndex >= 0) {
       const updatedClients = [...clients];
@@ -801,19 +826,21 @@ export default function App() {
     setMainScreen('app');
   };
 
-  const handleClearDemoData = async () => {
-    if (!currentUser) return;
-    if (window.confirm('Deseja zerar os agendamentos e movimentações financeiras de teste do seu salão para iniciar do zero?')) {
-      await clearSalonDemoDataInFirestore(activeSalonId);
-      setAppointments([]);
-      setFinancialRecords([]);
-      setClients([]);
-      setStockTransactions([]);
-      saveStorageData('beauty_salon_appointments_v1', [], activeSalonId);
-      saveStorageData('beauty_salon_financial_v1', [], activeSalonId);
-      saveStorageData('beauty_salon_clients_v1', [], activeSalonId);
-      saveStorageData('beauty_salon_stock_tx_v1', [], activeSalonId);
-    }
+  const executeClearDemoData = async () => {
+    await clearSalonDemoDataInFirestore(activeSalonId);
+    setAppointments([]);
+    setFinancialRecords([]);
+    setClients([]);
+    setStockTransactions([]);
+    saveStorageData('beauty_salon_appointments_v1', [], activeSalonId);
+    saveStorageData('beauty_salon_financial_v1', [], activeSalonId);
+    saveStorageData('beauty_salon_clients_v1', [], activeSalonId);
+    saveStorageData('beauty_salon_stock_tx_v1', [], activeSalonId);
+    showToast('Dados de teste redefinidos com sucesso!', 'success');
+  };
+
+  const handleClearDemoData = () => {
+    setShowClearDemoConfirm(true);
   };
 
   if (mainScreen === 'landing') {
@@ -881,7 +908,7 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen bg-slate-950 font-sans text-slate-100 selection:bg-amber-400 selection:text-slate-950 ${viewMode !== 'public' ? 'flex flex-col lg:flex-row' : ''}`}>
+    <div className={`min-h-screen bg-slate-100 dark:bg-slate-950 font-sans text-slate-900 dark:text-slate-100 selection:bg-amber-400 selection:text-slate-950 transition-colors duration-300 ${viewMode !== 'public' ? 'flex flex-col lg:flex-row' : ''}`}>
       {/* Dynamic Theme Styles Overrides */}
       <style>{`
         :root {
@@ -934,23 +961,39 @@ export default function App() {
           --tw-gradient-to: var(--brand-primary-hover) !important;
         }
 
-        /* Override Public & Dark section background colors dynamically */
-        .bg-slate-800, .bg-slate-800\\/90 {
+        /* Scoped Dark section background colors dynamically */
+        .dark .bg-slate-800, .dark .bg-slate-800\\/90 {
           background-color: var(--brand-secondary) !important;
         }
-        .bg-slate-800\\/60 {
+        .dark .bg-slate-800\\/60 {
           background-color: color-mix(in srgb, var(--brand-secondary) 60%, transparent) !important;
         }
-        .bg-slate-900, .bg-slate-950, .bg-slate-950\\/80 {
+        .dark .bg-slate-900, .dark .bg-slate-950, .dark .bg-slate-950\\/80 {
           background-color: var(--brand-secondary-hover) !important;
         }
-        .border-slate-700, .border-slate-700\\/60, .border-slate-800, .border-slate-800\\/80 {
+        .dark .border-slate-700, .dark .border-slate-700\\/60, .dark .border-slate-800, .dark .border-slate-800\\/80 {
           border-color: color-mix(in srgb, var(--brand-primary) 15%, var(--brand-secondary)) !important;
         }
       `}</style>
 
-      {/* Top Navbar Header (only in admin/professional views) */}
-      {viewMode !== 'public' && (
+      {/* Main Container View */}
+      {viewMode === 'public' ? (
+        <PublicBookingPage
+          salonConfig={salonConfig}
+          professionals={professionals}
+          services={services}
+          appointments={appointments}
+          clients={clients}
+          promotions={promotions}
+          onAddAppointment={handleAddAppointment}
+          onAddClient={handleAddClient}
+          onUpdateAppointment={handleUpdateAppointment}
+          preSelectedProId={preSelectedProId}
+          salonId={activeSalonId}
+          onBackToAdmin={currentUser ? () => setViewMode('admin') : undefined}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        />
+      ) : (
         <Navbar
           currentTab={currentTab}
           setCurrentTab={setCurrentTab}
@@ -965,29 +1008,9 @@ export default function App() {
           setMainScreen={setMainScreen}
           isDemoMode={mainScreen === 'demo' || activeSalonId === 'demo'}
           isTeamMember={isTeamMember}
-        />
-      )}
-
-      {/* Main Container View */}
-      {viewMode === 'public' ? (
-        <PublicBookingPage
-          salonConfig={salonConfig}
-          professionals={professionals}
-          services={services}
-          appointments={appointments}
-          clients={clients}
-          onAddAppointment={handleAddAppointment}
-          onAddClient={handleAddClient}
-          onUpdateAppointment={handleUpdateAppointment}
-          preSelectedProId={preSelectedProId}
-          salonId={activeSalonId}
-          onBackToAdmin={currentUser ? () => setViewMode('admin') : undefined}
-          onOpenAuthModal={() => setIsAuthModalOpen(true)}
-        />
-      ) : (
-        <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        >
           {viewMode === 'professional' ? (
-            <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+            <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex-1">
               <ProfessionalPanelPage
                 professionals={professionals}
                 appointments={appointments}
@@ -1004,7 +1027,7 @@ export default function App() {
               />
             </main>
           ) : (
-            <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+            <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex-1">
               {currentTab === 'dashboard' && (
                 <DashboardPage
                   appointments={appointments}
@@ -1029,16 +1052,13 @@ export default function App() {
                   services={services}
                   clients={clients}
                   products={products}
+                  promotions={promotions}
                   salonConfig={salonConfig}
                   salonId={activeSalonId}
                   onAddAppointment={handleAddAppointment}
                   onUpdateAppointment={handleUpdateAppointment}
                   onDeleteAppointment={(id) => {
-                    if (window.confirm('Deseja excluir este agendamento?')) {
-                      const updated = appointments.filter((a) => a.id !== id);
-                      setAppointments(updated);
-                      saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);
-                    }
+                    setAppointmentIdToDelete(id);
                   }}
                   onCompleteAppointment={handleCheckoutAppointment}
                 />
@@ -1093,6 +1113,7 @@ export default function App() {
                   appointments={appointments}
                   salonId={activeSalonId}
                   onAddClient={handleAddClient}
+                  promotions={promotions}
                   onUpdateClient={(updatedClient) => {
                     const updatedClients = clients.map((c) => (c.id === updatedClient.id ? updatedClient : c));
                     setClients(updatedClients);
@@ -1138,7 +1159,7 @@ export default function App() {
               )}
             </main>
           )}
-        </div>
+        </Navbar>
       )}
 
       {/* Salon Settings Modal */}
@@ -1207,6 +1228,82 @@ export default function App() {
           </div>
         ))}
       </div>
+
+      {/* RESET/CLEAR DEMO DATA CONFIRMATION MODAL */}
+      {showClearDemoConfirm && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 text-center text-white">
+            <div className="space-y-2">
+              <div className="w-12 h-12 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto">
+                <AlertCircle className="w-6 h-6 text-amber-500 animate-pulse" />
+              </div>
+              <h3 className="text-base font-black">Zerar Dados de Teste?</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Esta ação apagará todos os agendamentos, clientes e lançamentos financeiros cadastrados neste salão de demonstração para você começar do zero. Esta ação é irreversível.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowClearDemoConfirm(false)}
+                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl text-xs font-bold transition-all border border-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowClearDemoConfirm(false);
+                  await executeClearDemoData();
+                }}
+                className="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 py-2.5 rounded-xl text-xs font-black transition-all"
+              >
+                Sim, zerar dados
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE APPOINTMENT CONFIRMATION MODAL */}
+      {appointmentIdToDelete && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-5 text-center text-white">
+            <div className="space-y-2">
+              <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
+                <AlertCircle className="w-6 h-6 text-rose-500 animate-pulse" />
+              </div>
+              <h3 className="text-base font-black">Excluir Agendamento?</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Tem certeza de que deseja deletar este agendamento permanentemente? Ele será removido da sua agenda e do histórico do cliente.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAppointmentIdToDelete(null)}
+                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl text-xs font-bold transition-all border border-slate-700"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = appointmentIdToDelete;
+                  setAppointmentIdToDelete(null);
+                  const updated = appointments.filter((a) => a.id !== id);
+                  setAppointments(updated);
+                  saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);
+                  showToast('Agendamento excluído com sucesso!', 'success');
+                }}
+                className="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-2.5 rounded-xl text-xs font-bold transition-all"
+              >
+                Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

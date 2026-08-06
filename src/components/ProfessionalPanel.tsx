@@ -23,10 +23,12 @@ import {
   Save,
   MessageCircle
 } from 'lucide-react';
-import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule, SalonConfig } from '../types';
+import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule, SalonConfig, TimeOffPeriod } from '../types';
 import { formatCurrency, formatDateBR, formatDateLongBR, TODAY_STR, formatWhatsAppNumber } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
+import { sendWhatsAppNotification } from '../utils/whatsappUtils';
 import { WorkScheduleSelector } from './WorkScheduleSelector';
+import { RoleSelector } from './RoleSelector';
 import { ImageUploadInput } from './ImageUploadInput';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
 import { auth } from '../lib/firebase';
@@ -101,7 +103,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   const [regName, setRegName] = useState<string>('');
   const [regEmail, setRegEmail] = useState<string>('');
   const [regPhone, setRegPhone] = useState<string>('');
-  const [regRole, setRegRole] = useState<string>('');
+  const [regRole, setRegRole] = useState<string[]>([]);
   const [regPassword, setRegPassword] = useState<string>('');
   const [regBio, setRegBio] = useState<string>('');
   const [regWorkStart, setRegWorkStart] = useState<string>('08:00');
@@ -162,8 +164,8 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
     e.preventDefault();
     setRegError('');
 
-    if (!regName || !regEmail || !regPhone || !regRole || !regPassword) {
-      setRegError('Por favor, preencha todos os campos obrigatórios.');
+    if (!regName || !regEmail || !regPhone || regRole.length === 0 || !regPassword) {
+      setRegError('Por favor, preencha todos os campos obrigatórios e escolha ao menos uma função.');
       return;
     }
 
@@ -180,7 +182,8 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
     const newPro: Professional = {
       id: 'pro-' + Date.now(),
       name: regName,
-      role: regRole,
+      role: regRole.join(', '),
+      roles: regRole,
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
       email: regEmail.trim(),
       phone: regPhone,
@@ -204,7 +207,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
     setRegName('');
     setRegEmail('');
     setRegPhone('');
-    setRegRole('');
+    setRegRole([]);
     setRegPassword('');
     setRegBio('');
   };
@@ -212,9 +215,14 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   // Logout
   const handleLogout = () => {
     if (activeTab === 'profile' && isProfileDirty) {
-      const confirmLeave = window.confirm(
-        'Você possui alterações não salvas no seu perfil. Deseja sair sem salvar?'
-      );
+      let confirmLeave = true;
+      try {
+        confirmLeave = window.confirm(
+          'Você possui alterações não salvas no seu perfil. Deseja sair sem salvar?'
+        );
+      } catch (e) {
+        confirmLeave = true;
+      }
       if (!confirmLeave) return;
     }
     if (isTeamMember) {
@@ -300,11 +308,26 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   }, [currentPro, proAppointments]);
 
   // Appointment Actions
-  const handleStatusChange = (apt: Appointment, newStatus: typeof apt.status) => {
-    onUpdateAppointment?.({
-      ...apt,
-      status: newStatus
-    });
+  const handleStatusChange = async (apt: Appointment, newStatus: typeof apt.status) => {
+    const updated = { ...apt, status: newStatus };
+    onUpdateAppointment?.(updated);
+
+    if (newStatus === 'confirmed') {
+      const serviceObj = services.find(s => s.id === apt.serviceId);
+      const res = await sendWhatsAppNotification({
+        appointment: updated,
+        service: serviceObj,
+        professional: currentPro || undefined,
+        salonConfig,
+        type: 'confirmation'
+      });
+
+      if (res.apiSent) {
+        alert(`Agendamento confirmado e mensagem enviada para ${apt.clientName}!`);
+      } else if (res.url) {
+        window.open(res.url, '_blank');
+      }
+    }
   };
 
   const [checkoutApt, setCheckoutApt] = useState<Appointment | null>(null);
@@ -320,7 +343,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
 
   // Profile Edit State
   const [profileName, setProfileName] = useState<string>(currentPro?.name || '');
-  const [profileRole, setProfileRole] = useState<string>(currentPro?.role || '');
+  const [profileRoles, setProfileRoles] = useState<string[]>(currentPro?.roles || (currentPro?.role ? currentPro.role.split(',').map((s) => s.trim()).filter(Boolean) : []));
   const [profileAvatar, setProfileAvatar] = useState<string>(currentPro?.avatar || '');
   const [profilePhone, setProfilePhone] = useState<string>(currentPro?.phone || '');
   const [profileBio, setProfileBio] = useState<string>(currentPro?.bio || '');
@@ -331,13 +354,15 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   const [profileBreakEnd, setProfileBreakEnd] = useState<string>(currentPro?.breakEnd || '13:00');
   const [profileHasBreak, setProfileHasBreak] = useState<boolean>(Boolean(currentPro?.breakStart));
   const [profileDailySchedules, setProfileDailySchedules] = useState<Record<number, DailySchedule>>(currentPro?.dailySchedules || {});
+  const [profileTimeOffPeriods, setProfileTimeOffPeriods] = useState<TimeOffPeriod[]>(currentPro?.timeOffPeriods || []);
+  const [profileHolidayRules, setProfileHolidayRules] = useState<Record<string, boolean>>(currentPro?.holidayRules || {});
   const [profilePassword, setProfilePassword] = useState<string>(currentPro?.password || '');
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string>('');
 
   const isProfileDirty = Boolean(
     currentPro && (
       profileName !== currentPro.name ||
-      profileRole !== currentPro.role ||
+      JSON.stringify(profileRoles) !== JSON.stringify(currentPro.roles || (currentPro.role ? [currentPro.role] : [])) ||
       profileAvatar !== (currentPro.avatar || '') ||
       profilePhone !== currentPro.phone ||
       profileBio !== currentPro.bio ||
@@ -347,7 +372,9 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       (profileHasBreak ? profileBreakStart : '') !== (currentPro.breakStart || '') ||
       (profileHasBreak ? profileBreakEnd : '') !== (currentPro.breakEnd || '') ||
       JSON.stringify(profileWorkingDays) !== JSON.stringify(currentPro.workingDays || [1, 2, 3, 4, 5, 6]) ||
-      JSON.stringify(profileDailySchedules) !== JSON.stringify(currentPro.dailySchedules || {})
+      JSON.stringify(profileDailySchedules) !== JSON.stringify(currentPro.dailySchedules || {}) ||
+      JSON.stringify(profileTimeOffPeriods) !== JSON.stringify(currentPro.timeOffPeriods || []) ||
+      JSON.stringify(profileHolidayRules) !== JSON.stringify(currentPro.holidayRules || {})
     )
   );
 
@@ -365,7 +392,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   React.useEffect(() => {
     if (currentPro) {
       setProfileName(currentPro.name);
-      setProfileRole(currentPro.role);
+      setProfileRoles(currentPro.roles || (currentPro.role ? currentPro.role.split(',').map((s) => s.trim()).filter(Boolean) : []));
       setProfileAvatar(currentPro.avatar || '');
       setProfilePhone(currentPro.phone);
       setProfileBio(currentPro.bio);
@@ -376,15 +403,22 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       setProfileBreakEnd(currentPro.breakEnd || '13:00');
       setProfileHasBreak(Boolean(currentPro.breakStart));
       setProfileDailySchedules(currentPro.dailySchedules || {});
+      setProfileTimeOffPeriods(currentPro.timeOffPeriods || []);
+      setProfileHolidayRules(currentPro.holidayRules || {});
       setProfilePassword(currentPro.password || '123456');
     }
   }, [currentPro]);
 
   const handleTabClick = (targetTab: 'agenda' | 'services' | 'commissions' | 'profile') => {
     if (activeTab === 'profile' && isProfileDirty && targetTab !== 'profile') {
-      const confirmLeave = window.confirm(
-        'Você possui alterações não salvas no seu perfil. Deseja sair sem salvar?'
-      );
+      let confirmLeave = true;
+      try {
+        confirmLeave = window.confirm(
+          'Você possui alterações não salvas no seu perfil. Deseja sair sem salvar?'
+        );
+      } catch (e) {
+        confirmLeave = true;
+      }
       if (!confirmLeave) return;
     }
     setActiveTab(targetTab);
@@ -397,7 +431,8 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
     onUpdateProfessional?.({
       ...currentPro,
       name: profileName,
-      role: profileRole,
+      role: profileRoles.join(', '),
+      roles: profileRoles,
       avatar: profileAvatar || currentPro.avatar,
       phone: profilePhone,
       bio: profileBio,
@@ -407,6 +442,8 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       breakStart: profileHasBreak ? profileBreakStart : '',
       breakEnd: profileHasBreak ? profileBreakEnd : '',
       dailySchedules: profileDailySchedules,
+      timeOffPeriods: profileTimeOffPeriods,
+      holidayRules: profileHolidayRules,
       password: profilePassword
     });
 
@@ -573,20 +610,11 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">
-                    Função / Cargo Especializado *
-                  </label>
-                  <div className="relative">
-                    <Briefcase className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                    <input
-                      type="text"
-                      required
-                      value={regRole}
-                      onChange={(e) => setRegRole(e.target.value)}
-                      placeholder="Ex: Barbeiro, Manicure, Esteticista"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-amber-500 font-medium"
-                    />
-                  </div>
+                  <RoleSelector
+                    value={regRole}
+                    onChange={setRegRole}
+                    label="Funções / Especialidades"
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -1191,15 +1219,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Função / Especialidade
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={profileRole}
-                  onChange={(e) => setProfileRole(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 font-semibold"
+                <RoleSelector
+                  value={profileRoles}
+                  onChange={setProfileRoles}
+                  label="Funções / Especialidades"
                 />
               </div>
             </div>
@@ -1247,6 +1270,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
               onToggleHasBreak={setProfileHasBreak}
               dailySchedules={profileDailySchedules}
               onChangeDailySchedules={setProfileDailySchedules}
+              timeOffPeriods={profileTimeOffPeriods}
+              onChangeTimeOffPeriods={setProfileTimeOffPeriods}
+              holidayRules={profileHolidayRules}
+              onChangeHolidayRules={setProfileHolidayRules}
             />
 
             <div>

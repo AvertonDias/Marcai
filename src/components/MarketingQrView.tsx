@@ -6,7 +6,9 @@ import {
   Printer,
   Sparkles,
   Check,
-  Smartphone
+  Smartphone,
+  Share2,
+  MessageCircle
 } from 'lucide-react';
 import { SalonConfig, Professional } from '../types';
 import { generateQrCodeDataUrl } from '../utils/storage';
@@ -23,10 +25,15 @@ export const MarketingQrView: React.FC<MarketingQrViewProps> = ({
 }) => {
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedMessage, setCopiedMessage] = useState<boolean>(false);
 
   // Compute public link directly for the salon booking page /#agendamento
-  const salonParam = salonId ? `?salon=${salonId}` : '';
   const publicUrl = `${window.location.origin}/?salon=${salonId || ''}#agendamento`;
+
+  // Custom Message State for sharing
+  const [shareMessage, setShareMessage] = useState<string>(() => {
+    return `Olá! Agende seu horário online no ${salonConfig?.name || 'nosso salão'} de forma super rápida e prática. Acesse nosso link de agendamento online, escolha o serviço e o melhor profissional: ${publicUrl}`;
+  });
 
   useEffect(() => {
     if (publicUrl) {
@@ -40,12 +47,69 @@ export const MarketingQrView: React.FC<MarketingQrViewProps> = ({
     setTimeout(() => setCopied(false), 2500);
   };
 
+  const handleCopyMessage = () => {
+    navigator.clipboard.writeText(shareMessage);
+    setCopiedMessage(true);
+    setTimeout(() => setCopiedMessage(false), 2500);
+  };
+
+  const handleShareNative = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Agendamento Online - ${salonConfig?.name || 'Salão'}`,
+          text: shareMessage,
+          url: publicUrl,
+        });
+      } catch (err) {
+        console.log('Cancelado ou erro ao compartilhar:', err);
+      }
+    } else {
+      handleCopyMessage();
+    }
+  };
+
+  const handleShareWhatsApp = () => {
+    const encodedText = encodeURIComponent(shareMessage);
+    const whatsappUrl = `https://api.whatsapp.com/send?text=${encodedText}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
   const handlePrintFlyer = () => {
     window.print();
   };
 
   return (
     <div className="space-y-6">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .printable-qr-poster, .printable-qr-poster * {
+            visibility: visible !important;
+          }
+          .printable-qr-poster {
+            position: absolute !important;
+            left: 50% !important;
+            top: 50% !important;
+            transform: translate(-50%, -50%) !important;
+            width: 100% !important;
+            max-width: 500px !important;
+            height: auto !important;
+            box-shadow: none !important;
+            border: 4px solid #f59e0b !important;
+            background: linear-gradient(to bottom, #020617, #0f172a, #020617) !important;
+            color: white !important;
+            border-radius: 24px !important;
+            padding: 2.5rem !important;
+            margin: 0 !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
       {/* Header */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -69,42 +133,89 @@ export const MarketingQrView: React.FC<MarketingQrViewProps> = ({
         </div>
       </div>
 
-      {/* Shareable Link Box */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-3">
-        <label className="block text-xs font-bold text-slate-800">
-          Link da Página Pública de Agendamentos do Salão:
-        </label>
+      {/* Shareable Link & Message Box */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+        <div>
+          <label className="block text-xs font-bold text-slate-800 mb-1">
+            Link da Página Pública de Agendamentos do Salão:
+          </label>
+          <div className="flex items-center gap-2 bg-slate-900 text-white p-3 rounded-xl text-xs">
+            <span className="text-amber-400 font-bold shrink-0">Link do Salão:</span>
+            <input
+              type="text"
+              readOnly
+              value={publicUrl}
+              className="bg-transparent text-slate-300 flex-1 truncate focus:outline-none font-mono text-[11px]"
+            />
+            <button
+              onClick={handleCopyLink}
+              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 shrink-0 transition-colors"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Copiado!' : 'Copiar Link'}
+            </button>
+            <a
+              href={publicUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-slate-800 hover:bg-slate-700 text-slate-200 p-1.5 rounded-lg shrink-0"
+              title="Abrir Link em Nova Aba"
+            >
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          </div>
+        </div>
 
-        <div className="flex items-center gap-2 bg-slate-900 text-white p-3 rounded-xl text-xs">
-          <span className="text-amber-400 font-bold shrink-0">Link do Salão:</span>
-          <input
-            type="text"
-            readOnly
-            value={publicUrl}
-            className="bg-transparent text-slate-300 flex-1 truncate focus:outline-none font-mono text-[11px]"
-          />
-          <button
-            onClick={handleCopyLink}
-            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 shrink-0 transition-colors"
-          >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copiado!' : 'Copiar Link'}
-          </button>
-          <a
-            href={publicUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-slate-800 hover:bg-slate-700 text-slate-200 p-1.5 rounded-lg shrink-0"
-            title="Abrir Link em Nova Aba"
-          >
-            <ExternalLink className="w-4 h-4" />
-          </a>
+        <div className="border-t border-slate-100 pt-4 space-y-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-1">
+              Mensagem de Divulgação Personalizada:
+            </label>
+            <p className="text-[10px] text-slate-500 mb-2">
+              Personalize a mensagem abaixo que será enviada aos seus clientes junto com o link de agendamento:
+            </p>
+            <textarea
+              rows={3}
+              value={shareMessage}
+              onChange={(e) => setShareMessage(e.target.value)}
+              className="w-full text-xs p-3 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-amber-500 transition-colors text-slate-700 resize-none"
+              placeholder="Digite sua mensagem de divulgação..."
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+            <button
+              onClick={handleShareWhatsApp}
+              className="w-full sm:flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-sm transition-all active:scale-98"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Compartilhar no WhatsApp
+            </button>
+
+            <button
+              onClick={handleShareNative}
+              className="w-full sm:flex-1 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-sm transition-all active:scale-98"
+            >
+              <Share2 className="w-4 h-4 text-amber-400" />
+              {navigator.share ? 'Compartilhar por...' : 'Copiar Mensagem'}
+            </button>
+
+            {!navigator.share && (
+              <button
+                onClick={handleCopyMessage}
+                className="w-full sm:w-auto flex items-center justify-center gap-2 border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold text-xs py-2.5 px-4 rounded-xl transition-all"
+              >
+                {copiedMessage ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                {copiedMessage ? 'Copiada!' : 'Copiar Texto'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Printable Poster Flyer Preview */}
-      <div className="print:m-0 print:p-0">
-        <div className="max-w-md mx-auto bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white rounded-3xl p-8 border-2 border-amber-500/40 shadow-2xl text-center space-y-6 relative overflow-hidden">
+      <div className="print:m-0 print:p-0 flex justify-center">
+        <div className="printable-qr-poster max-w-md mx-auto bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white rounded-3xl p-8 border-2 border-amber-500/40 shadow-2xl text-center space-y-6 relative overflow-hidden">
           <div className="absolute top-0 right-0 -mt-10 -mr-10 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="space-y-2">

@@ -39,10 +39,6 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
   const [isRealConnected, setIsRealConnected] = useState<boolean>(false);
 
   const getEndpoint = (path: string) => {
-    const base = apiUrl ? apiUrl.trim().replace(/\/$/, '') : '';
-    if (base && base.startsWith('http')) {
-      return `${base}${path.startsWith('/') ? path : `/${path}`}`;
-    }
     return `/api/whatsapp${path.startsWith('/') ? path : `/${path}`}`;
   };
 
@@ -80,11 +76,6 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
     e.preventDefault();
     if (!phoneNumber || phoneNumber.replace(/\D/g, '').length < 10) {
       alert('Por favor, informe um número de telefone com DDD válido.');
-      return;
-    }
-
-    if (!apiUrl || !apiUrl.startsWith('http')) {
-      alert('Por favor, configure a URL do Cloud Run (WhatsApp API URL) nas Configurações do Salão primeiro.');
       return;
     }
 

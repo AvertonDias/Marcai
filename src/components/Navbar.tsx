@@ -144,7 +144,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       id: 'promotions',
       label: 'Promoções & Fidelidade',
       icon: <Gift className="w-5 h-5" />,
-      badge: 'NOVO',
       category: 'servicos'
     },
     {

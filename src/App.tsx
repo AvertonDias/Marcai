@@ -80,15 +80,33 @@ export default function App() {
   const [pwaPrompted, setPwaPrompted] = useState<boolean>(() => {
     return localStorage.getItem('marcat_pwa_prompted') === 'true';
   });
+  const [isStandalone, setIsStandalone] = useState<boolean>(false);
 
   useEffect(() => {
+    // Check if already installed
+    const mqStandAlone = window.matchMedia('(display-mode: standalone)');
+    if (mqStandAlone.matches || (navigator as any).standalone) {
+      setIsStandalone(true);
+      localStorage.setItem('marcat_pwa_prompted', 'true');
+    }
+
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
+
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      localStorage.setItem('marcat_pwa_prompted', 'true');
+      setShowPwaInstallModal(false);
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
@@ -186,13 +204,13 @@ export default function App() {
 
   // Mostra o modal de PWA apos login ou cadastro bem-sucedido
   useEffect(() => {
-    if (currentUser && !pwaPrompted && mainScreen === 'app') {
+    if (currentUser && !pwaPrompted && !isStandalone && mainScreen === 'app') {
       const timer = setTimeout(() => {
         setShowPwaInstallModal(true);
       }, 3000); // 3 segundos apos estar no painel principal
       return () => clearTimeout(timer);
     }
-  }, [currentUser, pwaPrompted, mainScreen]);
+  }, [currentUser, pwaPrompted, isStandalone, mainScreen]);
 
   // Sync URL hash with active view and tab on load & hashchange
   useEffect(() => {
@@ -519,7 +537,7 @@ export default function App() {
         name: newApt.clientName, // update name
         email: newApt.clientEmail || updatedClients[existingClientIndex].email,
         notes: newApt.notes || updatedClients[existingClientIndex].notes,
-        totalVisits: updatedClients[existingClientIndex].totalVisits + 1,
+        totalVisits: updatedClients[existingClientIndex].totalVisits, // do not increment here
         lastVisit: newApt.date
       };
       updateClientsList(updatedClients);
@@ -531,7 +549,7 @@ export default function App() {
         phone: newApt.clientPhone,
         email: newApt.clientEmail,
         notes: newApt.notes,
-        totalVisits: 1,
+        totalVisits: 0, // start at 0, increment on checkout
         totalSpent: 0,
         lastVisit: newApt.date,
         createdAt: newApt.date
@@ -658,13 +676,14 @@ export default function App() {
       updateStockTxList(newStockTxs);
     }
 
-    // 5. Update Client Total Spent
+    // 5. Update Client Total Spent & Visits
     const clientIndex = clients.findIndex(
       (c) => (c.phone || '').replace(/\D/g, '') === (appointment.clientPhone || '').replace(/\D/g, '')
     );
     if (clientIndex >= 0) {
       const updatedClients = [...clients];
       updatedClients[clientIndex].totalSpent += totalRevenue;
+      updatedClients[clientIndex].totalVisits += 1; // Increment on checkout
       updateClientsList(updatedClients);
       saveClientToFirestore(updatedClients[clientIndex], activeSalonId);
     }

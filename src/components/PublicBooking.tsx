@@ -314,14 +314,32 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const [showInstallModal, setShowInstallModal] = useState<boolean>(false);
   const [showMyAppointmentsModal, setShowMyAppointmentsModal] = useState<boolean>(false);
   const [searchPhone, setSearchPhone] = useState<string>(() => localStorage.getItem('marcat_client_phone') || '');
+  const [isStandalone, setIsStandalone] = useState<boolean>(false);
 
   useEffect(() => {
+    // Check if already installed
+    const mqStandAlone = window.matchMedia('(display-mode: standalone)');
+    if (mqStandAlone.matches || (navigator as any).standalone) {
+      setIsStandalone(true);
+    }
+
     const handler = (e: any) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
+
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setShowInstallModal(false);
+    };
+
     window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handler);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
   }, []);
 
   const handleInstallClick = async () => {
@@ -581,7 +599,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
         </div>
 
         {/* Quick Actions for Clients: Meus Agendamentos & Install PWA */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className={`grid ${!isStandalone ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
           <button
             onClick={() => setShowMyAppointmentsModal(true)}
             className="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-750 text-amber-300 p-3.5 rounded-2xl border border-amber-500/30 font-bold text-xs shadow-xl transition-all"
@@ -589,13 +607,15 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             <Calendar className="w-4 h-4 text-amber-400" />
             Ver Meus Agendamentos
           </button>
-          <button
-            onClick={handleInstallClick}
-            className="flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-400 hover:brightness-110 text-slate-950 p-3.5 rounded-2xl font-bold text-xs shadow-xl transition-all"
-          >
-            <Download className="w-4 h-4" />
-            Instalar App do Salão (PWA)
-          </button>
+          {!isStandalone && (
+            <button
+              onClick={handleInstallClick}
+              className="flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-400 hover:brightness-110 text-slate-950 p-3.5 rounded-2xl font-bold text-xs shadow-xl transition-all"
+            >
+              <Download className="w-4 h-4" />
+              Instalar App do Salão (PWA)
+            </button>
+          )}
         </div>
 
         {/* Progress Step Bar */}

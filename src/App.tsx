@@ -595,7 +595,13 @@ export default function App() {
   };
 
   // HANDLERS: Appointments
-  const handleAddAppointment = (newApt: Appointment) => {
+  const handleAddAppointment = (rawApt: Appointment) => {
+    const newApt = {
+      ...rawApt,
+      clientName: (rawApt.clientName || '').trim(),
+      clientPhone: (rawApt.clientPhone || '').trim(),
+      clientEmail: rawApt.clientEmail ? rawApt.clientEmail.trim() : undefined,
+    };
     const updated = [newApt, ...appointments];
     updateAppointments(updated);
     saveAppointmentToFirestore(newApt, activeSalonId);
@@ -654,7 +660,13 @@ export default function App() {
     }
   };
 
-  const handleUpdateAppointment = (updatedApt: Appointment) => {
+  const handleUpdateAppointment = (rawApt: Appointment) => {
+    const updatedApt = {
+      ...rawApt,
+      clientName: (rawApt.clientName || '').trim(),
+      clientPhone: (rawApt.clientPhone || '').trim(),
+      clientEmail: rawApt.clientEmail ? rawApt.clientEmail.trim() : undefined,
+    };
     const originalApt = appointments.find((a) => a.id === updatedApt.id);
     const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
     updateAppointments(updated);

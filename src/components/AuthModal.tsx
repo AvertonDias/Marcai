@@ -3,7 +3,6 @@ import { getAdditionalUserInfo } from 'firebase/auth';
 import {
   auth,
   googleProvider,
-  appleProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -142,34 +141,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, currentUs
     }
   };
 
-  const handleAppleLogin = async () => {
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setUnauthorizedDomain(null);
-    setLoading(true);
-    try {
-      const result = await signInWithPopup(auth, appleProvider);
-      const isNewUser = getAdditionalUserInfo(result)?.isNewUser || false;
-      setSuccessMsg('Autenticado com sucesso via Apple!');
-      setTimeout(() => {
-        onClose();
-        if (onAuthSuccess) onAuthSuccess(isNewUser);
-        resetForm();
-      }, 1000);
-    } catch (err: any) {
-      console.error('Apple Auth Error:', err);
-      if (err.code === 'auth/unauthorized-domain') {
-        const domain = window.location.hostname;
-        setUnauthorizedDomain(domain);
-        setErrorMsg('Domínio não autorizado para login social no Firebase.');
-      } else if (err.code !== 'auth/popup-closed-by-user') {
-        setErrorMsg('Falha ao autenticar com a Apple. Certifique-se de que o provedor Apple está ativado no Firebase Console.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleLogout = async () => {
     setLoading(true);
     try {
@@ -212,7 +183,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, currentUs
               ? 'Você está autenticado no Marcaí App.'
               : isRegistering
               ? 'Preencha seus dados para começar no Marcaí'
-              : 'Entre com e-mail, Google ou Apple para sincronizar seus dados.'}
+              : 'Entre com e-mail ou Google para sincronizar seus dados.'}
           </p>
         </div>
 
@@ -333,12 +304,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, currentUs
               </div>
 
               {/* Social Logins */}
-              <div className="grid grid-cols-2 gap-3">
+              <div>
                 <button
                   type="button"
                   onClick={handleGoogleLogin}
                   disabled={loading}
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-2xl text-xs font-bold transition-all shadow-xs disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-2xl text-xs font-bold transition-all shadow-xs disabled:opacity-50"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
                     <path
@@ -358,19 +329,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, currentUs
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                     />
                   </svg>
-                  Google
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleAppleLogin}
-                  disabled={loading}
-                  className="flex items-center justify-center gap-2 py-2.5 px-3 bg-black hover:bg-slate-800 text-white border border-black rounded-2xl text-xs font-bold transition-all shadow-xs disabled:opacity-50"
-                >
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 170 170">
-                    <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.82.25-9.74-1.84-14.76-6.28-3.26-2.82-7.18-7.58-11.75-14.28-6.19-9.13-11.09-19.46-14.71-31.01-3.62-11.54-5.43-22.38-5.43-32.52 0-14.86 3.73-27.13 11.19-36.8 7.46-9.67 16.92-14.63 28.38-14.88 4.81 0 10.15 1.25 16.02 3.75 5.87 2.49 9.87 3.74 12 3.74 1.7 0 5.75-1.28 12.16-3.84 6.41-2.57 11.49-3.71 15.24-3.43 11.12.75 20.19 4.87 27.21 12.37-9.88 5.99-14.67 14.37-14.37 25.13.3 8.37 3.49 15.42 9.58 21.13 6.09 5.72 13.36 9.06 21.8 10.02-2.12 6.38-4.8 12.69-8.04 18.93zM119.22 31.08c0-6.72 2.43-13.18 7.29-19.38 4.86-6.2 10.98-10.12 18.36-11.7 1.03 7.82-1.35 15.15-7.14 21.99-5.79 6.84-12.44 10.68-19.95 11.53-.35-.81-.56-1.62-.56-2.44z" />
-                  </svg>
-                  Apple
+                  Continuar com o Google
                 </button>
               </div>
 

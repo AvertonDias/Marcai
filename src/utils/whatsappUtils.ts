@@ -25,13 +25,14 @@ export function buildWhatsAppMessage({
   const salonName = salonConfig?.name || 'Salão de Beleza';
   const serviceName = service?.name || 'Atendimento';
   const proName = professional?.name || 'Profissional do Salão';
+  const clientName = (appointment.clientName || '').trim();
   const dateFormatted = formatDateBR(appointment.date);
   const timeStr = appointment.time;
   const address = salonConfig?.address;
 
   const calendarUrl = generateGoogleCalendarUrl({
     title: `${serviceName} - ${salonName}`,
-    description: `Agendamento de ${serviceName} com ${proName}.\nCliente: ${appointment.clientName}`,
+    description: `Agendamento de ${serviceName} com ${proName}.\nCliente: ${clientName}`,
     location: address || salonName,
     date: appointment.date,
     time: appointment.time,
@@ -39,7 +40,7 @@ export function buildWhatsAppMessage({
   });
 
   if (type === 'reminder_24h') {
-    return `Olá, *${appointment.clientName}*! 👋\n\nPassando para lembrar do seu agendamento *Amanhã* no *${salonName}*:\n\n` +
+    return `Olá, *${clientName}*! 👋\n\nPassando para lembrar do seu agendamento *Amanhã* no *${salonName}*:\n\n` +
       `📌 *Serviço:* ${serviceName}\n` +
       `📅 *Data:* ${dateFormatted} às ${timeStr}\n` +
       `👤 *Profissional:* ${proName}\n` +
@@ -49,7 +50,7 @@ export function buildWhatsAppMessage({
   }
 
   if (type === 'reminder_1h') {
-    return `Olá, *${appointment.clientName}*! ⏰\n\nSeu agendamento no *${salonName}* é *hoje em 1 hora* (${timeStr}):\n\n` +
+    return `Olá, *${clientName}*! ⏰\n\nSeu agendamento no *${salonName}* é *hoje em 1 hora* (${timeStr}):\n\n` +
       `📌 *Serviço:* ${serviceName}\n` +
       `👤 *Profissional:* ${proName}\n` +
       (address ? `📍 *Endereço:* ${address}\n` : '') +
@@ -57,7 +58,7 @@ export function buildWhatsAppMessage({
   }
 
   if (type === 'rescheduled') {
-    return `Olá, *${appointment.clientName}*! 🔄\n\nSeu agendamento no *${salonName}* foi reagendado com sucesso:\n\n` +
+    return `Olá, *${clientName}*! 🔄\n\nSeu agendamento no *${salonName}* foi reagendado com sucesso:\n\n` +
       `📌 *Novo Horário:* ${dateFormatted} às ${timeStr}\n` +
       `✂️ *Serviço:* ${serviceName}\n` +
       `👤 *Profissional:* ${proName}\n` +
@@ -66,14 +67,14 @@ export function buildWhatsAppMessage({
   }
 
   if (type === 'cancelled') {
-    return `Olá, *${appointment.clientName}*! ❌\n\nInformamos que seu agendamento de *${serviceName}* no dia *${dateFormatted} às ${timeStr}* no *${salonName}* foi *cancelado*.\n\n` +
+    return `Olá, *${clientName}*! ❌\n\nInformamos que seu agendamento de *${serviceName}* no dia *${dateFormatted} às ${timeStr}* no *${salonName}* foi *cancelado*.\n\n` +
       `Para reagendar em um novo horário conveniente, basta acessar nosso link de agendamento online. Qualquer dúvida, estamos por aqui!`;
   }
 
   // Default: Confirmation
   if (salonConfig?.whatsappCustomTemplate && salonConfig.whatsappCustomTemplate.trim() !== '') {
     let customMsg = salonConfig.whatsappCustomTemplate;
-    customMsg = customMsg.replace(/\{cliente\}/gi, appointment.clientName);
+    customMsg = customMsg.replace(/\{cliente\}/gi, clientName);
     customMsg = customMsg.replace(/\{servico\}/gi, serviceName);
     customMsg = customMsg.replace(/\{data\}/gi, dateFormatted);
     customMsg = customMsg.replace(/\{hora\}/gi, timeStr);
@@ -86,7 +87,7 @@ export function buildWhatsAppMessage({
     return customMsg;
   }
 
-  let defaultMsg = `Olá, *${appointment.clientName}*! ✅\n\nSeu agendamento no *${salonName}* foi *CONFIRMADO*!\n\n` +
+  let defaultMsg = `Olá, *${clientName}*! ✅\n\nSeu agendamento no *${salonName}* foi *CONFIRMADO*!\n\n` +
     `📌 *Serviço:* ${serviceName}\n` +
     `📅 *Data:* ${dateFormatted} às ${timeStr}\n` +
     `👤 *Profissional:* ${proName}\n` +

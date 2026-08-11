@@ -452,13 +452,18 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     // Handle final submission
   const handleConfirmBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientName || !clientPhone || !currentService || !selectedDate || !selectedTime) {
+    const cleanClientName = clientName.trim();
+    const cleanClientPhone = clientPhone.trim();
+    const cleanClientEmail = clientEmail ? clientEmail.trim() : undefined;
+    const cleanClientNotes = clientNotes ? clientNotes.trim() : undefined;
+
+    if (!cleanClientName || !cleanClientPhone || !currentService || !selectedDate || !selectedTime) {
       alert('Por favor, preencha todos os campos obrigatórios.');
       return;
     }
 
     if (appliedPromo) {
-      if (checkIfPromotionAlreadyUsed(appliedPromo, clientPhone)) {
+      if (checkIfPromotionAlreadyUsed(appliedPromo, cleanClientPhone)) {
         alert('Você já atingiu o limite de usos para esta promoção.');
         return;
       }
@@ -482,9 +487,9 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
 
     const newApt: Appointment = {
       id: 'apt-' + Date.now(),
-      clientName,
-      clientPhone,
-      clientEmail,
+      clientName: cleanClientName,
+      clientPhone: cleanClientPhone,
+      clientEmail: cleanClientEmail,
       serviceId: currentService.id,
       professionalId: finalProId,
       date: selectedDate,
@@ -499,7 +504,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
           : (appliedHappyHour ? (appliedHappyHour.code || appliedHappyHour.title) : undefined)),
       discountAmount: discountAmount > 0 ? discountAmount : undefined,
       status: 'scheduled',
-      notes: clientNotes,
+      notes: cleanClientNotes,
       createdAt: new Date().toISOString()
     };
 
@@ -544,12 +549,25 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
     return `https://wa.me/${formattedPhone}?text=${encoded}`;
   };
 
+  const isLight = salonConfig?.theme?.mode === 'light';
+
+  // Dynamic theme-aware classes
+  const tCard = isLight ? 'bg-white border-slate-200/80 shadow-md text-slate-900' : 'bg-slate-800/90 border-slate-700/80 shadow-2xl text-slate-100';
+  const tCardHeader = isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-850 border-slate-700';
+  const tBorder = isLight ? 'border-slate-200' : 'border-slate-700/60';
+  const tTextPrimary = isLight ? 'text-slate-900' : 'text-white';
+  const tTextSecondary = isLight ? 'text-slate-600' : 'text-slate-300';
+  const tTextMuted = isLight ? 'text-slate-500' : 'text-slate-400';
+  const tBgSec = isLight ? 'bg-slate-100/80' : 'bg-slate-900/60';
+  const tInput = isLight ? 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white' : 'bg-slate-900 border-slate-700 text-white placeholder-slate-500';
+  const tModal = isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100';
+
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 py-6 px-4 sm:px-6 lg:px-8 font-sans">
+    <div className={`min-h-screen py-6 px-4 sm:px-6 lg:px-8 font-sans ${isLight ? 'bg-slate-50 text-slate-900' : 'bg-slate-900 text-slate-100'}`}>
       <div className="max-w-3xl mx-auto space-y-6">
         {onBackToAdmin && (
-          <div className="flex items-center justify-between bg-slate-800/60 px-4 py-2 rounded-2xl border border-slate-700/60 text-xs text-slate-400">
-            <span className="flex items-center gap-1.5 text-amber-300 font-medium">
+          <div className={`flex items-center justify-between px-4 py-2 rounded-2xl border text-xs ${isLight ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-slate-800/60 border-slate-700/60 text-slate-400'}`}>
+            <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-300 font-medium">
               <Sparkles className="w-3.5 h-3.5" />
               Você está na visão pública do cliente
             </span>
@@ -563,7 +581,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
         )}
 
         {/* Salon Header Card */}
-        <div className="bg-slate-800/90 rounded-3xl p-6 border border-slate-700/80 shadow-2xl relative overflow-hidden">
+        <div className={`rounded-3xl p-6 border relative overflow-hidden ${tCard}`}>
           <div className="absolute top-0 right-0 -mt-8 -mr-8 w-40 h-40 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
           <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
             <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-bold shadow-lg shadow-amber-500/20 shrink-0">
@@ -578,23 +596,23 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               )}
             </div>
             <div>
-              <span className="inline-flex items-center gap-1.5 bg-amber-500/20 text-amber-300 text-xs px-3 py-1 rounded-full border border-amber-500/30 font-semibold mb-2">
+              <span className="inline-flex items-center gap-1.5 bg-amber-500/20 text-amber-600 dark:text-amber-300 text-xs px-3 py-1 rounded-full border border-amber-500/30 font-semibold mb-2">
                 <Sparkles className="w-3.5 h-3.5" />
                 Agendamento Online via Marcaí
               </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              <h1 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${tTextPrimary}`}>
                 {salonConfig?.name || 'Salão de Beleza'}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1">
+              <p className={`text-xs sm:text-sm mt-1 ${tTextSecondary}`}>
                 {salonConfig?.slogan}
               </p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-3 text-xs text-slate-400">
+              <div className={`flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-3 text-xs ${tTextMuted}`}>
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                  <MapPin className="w-3.5 h-3.5 text-amber-500" />
                   {salonConfig?.address || 'Endereço não informado'}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5 text-amber-400" />
+                  <Phone className="w-3.5 h-3.5 text-amber-500" />
                   {salonConfig.phone}
                 </span>
               </div>
@@ -606,9 +624,13 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
         <div className={`grid ${!isStandalone ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
           <button
             onClick={() => setShowMyAppointmentsModal(true)}
-            className="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-750 text-amber-300 p-3.5 rounded-2xl border border-amber-500/30 font-bold text-xs shadow-xl transition-all"
+            className={`flex items-center justify-center gap-2 p-3.5 rounded-2xl font-bold text-xs shadow-xl transition-all ${
+              isLight 
+                ? 'bg-white hover:bg-slate-50 text-amber-600 border border-amber-500/30 shadow' 
+                : 'bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30'
+            }`}
           >
-            <Calendar className="w-4 h-4 text-amber-400" />
+            <Calendar className="w-4 h-4 text-amber-500" />
             Ver Meus Agendamentos
           </button>
           {!isStandalone && (
@@ -624,14 +646,14 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* Progress Step Bar */}
         {step < 5 && (
-          <div className="bg-slate-800/60 p-4 rounded-2xl border border-slate-700/60">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-400 mb-2">
-              <span className={step >= 1 ? 'text-amber-400' : ''}>1. Serviço</span>
-              <span className={step >= 2 ? 'text-amber-400' : ''}>2. Profissional</span>
-              <span className={step >= 3 ? 'text-amber-400' : ''}>3. Data e Hora</span>
-              <span className={step >= 4 ? 'text-amber-400' : ''}>4. Seus Dados</span>
+          <div className={`p-4 rounded-2xl border ${isLight ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-800/60 border-slate-700/60'}`}>
+            <div className={`flex items-center justify-between text-xs font-semibold mb-2 ${tTextMuted}`}>
+              <span className={step >= 1 ? 'text-amber-500 font-bold' : ''}>1. Serviço</span>
+              <span className={step >= 2 ? 'text-amber-500 font-bold' : ''}>2. Profissional</span>
+              <span className={step >= 3 ? 'text-amber-500 font-bold' : ''}>3. Data e Hora</span>
+              <span className={step >= 4 ? 'text-amber-500 font-bold' : ''}>4. Seus Dados</span>
             </div>
-            <div className="w-full bg-slate-700 h-2 rounded-full overflow-hidden">
+            <div className={`w-full h-2 rounded-full overflow-hidden ${isLight ? 'bg-slate-200' : 'bg-slate-700'}`}>
               <div
                 className="bg-gradient-to-r from-amber-500 to-amber-300 h-full transition-all duration-300"
                 style={{ width: `${(step / 4) * 100}%` }}
@@ -642,22 +664,22 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 1: SELECT SERVICE */}
         {step === 1 && (
-          <div className="bg-slate-800/90 rounded-3xl p-6 border border-slate-700 shadow-xl space-y-6">
+          <div className={`rounded-3xl p-6 border ${tCard} space-y-6`}>
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Scissors className="w-5 h-5 text-amber-400" />
+                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
+                  <Scissors className="w-5 h-5 text-amber-500" />
                   Escolha o Serviço
                 </h2>
                 {preSelectedProId && currentPro ? (
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className={`text-xs mt-1 ${tTextMuted}`}>
                     Profissional pré-selecionado:{' '}
-                    <span className="text-amber-300 font-semibold">
+                    <span className="text-amber-500 font-semibold">
                       {currentPro.name}
                     </span>
                   </p>
                 ) : (
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className={`text-xs mt-1 ${tTextMuted}`}>
                     Selecione o serviço desejado para o agendamento
                   </p>
                 )}
@@ -672,7 +694,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   selectedCategory === 'todos'
                     ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
+                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 Todos os Serviços
@@ -683,7 +705,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   selectedCategory === 'cabelo'
                     ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
+                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 Cabelo
@@ -694,7 +716,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   selectedCategory === 'barba'
                     ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
+                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 Barba
@@ -705,7 +727,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   selectedCategory === 'unhas'
                     ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
+                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
                 }`}
               >
                 Unhas / Manicure
@@ -715,8 +737,8 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             {/* Services List */}
             <div className="space-y-3">
               {filteredServices.length === 0 ? (
-                <div className="text-center py-8 bg-slate-800 rounded-2xl border border-slate-700">
-                  <p className="text-sm text-slate-400">
+                <div className={`text-center py-8 rounded-2xl border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
+                  <p className="text-sm">
                     Nenhum serviço encontrado para este filtro.
                   </p>
                 </div>
@@ -734,21 +756,23 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     }}
                     className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-4 ${
                       selectedServiceId === srv.id
-                        ? 'border-amber-400 bg-amber-500/10'
-                        : 'border-slate-700 bg-slate-800/80 hover:border-slate-600'
+                        ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
+                        : isLight 
+                          ? 'border-slate-200 bg-slate-50/50 hover:bg-slate-100' 
+                          : 'border-slate-700 bg-slate-800/80 hover:border-slate-600'
                     }`}
                   >
                     <div className="space-y-1">
-                      <h3 className="font-bold text-white text-sm">{srv.name}</h3>
-                      <p className="text-xs text-slate-300">{srv.description}</p>
-                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                        <Clock className="w-3 h-3 text-amber-400" />
+                      <h3 className={`font-bold text-sm ${tTextPrimary}`}>{srv.name}</h3>
+                      <p className={`text-xs ${tTextSecondary}`}>{srv.description}</p>
+                      <span className={`inline-flex items-center gap-1 text-[11px] ${tTextMuted}`}>
+                        <Clock className="w-3 h-3 text-amber-500" />
                         Duração est.: {srv.durationMinutes} min
                       </span>
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-lg font-extrabold text-amber-400 block">
+                      <span className="text-lg font-extrabold text-amber-600 dark:text-amber-400 block">
                         {formatCurrency(srv.price)}
                       </span>
                       <button className="mt-2 bg-amber-500 text-slate-950 font-bold text-xs px-3 py-1 rounded-lg">
@@ -764,16 +788,16 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 2: SELECT PROFESSIONAL */}
         {step === 2 && (
-          <div className="bg-slate-800/90 rounded-3xl p-6 border border-slate-700 shadow-xl space-y-6">
+          <div className={`rounded-3xl p-6 border ${tCard} space-y-6`}>
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <User className="w-5 h-5 text-amber-400" />
+                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
+                  <User className="w-5 h-5 text-amber-500" />
                   Escolha o Profissional
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${tTextMuted}`}>
                   Serviço selecionado:{' '}
-                  <span className="text-amber-300 font-semibold">
+                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
                     {currentService?.name}
                   </span>
                 </p>
@@ -782,7 +806,11 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="text-xs text-slate-400 hover:text-white flex items-center gap-1 bg-slate-700/50 px-3 py-1.5 rounded-xl border border-slate-600 font-semibold"
+                className={`text-xs flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+                  isLight 
+                    ? 'bg-slate-100 border border-slate-200 text-slate-600 hover:bg-slate-200' 
+                    : 'text-slate-400 hover:text-white bg-slate-700/50 border border-slate-600'
+                }`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Trocar Serviço
@@ -798,16 +826,20 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 }}
                 className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center gap-4 ${
                   selectedProId === 'any'
-                    ? 'border-amber-400 bg-amber-500/10'
-                    : 'border-slate-700 bg-slate-800 hover:border-slate-600'
+                    ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
+                    : isLight 
+                      ? 'border-slate-200 bg-slate-50/50 hover:bg-slate-100' 
+                      : 'border-slate-700 bg-slate-800 hover:border-slate-600'
                 }`}
               >
-                <div className="w-14 h-14 rounded-full bg-slate-700 flex items-center justify-center text-amber-400 font-bold shrink-0">
+                <div className={`w-14 h-14 rounded-full flex items-center justify-center font-bold shrink-0 ${
+                  isLight ? 'bg-amber-100 text-amber-600' : 'bg-slate-700 text-amber-400'
+                }`}>
                   <Scissors className="w-7 h-7" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-white text-sm">Qualquer Profissional</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <h3 className={`font-bold text-sm ${tTextPrimary}`}>Qualquer Profissional</h3>
+                  <p className={`text-xs mt-0.5 ${tTextMuted}`}>
                     O horário mais próximo disponível para você
                   </p>
                 </div>
@@ -823,27 +855,33 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   }}
                   className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center gap-4 ${
                     selectedProId === pro.id
-                      ? 'border-amber-400 bg-amber-500/10'
-                      : 'border-slate-700 bg-slate-800 hover:border-slate-600'
+                      ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
+                      : isLight 
+                        ? 'border-slate-200 bg-slate-50/50 hover:bg-slate-100' 
+                        : 'border-slate-700 bg-slate-800 hover:border-slate-600'
                   }`}
                 >
                   {pro.avatar ? (
                     <img
                       src={pro.avatar}
                       alt={pro.name}
-                      className="w-14 h-14 rounded-full object-cover border-2 border-slate-700 shrink-0"
+                      className={`w-14 h-14 rounded-full object-cover shrink-0 border-2 ${
+                        isLight ? 'border-slate-200' : 'border-slate-700'
+                      }`}
                     />
                   ) : (
-                    <div className="w-14 h-14 rounded-full bg-amber-500/20 text-amber-300 font-bold text-lg flex items-center justify-center border-2 border-slate-700 shrink-0">
+                    <div className={`w-14 h-14 rounded-full font-bold text-lg flex items-center justify-center shrink-0 border-2 ${
+                      isLight ? 'bg-amber-100 text-amber-650 border-slate-200' : 'bg-amber-500/20 text-amber-300 border-slate-700'
+                    }`}>
                       {pro.name?.charAt(0) || 'P'}
                     </div>
                   )}
                   <div>
-                    <h3 className="font-bold text-white text-sm">{pro.name}</h3>
-                    <span className="text-[11px] text-amber-400 font-medium block">
+                    <h3 className={`font-bold text-sm ${tTextPrimary}`}>{pro.name}</h3>
+                    <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium block">
                       {pro.role}
                     </span>
-                    <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
+                    <p className={`text-[11px] line-clamp-1 mt-0.5 ${tTextMuted}`}>
                       {pro.bio}
                     </p>
                   </div>
@@ -855,20 +893,20 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 3: SELECT DATE & TIME */}
         {step === 3 && (
-          <div className="bg-slate-800/90 rounded-3xl p-6 border border-slate-700 shadow-xl space-y-6">
+          <div className={`rounded-3xl p-6 border ${tCard} space-y-6`}>
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-amber-400" />
+                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
+                  <Calendar className="w-5 h-5 text-amber-500" />
                   Escolha Data e Horário
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${tTextMuted}`}>
                   Serviço:{' '}
-                  <span className="text-amber-300 font-semibold">
+                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
                     {currentService?.name}
                   </span>{' '}
                   ({currentService?.durationMinutes} min) • Profissional:{' '}
-                  <span className="text-amber-300 font-semibold">
+                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
                     {selectedProId === 'any' ? 'Qualquer Disponível' : currentPro?.name}
                   </span>
                 </p>
@@ -883,7 +921,11 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     setStep(2);
                   }
                 }}
-                className="text-xs text-slate-400 hover:text-white flex items-center gap-1 bg-slate-700/50 px-3 py-1.5 rounded-xl border border-slate-600 font-semibold"
+                className={`text-xs flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+                  isLight 
+                    ? 'bg-slate-100 border border-slate-200 text-slate-600 hover:bg-slate-200' 
+                    : 'text-slate-400 hover:text-white bg-slate-700/50 border border-slate-600'
+                }`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 {preSelectedProId ? 'Trocar Serviço' : 'Trocar Profissional'}
@@ -892,7 +934,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
             {/* Date Picker Input */}
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-300">
+              <label className={`block text-xs font-semibold ${tTextSecondary}`}>
                 Selecione o Dia de Atendimento:
               </label>
               <input
@@ -903,18 +945,18 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   setSelectedDate(e.target.value);
                   setSelectedTime('');
                 }}
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-amber-400 text-sm"
+                className={`w-full border rounded-xl px-4 py-3 focus:outline-none focus:border-amber-500 text-sm ${tInput}`}
               />
             </div>
 
             {/* Available Time Slot Grid */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-amber-400" />
+                <span className={`text-xs font-semibold flex items-center gap-1.5 ${tTextSecondary}`}>
+                  <Clock className="w-4 h-4 text-amber-500" />
                   Horários Livres em {formatDateBR(selectedDate)}:
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className={`text-[11px] ${tTextMuted}`}>
                   {availableSlots.length} horários disponíveis
                 </span>
               </div>
@@ -927,14 +969,14 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   if (timeOff.isTimeOff) {
                     return (
                       <div className="p-6 bg-amber-500/10 rounded-2xl border border-amber-500/30 text-center">
-                        <Info className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                        <p className="text-sm font-bold text-amber-300">
+                        <Info className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+                        <p className="text-sm font-bold text-amber-600 dark:text-amber-300">
                           {currentPro ? currentPro.name : 'O profissional'} está indisponível nesta data.
                         </p>
-                        <p className="text-xs text-slate-300 mt-1">
-                          Motivo: <span className="font-semibold text-amber-400">{timeOff.period?.reason || 'Férias / Folga'}</span>
+                        <p className={`text-xs mt-1 ${tTextSecondary}`}>
+                          Motivo: <span className="font-semibold text-amber-600 dark:text-amber-400">{timeOff.period?.reason || 'Férias / Folga'}</span>
                         </p>
-                        <p className="text-[11px] text-slate-400 mt-2">
+                        <p className={`text-[11px] mt-2 ${tTextMuted}`}>
                           Por favor, selecione outro dia no calendário acima.
                         </p>
                       </div>
@@ -944,14 +986,14 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   if (holiday) {
                     return (
                       <div className="p-6 bg-rose-500/10 rounded-2xl border border-rose-500/30 text-center">
-                        <Info className="w-8 h-8 text-rose-400 mx-auto mb-2" />
-                        <p className="text-sm font-bold text-rose-300">
+                        <Info className="w-8 h-8 text-rose-500 mx-auto mb-2" />
+                        <p className="text-sm font-bold text-rose-600 dark:text-rose-300">
                           {holiday.name} ({formatDateBR(selectedDate)})
                         </p>
-                        <p className="text-xs text-slate-300 mt-1">
+                        <p className={`text-xs mt-1 ${tTextSecondary}`}>
                           Não haverá atendimento neste feriado para o profissional selecionado.
                         </p>
-                        <p className="text-[11px] text-slate-400 mt-2">
+                        <p className={`text-[11px] mt-2 ${tTextMuted}`}>
                           Por favor, escolha outro dia ou selecione outro profissional.
                         </p>
                       </div>
@@ -959,12 +1001,12 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   }
 
                   return (
-                    <div className="p-6 bg-slate-900/60 rounded-2xl border border-slate-700 text-center">
-                      <Info className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                      <p className="text-sm font-semibold text-slate-300">
+                    <div className={`p-6 rounded-2xl border text-center ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/60 border-slate-700'}`}>
+                      <Info className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+                      <p className={`text-sm font-semibold ${tTextSecondary}`}>
                         Sem horários livres para esta data.
                       </p>
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className={`text-xs mt-1 ${tTextMuted}`}>
                         Por favor, escolha outro dia ou tente outro profissional.
                       </p>
                     </div>
@@ -978,8 +1020,10 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                       onClick={() => setSelectedTime(slot)}
                       className={`py-2.5 px-2 rounded-xl text-xs font-bold transition-all border ${
                         selectedTime === slot
-                          ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md scale-105'
-                          : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-slate-500'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105'
+                          : isLight 
+                            ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:text-amber-500' 
+                            : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-slate-500'
                       }`}
                     >
                       {slot}
@@ -1008,15 +1052,15 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
         {step === 4 && (
           <form
             onSubmit={handleConfirmBooking}
-            className="bg-slate-800/90 rounded-3xl p-6 border border-slate-700 shadow-xl space-y-6"
+            className={`rounded-3xl p-6 border ${tCard} space-y-6`}
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <User className="w-5 h-5 text-amber-400" />
+                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
+                  <User className="w-5 h-5 text-amber-500" />
                   Seus Dados para Agendamento
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${tTextMuted}`}>
                   Finalize seu agendamento informando seu nome e contato
                 </p>
               </div>
@@ -1024,7 +1068,11 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="text-xs text-slate-400 hover:text-white flex items-center gap-1 bg-slate-700/50 px-3 py-1.5 rounded-xl border border-slate-600"
+                className={`text-xs flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+                  isLight 
+                    ? 'bg-slate-100 border border-slate-200 text-slate-600 hover:bg-slate-200' 
+                    : 'text-slate-400 hover:text-white bg-slate-700/50 border border-slate-600'
+                }`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Trocar Horário
@@ -1032,41 +1080,41 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             </div>
 
             {/* Booking Summary Card */}
-            <div className="bg-slate-900/80 p-4 rounded-2xl border border-slate-700 space-y-2 text-xs">
-              <div className="flex justify-between text-slate-300">
-                <span className="text-slate-400">Serviço:</span>
-                <span className="font-bold text-white">{currentService?.name}</span>
+            <div className={`p-4 rounded-2xl border space-y-2 text-xs ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/80 border-slate-700'}`}>
+              <div className={`flex justify-between ${tTextSecondary}`}>
+                <span className={tTextMuted}>Serviço:</span>
+                <span className={`font-bold ${tTextPrimary}`}>{currentService?.name}</span>
               </div>
-              <div className="flex justify-between text-slate-300">
-                <span className="text-slate-400">Profissional:</span>
-                <span className="font-bold text-amber-300">
+              <div className={`flex justify-between ${tTextSecondary}`}>
+                <span className={tTextMuted}>Profissional:</span>
+                <span className="font-bold text-amber-600 dark:text-amber-300">
                   {targetProForSlots?.name || 'Salão'}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-300">
-                <span className="text-slate-400">Data e Hora:</span>
-                <span className="font-bold text-white">
+              <div className={`flex justify-between ${tTextSecondary}`}>
+                <span className={tTextMuted}>Data e Hora:</span>
+                <span className={`font-bold ${tTextPrimary}`}>
                   {formatDateBR(selectedDate)} às {selectedTime}
                 </span>
               </div>
-              <div className="flex justify-between text-slate-300 pt-2 border-t border-slate-800 font-bold text-sm">
-                <span className="text-slate-300">Valor Total:</span>
+              <div className={`flex justify-between pt-2 border-t font-bold text-sm ${isLight ? 'border-slate-200 text-slate-800' : 'border-slate-800 text-slate-300'}`}>
+                <span>Valor Total:</span>
                 <div>
                   {discountAmount > 0 && (
-                    <span className="text-slate-400 line-through mr-2 text-xs">
+                    <span className={`${tTextMuted} line-through mr-2 text-xs`}>
                       {formatCurrency(currentService?.price || 0)}
                     </span>
                   )}
-                  <span className="text-amber-400">{formatCurrency(finalPrice)}</span>
+                  <span className="text-amber-600 dark:text-amber-400">{formatCurrency(finalPrice)}</span>
                 </div>
               </div>
               {appliedHappyHour && (
-                <div className="bg-amber-400/10 border border-amber-400/20 p-2.5 rounded-xl flex flex-col gap-0.5 mt-1 animate-pulse">
-                  <span className="font-bold text-amber-400 flex items-center gap-1">
+                <div className="bg-amber-450/10 border border-amber-450/20 p-2.5 rounded-xl flex flex-col gap-0.5 mt-1 animate-pulse">
+                  <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" />
                     Happy Hour Ativo!
                   </span>
-                  <span className="text-slate-400 text-[10px] leading-relaxed">
+                  <span className={`${tTextMuted} text-[10px] leading-relaxed`}>
                     Desconto automático aplicado para este dia e horário! ({appliedHappyHour.title})
                   </span>
                 </div>
@@ -1074,10 +1122,10 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             </div>
 
             {/* Cupom / Código Promocional Section */}
-            <div className="bg-slate-900/60 p-4 rounded-2xl border border-slate-700/80 space-y-3">
+            <div className={`p-4 rounded-2xl border space-y-3 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/60 border-slate-700/80'}`}>
               <div className="flex items-center gap-1.5">
-                <Tag className="w-4 h-4 text-amber-400" />
-                <span className="text-xs font-bold text-white">Tem um Cupom de Desconto?</span>
+                <Tag className="w-4 h-4 text-amber-500" />
+                <span className={`text-xs font-bold ${tTextPrimary}`}>Tem um Cupom de Desconto?</span>
               </div>
               
               <div className="flex gap-2">
@@ -1086,25 +1134,25 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   placeholder="Digite o código (Ex: BEMVINDO15)"
-                  className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-amber-400 uppercase font-semibold"
+                  className={`flex-1 border rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500 uppercase font-semibold ${tInput}`}
                 />
                 <button
                   type="button"
                   onClick={() => applyCouponCode(couponInput)}
-                  className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs transition-colors"
+                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-xl text-xs transition-colors"
                 >
                   Aplicar
                 </button>
               </div>
 
               {promoError && (
-                <p className="text-[10px] text-red-400 font-medium flex items-center gap-1">
+                <p className="text-[10px] text-red-500 font-medium flex items-center gap-1">
                   <XCircle className="w-3 h-3 animate-bounce" /> {promoError}
                 </p>
               )}
 
               {promoMessage && (
-                <p className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">
+                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                   <Sparkles className="w-3 h-3 animate-pulse" /> {promoMessage}
                 </p>
               )}
@@ -1112,8 +1160,8 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               {appliedPromo && (
                 <div className="bg-emerald-500/10 border border-emerald-500/20 p-2.5 rounded-xl flex items-center justify-between text-[11px]">
                   <div className="pr-4">
-                    <span className="font-bold text-emerald-400">{appliedPromo.code || appliedPromo.title}</span>
-                    <span className="text-slate-400 block mt-0.5 text-[10px] leading-relaxed">{appliedPromo.description}</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">{appliedPromo.code || appliedPromo.title}</span>
+                    <span className={`${tTextMuted} block mt-0.5 text-[10px] leading-relaxed`}>{appliedPromo.description}</span>
                   </div>
                   <button
                     type="button"
@@ -1133,7 +1181,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             {/* Form Inputs */}
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className={`block text-xs font-semibold mb-1 ${tTextSecondary}`}>
                   Seu Nome Completo *
                 </label>
                 <input
@@ -1141,13 +1189,14 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   required
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
+                  onBlur={() => setClientName((prev) => prev.trim())}
                   placeholder="Ex: João da Silva"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400"
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 ${tInput}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className={`block text-xs font-semibold mb-1 ${tTextSecondary}`}>
                   Telefone / WhatsApp *
                 </label>
                 <input
@@ -1156,7 +1205,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   value={clientPhone}
                   onChange={(e) => setClientPhone(formatPhone(e.target.value))}
                   placeholder="Ex: (11) 99999-8888"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400"
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 ${tInput}`}
                 />
               </div>
 
@@ -1205,20 +1254,20 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                         (apt) =>
                           apt.status === 'completed' &&
                           (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone
-                      ).length;
-                      return Math.max(databaseVisits, apptCount);
+                       ).length;
+                       return Math.max(databaseVisits, apptCount);
                     })()}
                     loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
-                    theme="dark"
+                    theme={isLight ? 'light' : 'dark'}
                   />
-                  <p className="text-[10px] text-slate-400 mt-2 text-center px-2">
+                  <p className={`text-[10px] mt-2 text-center px-2 ${tTextMuted}`}>
                     * O selo desta visita será adicionado automaticamente após a conclusão do atendimento no salão.
                   </p>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className={`block text-xs font-semibold mb-1 ${tTextSecondary}`}>
                   E-mail (opcional)
                 </label>
                 <input
@@ -1226,12 +1275,12 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   value={clientEmail}
                   onChange={(e) => setClientEmail(e.target.value)}
                   placeholder="joao@email.com"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400"
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 ${tInput}`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className={`block text-xs font-semibold mb-1 ${tTextSecondary}`}>
                   Observações ou preferências
                 </label>
                 <textarea
@@ -1239,7 +1288,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   value={clientNotes}
                   onChange={(e) => setClientNotes(e.target.value)}
                   placeholder="Alguma observação especial para o seu atendimento..."
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400 resize-none"
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 resize-none ${tInput}`}
                 />
               </div>
             </div>
@@ -1256,58 +1305,64 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 5: BOOKING CONFIRMED */}
         {step === 5 && createdApt && (
-          <div className="bg-slate-800/90 rounded-3xl p-8 border border-emerald-500/50 shadow-2xl text-center space-y-6">
-            <div className="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto border border-emerald-500/40">
+          <div className={`rounded-3xl p-8 border border-emerald-500/50 shadow-2xl text-center space-y-6 ${tCard}`}>
+            <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto border ${
+              isLight ? 'bg-emerald-100 text-emerald-600 border-emerald-200' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+            }`}>
               <CheckCircle className="w-10 h-10" />
             </div>
 
             <div>
-              <span className="bg-emerald-500/20 text-emerald-300 text-xs px-3 py-1 rounded-full border border-emerald-500/30 font-semibold">
+              <span className={`text-xs px-3 py-1 rounded-full border font-semibold ${
+                isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+              }`}>
                 Agendamento Concluído!
               </span>
-              <h2 className="text-2xl font-bold text-white mt-3">
+              <h2 className={`text-2xl font-bold mt-3 ${tTextPrimary}`}>
                 Obrigado, {createdApt.clientName}!
               </h2>
-              <p className="text-xs text-slate-300 mt-1">
+              <p className={`text-xs mt-1 ${tTextSecondary}`}>
                 Seu horário está reservado e aguardando você no salão.
               </p>
             </div>
 
             {/* Summary Box */}
-            <div className="bg-slate-900 p-5 rounded-2xl border border-slate-700 text-left space-y-2 text-xs">
+            <div className={`p-5 rounded-2xl border text-left space-y-2 text-xs ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-700'}`}>
               <div className="flex justify-between">
-                <span className="text-slate-400">Serviço:</span>
-                <span className="font-bold text-white">{currentService?.name}</span>
+                <span className={tTextMuted}>Serviço:</span>
+                <span className={`font-bold ${tTextPrimary}`}>{currentService?.name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Profissional:</span>
-                <span className="font-bold text-amber-300">
+                <span className={tTextMuted}>Profissional:</span>
+                <span className="font-bold text-amber-600 dark:text-amber-300">
                   {targetProForSlots?.name}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Data e Horário:</span>
-                <span className="font-bold text-white">
+                <span className={tTextMuted}>Data e Horário:</span>
+                <span className={`font-bold ${tTextPrimary}`}>
                   {formatDateBR(createdApt.date)} às {createdApt.time}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Valor Estimado:</span>
-                <span className="font-bold text-emerald-400">{formatCurrency(createdApt.price)}</span>
+                <span className={tTextMuted}>Valor Estimado:</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(createdApt.price)}</span>
               </div>
             </div>
 
             {/* Security & Reminders Info Box */}
-            <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-4 text-left space-y-2">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className={`rounded-2xl p-4 text-left space-y-2 border ${
+              isLight ? 'bg-emerald-50 border-emerald-200/65 text-emerald-900' : 'bg-emerald-950/40 border-emerald-500/30'
+            }`}>
+              <div className={`flex items-center gap-2 font-bold text-xs ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
+                <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>Agendamento Salvo com Sucesso!</span>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className={`text-xs leading-relaxed ${isLight ? 'text-emerald-800' : 'text-slate-300'}`}>
                 Seu horário está garantido em nosso sistema. Para sua maior tranquilidade e segurança, programamos lembretes automáticos do seu compromisso para <strong>24 horas</strong> e <strong>1 hora</strong> antes do atendimento.
               </p>
-              <div className="flex items-center gap-2 pt-1 text-[11px] text-amber-300 font-semibold">
-                <Bell className="w-3.5 h-3.5 text-amber-400 shrink-0 animate-bounce" />
+              <div className={`flex items-center gap-2 pt-1 text-[11px] font-semibold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
+                <Bell className="w-3.5 h-3.5 shrink-0 animate-bounce text-amber-500" />
                 <span>Lembretes pré-configurados: 24h e 1h antes do horário</span>
               </div>
             </div>
@@ -1315,13 +1370,13 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
             {/* Calendar Buttons */}
             {createdApt && currentService && (
-              <div className="bg-slate-900 p-4 rounded-2xl border border-slate-700 space-y-2.5 text-left">
+              <div className={`p-4 rounded-2xl border space-y-2.5 text-left ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900 border-slate-700'}`}>
                 <div>
-                  <p className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-amber-400" />
+                  <p className={`text-xs font-bold flex items-center gap-1.5 ${tTextPrimary}`}>
+                    <Calendar className="w-4 h-4 text-amber-500" />
                     Salvar na sua agenda pessoal:
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className={`text-[11px] mt-0.5 ${tTextMuted}`}>
                     Adicione ao Google Agenda ou Apple/Celular com os lembretes de 24h e 1h já incluídos:
                   </p>
                 </div>
@@ -1352,9 +1407,11 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                       durationMinutes: createdApt.durationMinutes || currentService.durationMinutes || 60
                     })}
                     download={`agendamento-${createdApt.date}.ics`}
-                    className="bg-slate-700 hover:bg-slate-600 text-slate-100 font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
+                    className={`font-bold py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm ${
+                      isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-350' : 'bg-slate-700 hover:bg-slate-600 text-slate-100'
+                    }`}
                   >
-                    <Download className="w-4 h-4 text-amber-400" />
+                    <Download className="w-4 h-4 text-amber-500" />
                     Calendário do Celular (.ics)
                   </a>
                 </div>
@@ -1392,26 +1449,28 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
       {/* MEUS AGENDAMENTOS MODAL */}
       {showMyAppointmentsModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[calc(100vh-2rem)] sm:max-h-[90vh] overflow-y-auto my-auto flex flex-col">
+          <div className={`border rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[calc(100vh-2rem)] sm:max-h-[90vh] overflow-y-auto my-auto flex flex-col ${tCard}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-amber-400" />
-                <h3 className="text-lg font-bold text-white">Meus Agendamentos</h3>
+                <Calendar className="w-5 h-5 text-amber-500" />
+                <h3 className={`text-lg font-bold ${tTextPrimary}`}>Meus Agendamentos</h3>
               </div>
               <button
                 onClick={() => setShowMyAppointmentsModal(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-xl bg-slate-800"
+                className={`p-1 rounded-xl transition-colors ${
+                  isLight ? 'text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200' : 'text-slate-400 hover:text-white bg-slate-800'
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-300">
+            <p className={`text-xs ${tTextSecondary}`}>
               Digite o número do seu celular para consultar todos os seus agendamentos neste salão.
             </p>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className={`block text-xs font-semibold mb-1 ${tTextSecondary}`}>
                 Celular / WhatsApp
               </label>
               <div className="relative">
@@ -1424,9 +1483,9 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     localStorage.setItem('marcat_client_phone', masked);
                   }}
                   placeholder="(00) 00000-0000"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-amber-400"
+                  className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 ${tInput}`}
                 />
-                <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5 pointer-events-none" />
+                <Search className={`w-4 h-4 absolute right-3.5 top-3.5 pointer-events-none ${tTextMuted}`} />
               </div>
             </div>
 
@@ -1452,18 +1511,20 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     return Math.max(databaseVisits, apptCount);
                   })()}
                   loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
-                  theme="dark"
+                  theme={isLight ? 'light' : 'dark'}
                 />
               </div>
             )}
 
             <div className="space-y-3 pt-2">
               {searchPhone.replace(/\D/g, '').length < 4 ? (
-                <div className="text-center py-8 text-slate-500 text-xs">
+                <div className={`text-center py-8 text-xs ${tTextMuted}`}>
                   Digite seu número de telefone para buscar os agendamentos.
                 </div>
               ) : myAppointments.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 text-xs bg-slate-800/50 rounded-2xl border border-slate-800">
+                <div className={`text-center py-8 text-xs rounded-2xl border ${
+                  isLight ? 'bg-slate-50 border-slate-205 text-slate-500' : 'bg-slate-800/50 border-slate-800 text-slate-400'
+                }`}>
                   Nenhum agendamento encontrado para este número.
                 </div>
               ) : (
@@ -1475,29 +1536,31 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   return (
                     <div
                       key={apt.id}
-                      className="bg-slate-800 p-4 rounded-2xl border border-slate-700 space-y-2 text-xs"
+                      className={`p-4 rounded-2xl border space-y-2 text-xs ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-800 border-slate-700'
+                      }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-white text-sm">{srv?.name || 'Serviço'}</span>
+                        <span className={`font-bold text-sm ${tTextPrimary}`}>{srv?.name || 'Serviço'}</span>
                         <AppointmentStatusBadge status={apt.status} />
                       </div>
 
-                      <div className="text-slate-300 space-y-1">
+                      <div className={`space-y-1 ${tTextSecondary}`}>
                         <p className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                          Data: <strong className="text-white">{formatDateBR(apt.date)}</strong> às <strong className="text-white">{apt.time}</strong>
+                          <Calendar className="w-3.5 h-3.5 text-amber-500" />
+                          Data: <strong className={tTextPrimary}>{formatDateBR(apt.date)}</strong> às <strong className={tTextPrimary}>{apt.time}</strong>
                         </p>
                         {pro && (
                           <p className="flex items-center gap-1.5">
-                            <User className="w-3.5 h-3.5 text-amber-400" />
-                            Profissional: <strong className="text-white">{pro.name}</strong>
+                            <User className="w-3.5 h-3.5 text-amber-500" />
+                            Profissional: <strong className={tTextPrimary}>{pro.name}</strong>
                           </p>
                         )}
                         <div className="flex items-center justify-between pt-1">
-                          <span className="text-emerald-400 font-bold">{formatCurrency(apt.price)}</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{formatCurrency(apt.price)}</span>
                           {apt.promotionCode && apt.promotionCode.toUpperCase().includes('FIDELIDADE') && (
-                            <span className="bg-amber-400/20 text-amber-300 px-2 py-0.5 rounded-md font-bold text-[10px] flex items-center gap-1">
-                              <Gift className="w-3 h-3 text-amber-400 animate-pulse" />
+                            <span className="bg-amber-500/20 text-amber-600 dark:text-amber-350 px-2 py-0.5 rounded-md font-bold text-[10px] flex items-center gap-1">
+                              <Gift className="w-3 h-3 text-amber-500 animate-pulse" />
                               Recompensa Fidelidade!
                             </span>
                           )}
@@ -1508,7 +1571,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                         <div className="pt-2 flex justify-end">
                           <button
                             onClick={() => setCancelApt(apt)}
-                            className="bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 px-3 py-1.5 rounded-xl font-semibold transition-colors flex items-center gap-1"
+                            className="bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 px-3 py-1.5 rounded-xl font-semibold transition-colors flex items-center gap-1"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             Cancelar Agendamento
@@ -1524,7 +1587,9 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             <div className="pt-2">
               <button
                 onClick={() => setShowMyAppointmentsModal(false)}
-                className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 py-3 rounded-xl font-bold transition-all"
+                className={`w-full py-3 rounded-xl font-bold transition-all ${
+                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                }`}
               >
                 Fechar
               </button>
@@ -1536,32 +1601,36 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
       {/* INSTALL PWA MODAL */}
       {showInstallModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+          <div className={`border rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto ${tCard}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Smartphone className="w-5 h-5 text-amber-400" />
-                <h3 className="text-lg font-bold text-white">Instalar App do {salonConfig?.name || 'Salão'}</h3>
+                <Smartphone className="w-5 h-5 text-amber-500" />
+                <h3 className={`text-lg font-bold ${tTextPrimary}`}>Instalar App do {salonConfig?.name || 'Salão'}</h3>
               </div>
               <button
                 onClick={() => setShowInstallModal(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-xl bg-slate-800"
+                className={`p-1 rounded-xl transition-colors ${
+                  isLight ? 'text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200' : 'text-slate-400 hover:text-white bg-slate-800'
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-300">
-              Facilite seus próximos agendamentos no <strong className="text-amber-400 font-extrabold">{salonConfig?.name || 'Salão'}</strong>! Instale nosso aplicativo e tenha acesso rápido diretamente na tela inicial do seu celular ou computador, sem precisar abrir o navegador.
+            <p className={`text-xs ${tTextSecondary}`}>
+              Facilite seus próximos agendamentos no <strong className="text-amber-600 dark:text-amber-400 font-extrabold">{salonConfig?.name || 'Salão'}</strong>! Instale nosso aplicativo e tenha acesso rápido diretamente na tela inicial do seu celular ou computador, sem precisar abrir o navegador.
             </p>
 
-            <div className="bg-slate-800 p-4 rounded-2xl border border-slate-700 space-y-3 text-xs text-slate-300">
-              <p className="font-bold text-amber-300">Como instalar:</p>
+            <div className={`p-4 rounded-2xl border space-y-3 text-xs ${
+              isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-slate-800 border-slate-700 text-slate-300'
+            }`}>
+              <p className="font-bold text-amber-600 dark:text-amber-300">Como instalar:</p>
               <ul className="space-y-2 list-disc pl-4">
                 <li>
-                  <strong>No Android / Chrome:</strong> Toque no menu do navegador (três pontos no canto superior direito) e selecione <strong className="text-white">"Adicionar à tela inicial"</strong> ou <strong className="text-white">"Instalar aplicativo"</strong>.
+                  <strong>No Android / Chrome:</strong> Toque no menu do navegador (três pontos no canto superior direito) e selecione <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>"Adicionar à tela inicial"</strong> ou <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>"Instalar aplicativo"</strong>.
                 </li>
                 <li>
-                  <strong>No iPhone / iPad (Safari):</strong> Toque no ícone de <strong className="text-white">Compartilhar</strong> (quadrado com seta para cima) na barra inferior e selecione <strong className="text-white">"Adicionar à Tela de Início"</strong>.
+                  <strong>No iPhone / iPad (Safari):</strong> Toque no ícone de <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>Compartilhar</strong> (quadrado com seta para cima) na barra inferior e selecione <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>"Adicionar à Tela de Início"</strong>.
                 </li>
                 <li>
                   <strong>No Computador:</strong> Clique no ícone de instalação na barra de endereços do navegador (Chrome/Edge).
@@ -1571,7 +1640,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
             <button
               onClick={() => setShowInstallModal(false)}
-              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 py-3 rounded-xl font-bold transition-all text-xs"
+              className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 py-3 rounded-xl font-bold transition-all text-xs"
             >
               Entendido
             </button>
@@ -1582,21 +1651,23 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
       {/* CUSTOM CANCEL CONFIRMATION MODAL */}
       {cancelApt && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+          <div className={`border rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto ${tCard}`}>
             <div className="space-y-2">
               <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
                 <XCircle className="w-6 h-6 text-rose-500 animate-pulse" />
               </div>
-              <h3 className="text-base font-black text-white">Cancelar Agendamento?</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Deseja realmente cancelar seu agendamento de <strong className="text-white">{services.find(s => s.id === cancelApt.serviceId)?.name || 'serviço'}</strong> no dia <strong className="text-white">{formatDateBR(cancelApt.date)}</strong> às <strong className="text-white">{cancelApt.time}</strong>?
+              <h3 className={`text-base font-black ${tTextPrimary}`}>Cancelar Agendamento?</h3>
+              <p className={`text-xs leading-relaxed ${tTextSecondary}`}>
+                Deseja realmente cancelar seu agendamento de <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white'}>{services.find(s => s.id === cancelApt.serviceId)?.name || 'serviço'}</strong> no dia <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white'}>{formatDateBR(cancelApt.date)}</strong> às <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white'}>{cancelApt.time}</strong>?
               </p>
             </div>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setCancelApt(null)}
-                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl text-xs font-bold transition-all border border-slate-700"
+                className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all border ${
+                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                }`}
               >
                 Não, voltar
               </button>

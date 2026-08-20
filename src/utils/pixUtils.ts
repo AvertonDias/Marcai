@@ -30,6 +30,38 @@ function formatTag(id: string, value: string): string {
   return `${id}${len}${value}`;
 }
 
+export function normalizePixKey(rawKey: string, keyType?: string): string {
+  const key = rawKey.trim();
+  if (!key) return '';
+
+  // If email
+  if (key.includes('@') || keyType === 'email') {
+    return key.toLowerCase().trim();
+  }
+
+  const digitsOnly = key.replace(/\D/g, '');
+
+  // If phone (10 or 11 digits)
+  if (keyType === 'phone' || ((digitsOnly.length === 10 || digitsOnly.length === 11) && !key.includes('-') && !keyType)) {
+    if (key.startsWith('+55')) {
+      return `+${digitsOnly}`;
+    }
+    if (digitsOnly.length >= 10 && digitsOnly.length <= 11) {
+      return `+55${digitsOnly}`;
+    }
+  }
+
+  // If CPF / CNPJ
+  if (keyType === 'cpf' || keyType === 'cnpj' || keyType === 'cpf_cnpj' || digitsOnly.length === 11 || digitsOnly.length === 14) {
+    if (digitsOnly.length === 11 || digitsOnly.length === 14) {
+      return digitsOnly;
+    }
+  }
+
+  // Random key / default
+  return key;
+}
+
 export function generatePixPayload({
   pixKey,
   merchantName,
@@ -43,7 +75,7 @@ export function generatePixPayload({
   amount?: number;
   txid?: string;
 }): string {
-  const cleanKey = pixKey.trim();
+  const cleanKey = normalizePixKey(pixKey);
   const cleanName = sanitizeText(merchantName || 'SALAO DE BELEZA', 25) || 'SALAO DE BELEZA';
   const cleanCity = sanitizeText(merchantCity || 'SAO PAULO', 15) || 'SAO PAULO';
   const cleanTxid = sanitizeText(txid || '***', 25) || '***';
@@ -90,3 +122,4 @@ export async function generatePixQrCodeDataUrl(payload: string): Promise<string>
     return '';
   }
 }
+

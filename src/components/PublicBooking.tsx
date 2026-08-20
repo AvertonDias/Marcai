@@ -23,7 +23,11 @@ import {
   Bell,
   ShieldCheck,
   Tag,
-  Gift
+  Gift,
+  CreditCard,
+  Wallet,
+  Building2,
+  Banknote
 } from 'lucide-react';
 import {
   SalonConfig,
@@ -32,7 +36,8 @@ import {
   Appointment,
   ServiceCategory,
   Promotion,
-  Client
+  Client,
+  PaymentMethod
 } from '../types';
 import { generateGoogleCalendarUrl, generateIcsDataUrl } from '../utils/calendarUtils';
 import {
@@ -49,6 +54,7 @@ import { AppointmentStatusBadge } from './DashboardView';
 import { checkIsTimeOff, checkIsNationalHoliday } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
+import { PixPaymentDisplay } from './PixPaymentDisplay';
 
 interface PublicBookingProps {
   salonConfig: SalonConfig;
@@ -97,6 +103,11 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const [clientPhone, setClientPhone] = useState<string>('');
   const [clientEmail, setClientEmail] = useState<string>('');
   const [clientNotes, setClientNotes] = useState<string>('');
+
+  // Payment Options State
+  const isPixConfigured = Boolean(salonConfig?.pixKey && salonConfig?.pixKey.trim().length > 0);
+  const isPixEnabled = salonConfig?.pixEnabledForBooking !== false && isPixConfigured;
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'pix' | 'in_person'>('pix');
 
   // Coupon / Promotion States
   const [couponInput, setCouponInput] = useState<string>('');
@@ -504,6 +515,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
           : (appliedHappyHour ? (appliedHappyHour.code || appliedHappyHour.title) : undefined)),
       discountAmount: discountAmount > 0 ? discountAmount : undefined,
       status: 'scheduled',
+      paymentMethod: selectedPaymentMethod === 'pix' ? 'pix' : 'cash',
       notes: cleanClientNotes,
       createdAt: new Date().toISOString()
     };
@@ -1291,6 +1303,104 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 resize-none ${tInput}`}
                 />
               </div>
+
+              {/* PAYMENT METHOD SECTION */}
+              <div className={`p-4 rounded-2xl border space-y-3 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/70 border-slate-700/80'}`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Banknote className="w-4 h-4 text-emerald-500" />
+                    <span className={`text-xs font-bold ${tTextPrimary}`}>Como deseja realizar o pagamento?</span>
+                  </div>
+                  {isPixConfigured && (
+                    <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
+                      PIX com QR Code
+                    </span>
+                  )}
+                </div>
+
+                {isPixConfigured ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentMethod('pix')}
+                      className={`p-3 rounded-xl border text-left flex items-start gap-3 transition-all ${
+                        selectedPaymentMethod === 'pix'
+                          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20'
+                          : isLight
+                          ? 'border-slate-200 hover:bg-slate-100/70 text-slate-700'
+                          : 'border-slate-800 hover:bg-slate-800/60 text-slate-300'
+                      }`}
+                    >
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        selectedPaymentMethod === 'pix'
+                          ? 'bg-emerald-500 text-white'
+                          : isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
+                      }`}>
+                        <QrCode className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5 font-bold text-xs">
+                          <span>PIX Instantâneo</span>
+                          <span className="text-[9px] bg-emerald-600 text-white px-1.5 py-0.2 rounded-full font-extrabold uppercase">
+                            Rápido
+                          </span>
+                        </div>
+                        <p className={`text-[11px] mt-0.5 leading-tight ${tTextMuted}`}>
+                          Gere o QR Code e código Copia e Cola para pagar pelo celular
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPaymentMethod('in_person')}
+                      className={`p-3 rounded-xl border text-left flex items-start gap-3 transition-all ${
+                        selectedPaymentMethod === 'in_person'
+                          ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 ring-2 ring-amber-500/20'
+                          : isLight
+                          ? 'border-slate-200 hover:bg-slate-100/70 text-slate-700'
+                          : 'border-slate-800 hover:bg-slate-800/60 text-slate-300'
+                      }`}
+                    >
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        selectedPaymentMethod === 'in_person'
+                          ? 'bg-amber-500 text-slate-950'
+                          : isLight ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
+                      }`}>
+                        <CreditCard className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-xs">Pagar no Salão</div>
+                        <p className={`text-[11px] mt-0.5 leading-tight ${tTextMuted}`}>
+                          Cartão de crédito, débito ou dinheiro no momento do atendimento
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                ) : (
+                  <div className={`p-3 rounded-xl border flex items-center gap-2.5 text-xs ${isLight ? 'bg-slate-100 border-slate-200 text-slate-700' : 'bg-slate-800/40 border-slate-700 text-slate-300'}`}>
+                    <CreditCard className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>Pagamento presencial no estabelecimento (Cartão ou Dinheiro).</span>
+                  </div>
+                )}
+
+                {/* Live Pix QR Code Preview in Step 4 if selected */}
+                {selectedPaymentMethod === 'pix' && isPixConfigured && (
+                  <div className="pt-2">
+                    <PixPaymentDisplay
+                      amount={finalPrice}
+                      salonName={salonConfig?.name || 'Salão'}
+                      pixKey={salonConfig?.pixKey}
+                      pixKeyType={salonConfig?.pixKeyType}
+                      pixBeneficiaryName={salonConfig?.pixBeneficiaryName || salonConfig?.name}
+                      pixCity={salonConfig?.pixCity}
+                      clientName={clientName || 'Cliente'}
+                      serviceName={currentService?.name || 'Serviço'}
+                      theme={isLight ? 'light' : 'dark'}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             <button
@@ -1345,10 +1455,33 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className={tTextMuted}>Valor Estimado:</span>
+                <span className={tTextMuted}>Valor Total:</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(createdApt.price)}</span>
               </div>
+              <div className="flex justify-between">
+                <span className={tTextMuted}>Forma de Pagamento:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">
+                  {createdApt.paymentMethod === 'pix' ? '📱 PIX Instantâneo' : '💳 Pagar no Salão'}
+                </span>
+              </div>
             </div>
+
+            {/* PIX Payment in Step 5 if selected or available */}
+            {createdApt.paymentMethod === 'pix' && isPixConfigured && (
+              <div className="text-left">
+                <PixPaymentDisplay
+                  amount={createdApt.price}
+                  salonName={salonConfig?.name || 'Salão'}
+                  pixKey={salonConfig?.pixKey}
+                  pixKeyType={salonConfig?.pixKeyType}
+                  pixBeneficiaryName={salonConfig?.pixBeneficiaryName || salonConfig?.name}
+                  pixCity={salonConfig?.pixCity}
+                  clientName={createdApt.clientName}
+                  serviceName={currentService?.name}
+                  theme={isLight ? 'light' : 'dark'}
+                />
+              </div>
+            )}
 
             {/* Security & Reminders Info Box */}
             <div className={`rounded-2xl p-4 text-left space-y-2 border ${

@@ -108,8 +108,8 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             <p className="text-xs text-slate-400 mt-1">Agendamento online sem interrupção</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
-            <p className="text-2xl font-black text-emerald-400">100% Isoliado</p>
-            <p className="text-xs text-slate-400 mt-1">Seu salão com dados exclusivos</p>
+            <p className="text-2xl font-black text-emerald-400">Fácil de Usar</p>
+            <p className="text-xs text-slate-400 mt-1">Interface intuitiva e moderna</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
             <p className="text-2xl font-black text-blue-400">Comissões</p>

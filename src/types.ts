@@ -90,7 +90,7 @@ export interface Appointment {
   discountAmount?: number;
 }
 
-export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'outros';
+export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'alimentos_bebidas' | 'outros';
 
 export interface Product {
   id: string;
@@ -198,6 +198,8 @@ export interface ThemeConfig {
   customPrimaryColor?: string; // Single HEX code for brand color (e.g., '#B71C1C')
 }
 
+export type PixKeyType = 'cpf_cnpj' | 'phone' | 'email' | 'random';
+
 export interface SalonConfig {
   name: string;
   slogan: string;
@@ -209,6 +211,10 @@ export interface SalonConfig {
   allowProInvites?: boolean;
   proInviteCode?: string;
   pixKey?: string;
+  pixKeyType?: PixKeyType;
+  pixBeneficiaryName?: string;
+  pixCity?: string;
+  pixEnabledForBooking?: boolean;
   theme?: ThemeConfig;
   primaryColor?: string;
   primaryColorHover?: string;

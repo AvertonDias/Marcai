@@ -13,7 +13,13 @@ import {
   ShoppingCart,
   Check,
   Trash2,
-  Tag
+  Tag,
+  Camera,
+  Layers,
+  History,
+  TrendingUp,
+  Boxes,
+  Barcode
 } from 'lucide-react';
 import {
   Product,
@@ -23,20 +29,25 @@ import {
   Client,
   SalonConfig
 } from '../types';
+import { ProductCatalogDocument, StockMovementType, StockMovementDocument } from '../lib/products/types';
 import { formatCurrency } from '../utils/storage';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
+import { BarcodeScanner } from './BarcodeScanner';
+import { ProductFormModal } from './ProductFormModal';
+import { StockMovementModal } from './StockMovementModal';
 
 interface InventoryViewProps {
   products: Product[];
-  clients: Client[];
-  stockTransactions: StockTransaction[];
+  clients?: Client[];
+  stockTransactions?: StockTransaction[];
   salonConfig?: SalonConfig;
+  salonId?: string;
   onAddProduct: (prod: Product) => void;
   onUpdateProduct: (prod: Product) => void;
   onDeleteProduct?: (prodId: string) => void;
   onStockMovement: (
     productId: string,
-    type: 'in' | 'out' | 'adjustment',
+    type: 'in' | 'out' | 'adjustment' | 'loss' | 'return',
     qty: number,
     note?: string
   ) => void;
@@ -52,6 +63,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   clients = [],
   stockTransactions = [],
   salonConfig,
+  salonId = 'default',
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
@@ -61,18 +73,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('todos');
+  const [stockStatusFilter, setStockStatusFilter] = useState<'all' | 'low' | 'out'>('all');
 
-  // Product Add/Edit Modal
+  // Scanner & Modal States
+  const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
   const [isProductModalOpen, setIsProductModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
-  // Stock Movement Modal
-  const [isStockModalOpen, setIsStockModalOpen] = useState<boolean>(false);
+  // Stock Movement Modal State
   const [selectedProductForStock, setSelectedProductForStock] = useState<Product | null>(null);
-  const [stockType, setStockType] = useState<'in' | 'out' | 'adjustment'>('in');
-  const [stockQty, setStockQty] = useState<number>(5);
-  const [stockNote, setStockNote] = useState<string>('');
 
   // POS / Direct Product Sale Modal
   const [isPosModalOpen, setIsPosModalOpen] = useState<boolean>(false);
@@ -81,88 +91,100 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [posPaymentMethod, setPosPaymentMethod] = useState<PaymentMethod>('pix');
   const [posProductSelectId, setPosProductSelectId] = useState<string>('');
 
-  // Form State for Product Add/Edit
-  const [name, setName] = useState<string>('');
-  const [category, setCategory] = useState<ProductCategory>('cabelo');
-  const [sku, setSku] = useState<string>('');
-  const [costPrice, setCostPrice] = useState<number>(20);
-  const [sellingPrice, setSellingPrice] = useState<number>(45);
-  const [stock, setStock] = useState<number>(10);
-  const [minStockAlert, setMinStockAlert] = useState<number>(3);
-  const [brand, setBrand] = useState<string>('');
-  const [description, setDescription] = useState<string>('');
-
-  const openNewProductModal = () => {
+  // Open fresh product form
+  const handleOpenNewProduct = () => {
     setEditingProduct(null);
-    setName('');
-    setCategory('cabelo');
-    setSku('PRD-' + Math.floor(100 + Math.random() * 900));
-    setCostPrice(20);
-    setSellingPrice(45);
-    setStock(10);
-    setMinStockAlert(3);
-    setBrand('');
-    setDescription('');
     setIsProductModalOpen(true);
   };
 
-  const openEditProductModal = (p: Product) => {
-    setEditingProduct(p);
-    setName(p.name);
-    setCategory(p.category);
-    setSku(p.sku);
-    setCostPrice(p.costPrice);
-    setSellingPrice(p.sellingPrice);
-    setStock(p.stock);
-    setMinStockAlert(p.minStockAlert);
-    setBrand(p.brand);
-    setDescription(p.description || '');
+  // Open fresh product form prefilled with barcode/query
+  const handleOpenNewProductWithSearch = (codeOrQuery: string) => {
+    const digits = codeOrQuery.replace(/\D/g, '');
+    const cleanSku = digits.length >= 6 ? digits : '';
+    setEditingProduct({
+      id: `prod-new-${Date.now()}`,
+      name: cleanSku ? '' : codeOrQuery,
+      category: 'cabelo',
+      sku: cleanSku,
+      costPrice: 20,
+      sellingPrice: 45,
+      stock: 10,
+      minStockAlert: 3,
+      brand: '',
+      description: ''
+    });
     setIsProductModalOpen(true);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name || sellingPrice <= 0) return;
+  // Open edit product
+  const handleOpenEditProduct = (prod: Product) => {
+    setEditingProduct(prod);
+    setIsProductModalOpen(true);
+  };
 
-    if (editingProduct) {
-      onUpdateProduct({
-        ...editingProduct,
-        name,
-        category,
-        sku,
-        costPrice,
-        sellingPrice,
-        stock,
-        minStockAlert,
-        brand,
-        description
-      });
+  // Scanner quick scan callback
+  const handleScannedBarcode = (barcode: string) => {
+    setIsScannerOpen(false);
+    // Find if product already exists
+    const existing = products.find((p) => p.sku === barcode);
+    if (existing) {
+      // Open stock movement for existing product
+      setSelectedProductForStock(existing);
     } else {
-      const newProd: Product = {
-        id: 'prod-' + Date.now(),
-        name,
-        category,
-        sku,
-        costPrice,
-        sellingPrice,
-        stock,
-        minStockAlert,
-        brand,
-        description
-      };
-      onAddProduct(newProd);
+      // Open new product modal with scanned barcode preloaded
+      setEditingProduct({
+        id: `prod-${barcode}`,
+        name: '',
+        category: 'cabelo',
+        sku: barcode,
+        costPrice: 20,
+        sellingPrice: 45,
+        stock: 10,
+        minStockAlert: 3,
+        brand: '',
+        description: ''
+      });
+      setIsProductModalOpen(true);
     }
-
-    setIsProductModalOpen(false);
   };
 
-  // Stock Movement Submit
-  const handleSaveStockMovement = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedProductForStock || stockQty <= 0) return;
-    onStockMovement(selectedProductForStock.id, stockType, stockQty, stockNote);
-    setIsStockModalOpen(false);
-    setSelectedProductForStock(null);
+  // Save product from modal
+  const handleSaveProductFromModal = (data: {
+    product: Product;
+    catalogData?: Partial<ProductCatalogDocument>;
+    initialMovementReason?: string;
+  }) => {
+    if (editingProduct) {
+      onUpdateProduct(data.product);
+    } else {
+      onAddProduct(data.product);
+      if (data.product.stock > 0) {
+        onStockMovement(
+          data.product.id,
+          'in',
+          data.product.stock,
+          data.initialMovementReason || 'Estoque Inicial / Cadastro de Produto'
+        );
+      }
+    }
+  };
+
+  // Execute movement from StockMovementModal
+  const handleExecuteStockMovement = (params: {
+    productId: string;
+    barcode: string;
+    type: StockMovementType;
+    quantity: number;
+    reason: string;
+  }) => {
+    const typeMapped =
+      params.type === 'IN' || params.type === 'RETURN'
+        ? 'in'
+        : params.type === 'OUT' || params.type === 'LOSS'
+        ? 'out'
+        : 'adjustment';
+
+    onStockMovement(params.productId, typeMapped as any, params.quantity, params.reason);
   };
 
   // POS Cart Add
@@ -192,85 +214,203 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   // Filtered Products
   const filteredProducts = products.filter((p) => {
-    const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          p.brand.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch =
+      p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      p.brand.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCat = selectedCategoryFilter === 'todos' || p.category === selectedCategoryFilter;
-    return matchesSearch && matchesCat;
+
+    let matchesStock = true;
+    if (stockStatusFilter === 'low') {
+      matchesStock = p.stock > 0 && p.stock <= p.minStockAlert;
+    } else if (stockStatusFilter === 'out') {
+      matchesStock = p.stock === 0;
+    }
+
+    return matchesSearch && matchesCat && matchesStock;
   });
+
+  // Calculate Metrics
+  const totalStockItems = products.reduce((acc, p) => acc + (p.stock || 0), 0);
+  const totalStockCost = products.reduce((acc, p) => acc + (p.costPrice || 0) * (p.stock || 0), 0);
+  const totalStockSaleValue = products.reduce((acc, p) => acc + (p.sellingPrice || 0) * (p.stock || 0), 0);
+  const lowStockCount = products.filter((p) => p.stock > 0 && p.stock <= p.minStockAlert).length;
+  const outOfStockCount = products.filter((p) => p.stock === 0).length;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-amber-500" />
-            Controle de Estoque & Venda de Produtos (PDV)
+      {/* Top Banner & Fast Actions */}
+      <div className="bg-slate-900 text-white rounded-3xl p-6 border border-slate-800 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="bg-amber-500/20 text-amber-300 font-bold text-[10px] px-3 py-1 rounded-full border border-amber-500/30 flex items-center gap-1.5">
+              <Boxes className="w-3.5 h-3.5" />
+              Gestão de Estoque & Catálogo Global
+            </span>
+            {lowStockCount > 0 && (
+              <span className="bg-rose-500/20 text-rose-300 font-bold text-[10px] px-3 py-1 rounded-full border border-rose-500/30 flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                {lowStockCount} {lowStockCount === 1 ? 'item baixo' : 'itens baixos'}
+              </span>
+            )}
+          </div>
+
+          <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
+            <ShoppingBag className="w-6 h-6 text-amber-400" />
+            Produtos, Código de Barras & Estoque
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Gerencie itens para revenda (shampoos, pomadas, óleos) com controle automático de estoque e vendas rápidas
+          <p className="text-xs text-slate-400 max-w-xl leading-relaxed">
+            Cadastre cosméticos e produtos instantaneamente escaneando o código de barras com a câmera, com busca automática em catálogo global e controle atômico de movimentações.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <button
+            onClick={() => setIsScannerOpen(true)}
+            className="bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black text-xs px-4 py-3 rounded-2xl shadow-lg transition-all active:scale-95 flex items-center gap-2"
+          >
+            <Camera className="w-4 h-4" />
+            <span>Escanear Código de Barras</span>
+          </button>
+
+          <button
+            onClick={handleOpenNewProduct}
+            className="bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-4 py-3 rounded-2xl border border-slate-700 shadow-md transition-all active:scale-95 flex items-center gap-2"
+          >
+            <PlusCircle className="w-4 h-4 text-amber-400" />
+            <span>+ Novo Produto</span>
+          </button>
+
           <button
             onClick={() => {
               setPosCart([]);
               setIsPosModalOpen(true);
             }}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-3 rounded-2xl shadow-md transition-all active:scale-95 flex items-center gap-2"
           >
             <ShoppingCart className="w-4 h-4" />
-            Nova Venda Direta (PDV)
-          </button>
-
-          <button
-            onClick={openNewProductModal}
-            className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-md transition-all active:scale-95"
-          >
-            <PlusCircle className="w-4 h-4 text-amber-400" />
-            Cadastrar Produto
+            <span>Venda Balcão (PDV)</span>
           </button>
         </div>
       </div>
 
-      {/* Search & Filters */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* KPI Stats Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <Boxes className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[11px] font-semibold text-slate-500 block">Total de Produtos</span>
+            <span className="text-lg font-bold text-slate-900">{products.length} cadastrados</span>
+            <span className="text-[10px] text-slate-400 block">{totalStockItems} unidades em estoque</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <DollarSign className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[11px] font-semibold text-slate-500 block">Valor de Venda</span>
+            <span className="text-lg font-bold text-emerald-600">{formatCurrency(totalStockSaleValue)}</span>
+            <span className="text-[10px] text-slate-400 block">Custo: {formatCurrency(totalStockCost)}</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[11px] font-semibold text-slate-500 block">Estoque Baixo</span>
+            <span className="text-lg font-bold text-rose-600">{lowStockCount} produtos</span>
+            <span className="text-[10px] text-slate-400 block">Abaixo do limite mínimo</span>
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <TrendingUp className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[11px] font-semibold text-slate-500 block">Margem Potencial</span>
+            <span className="text-lg font-bold text-indigo-600">
+              {totalStockSaleValue > 0
+                ? `${Math.round(((totalStockSaleValue - totalStockCost) / totalStockSaleValue) * 100)}%`
+                : '0%'}
+            </span>
+            <span className="text-[10px] text-slate-400 block">Lucro: {formatCurrency(totalStockSaleValue - totalStockCost)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por produto, marca ou código SKU..."
+            placeholder="Buscar por nome, marca ou código de barras EAN..."
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-amber-500"
           />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto">
-          {['todos', 'cabelo', 'barba', 'unhas', 'skincare'].map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategoryFilter(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all capitalize whitespace-nowrap ${
-                selectedCategoryFilter === cat
-                  ? 'bg-slate-900 text-amber-400 shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Categories */}
+          <div className="flex items-center gap-1.5 overflow-x-auto max-w-xl pb-1">
+            {[
+              { id: 'todos', label: 'Todos' },
+              { id: 'cabelo', label: 'Cabelo' },
+              { id: 'barba', label: 'Barba' },
+              { id: 'unhas', label: 'Unhas' },
+              { id: 'skincare', label: 'Skincare' },
+              { id: 'alimentos_bebidas', label: 'Alimentos & Bebidas' },
+              { id: 'outros', label: 'Outros' }
+            ].map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => setSelectedCategoryFilter(cat.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                  selectedCategoryFilter === cat.id
+                    ? 'bg-slate-900 text-amber-400 shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Low Stock Quick Filter */}
+          <button
+            onClick={() => setStockStatusFilter(stockStatusFilter === 'low' ? 'all' : 'low')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+              stockStatusFilter === 'low'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>Estoque Baixo ({lowStockCount})</span>
+          </button>
         </div>
       </div>
 
-      {/* Products Grid Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-            Catálogo de Produtos em Estoque ({filteredProducts.length})
-          </h3>
+      {/* Products Table Card */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Catálogo de Produtos em Estoque ({filteredProducts.length})
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400">
+            Clique em "Movimentar" para registrar entradas, saídas ou perdas
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -278,332 +418,188 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-100">
               <tr>
                 <th className="p-4">Produto & Marca</th>
-                <th className="p-4">SKU</th>
-                <th className="p-4">Custo</th>
+                <th className="p-4">Código EAN/SKU</th>
+                <th className="p-4">Preço Custo</th>
                 <th className="p-4">Preço Venda</th>
                 <th className="p-4">Margem</th>
-                <th className="p-4 text-center">Qtd. Estoque</th>
+                <th className="p-4 text-center">Estoque Atual</th>
                 <th className="p-4 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredProducts.map((p) => {
-                const margin = p.sellingPrice - p.costPrice;
-                const marginPct = p.costPrice > 0 ? Math.round((margin / p.costPrice) * 100) : 0;
-                const isLow = p.stock <= p.minStockAlert;
-                const isOut = p.stock === 0;
-
-                return (
-                  <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="p-4 font-semibold text-slate-900">
-                      <div>
-                        <span>{p.name}</span>
-                        <span className="block text-[11px] font-normal text-slate-400">
-                          {p.brand} ({p.category})
-                        </span>
+              {filteredProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-12 text-center text-slate-400">
+                    <div className="max-w-md mx-auto space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mx-auto">
+                        <ShoppingBag className="w-6 h-6" />
                       </div>
-                    </td>
-                    <td className="p-4 font-mono text-slate-500">{p.sku}</td>
-                    <td className="p-4 text-slate-600 font-medium">{formatCurrency(p.costPrice)}</td>
-                    <td className="p-4 font-bold text-slate-900">{formatCurrency(p.sellingPrice)}</td>
-                    <td className="p-4 font-semibold text-emerald-600">
-                      +{marginPct}% ({formatCurrency(margin)})
-                    </td>
-                    <td className="p-4 text-center">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold text-[11px] ${
-                          isOut
-                            ? 'bg-rose-100 text-rose-800'
-                            : isLow
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
+                      <p className="text-xs font-semibold text-slate-700">
+                        {searchTerm
+                          ? `Nenhum produto em estoque com "${searchTerm}"`
+                          : 'Nenhum produto cadastrado no estoque'}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {searchTerm
+                          ? 'Deseja buscar este código/nome nas bases comerciais globais e cadastrar no seu salão?'
+                          : 'Clique abaixo ou escaneie o código de barras com a câmera para cadastrar seu primeiro cosmético em segundos.'}
+                      </p>
+                      <button
+                        onClick={() =>
+                          searchTerm
+                            ? handleOpenNewProductWithSearch(searchTerm)
+                            : handleOpenNewProduct()
+                        }
+                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-xl transition-all shadow-md active:scale-95 flex items-center gap-2 mx-auto"
                       >
-                        {isOut ? (
-                          <PackageX className="w-3 h-3" />
-                        ) : isLow ? (
-                          <AlertTriangle className="w-3 h-3" />
-                        ) : (
-                          <PackageCheck className="w-3 h-3" />
-                        )}
-                        {p.stock} un.
-                      </span>
-                    </td>
-                    <td className="p-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => {
-                            setSelectedProductForStock(p);
-                            setStockQty(5);
-                            setIsStockModalOpen(true);
-                          }}
-                          className="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors"
-                        >
-                          Ajustar Qtd.
-                        </button>
+                        <Search className="w-4 h-4" />
+                        <span>
+                          {searchTerm
+                            ? `Buscar "${searchTerm}" no Catálogo Global & Cadastrar`
+                            : '+ Cadastrar Novo Produto'}
+                        </span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredProducts.map((p) => {
+                  const margin = p.sellingPrice - p.costPrice;
+                  const marginPct = p.costPrice > 0 ? Math.round((margin / p.costPrice) * 100) : 0;
+                  const isLow = p.stock > 0 && p.stock <= p.minStockAlert;
+                  const isOut = p.stock === 0;
 
-                        <button
-                          onClick={() => openEditProductModal(p)}
-                          className="p-1.5 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="p-4 font-semibold text-slate-900">
+                        <div className="flex items-center gap-3">
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt={p.name}
+                              referrerPolicy="no-referrer"
+                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0 font-bold text-xs">
+                              {p.name.substring(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <span className="font-bold text-slate-900 block">{p.name}</span>
+                            <span className="text-[11px] font-normal text-slate-400">
+                              {p.brand || 'Marca Própria'} • {p.category}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
 
-                        {onDeleteProduct && (
+                      <td className="p-4 font-mono text-slate-600">
+                        <span className="bg-slate-100 px-2 py-0.5 rounded-md text-[11px] border border-slate-200">
+                          {p.sku || 'Sem código'}
+                        </span>
+                      </td>
+
+                      <td className="p-4 text-slate-600 font-medium">{formatCurrency(p.costPrice)}</td>
+                      <td className="p-4 font-bold text-slate-900">{formatCurrency(p.sellingPrice)}</td>
+
+                      <td className="p-4 font-semibold text-emerald-600">
+                        +{marginPct}% ({formatCurrency(margin)})
+                      </td>
+
+                      <td className="p-4 text-center">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-bold text-[11px] border ${
+                            isOut
+                              ? 'bg-rose-100 text-rose-800 border-rose-200'
+                              : isLow
+                              ? 'bg-amber-100 text-amber-800 border-amber-200'
+                              : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                          }`}
+                        >
+                          {isOut ? (
+                            <>
+                              <PackageX className="w-3.5 h-3.5" />
+                              <span>Esgotado</span>
+                            </>
+                          ) : isLow ? (
+                            <>
+                              <AlertTriangle className="w-3.5 h-3.5 animate-pulse" />
+                              <span>{p.stock} un. (Estoque Baixo)</span>
+                            </>
+                          ) : (
+                            <>
+                              <PackageCheck className="w-3.5 h-3.5" />
+                              <span>{p.stock} un.</span>
+                            </>
+                          )}
+                        </span>
+                      </td>
+
+                      <td className="p-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
-                            onClick={() => setProductToDelete(p)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                            title="Excluir Produto"
+                            onClick={() => setSelectedProductForStock(p)}
+                            className="px-3 py-1.5 text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 rounded-xl border border-amber-500/30 transition-all active:scale-95 flex items-center gap-1"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <History className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Movimentar</span>
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+
+                          <button
+                            onClick={() => handleOpenEditProduct(p)}
+                            className="p-1.5 text-slate-400 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors"
+                            title="Editar Produto"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+
+                          {onDeleteProduct && (
+                            <button
+                              onClick={() => setProductToDelete(p)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors"
+                              title="Excluir Produto"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* ADD / EDIT PRODUCT MODAL */}
-      {isProductModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingProduct ? 'Editar Produto' : 'Novo Produto para Estoque'}
-              </h3>
-              <button
-                onClick={() => setIsProductModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveProduct} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nome do Produto *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: Pomada Modeladora Matte"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Marca / Fabricante
-                  </label>
-                  <input
-                    type="text"
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    placeholder="Ex: Barba Strong"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Código SKU / Barras
-                  </label>
-                  <input
-                    type="text"
-                    value={sku}
-                    onChange={(e) => setSku(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Preço de Custo (R$)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    value={costPrice}
-                    onChange={(e) => setCostPrice(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Preço de Venda (R$) *
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    value={sellingPrice}
-                    onChange={(e) => setSellingPrice(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Estoque Inicial
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={stock}
-                    onChange={(e) => setStock(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Alerta de Estoque Mínimo
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={minStockAlert}
-                    onChange={(e) => setMinStockAlert(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsProductModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all"
-                >
-                  Salvar Produto
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* BARCODE CAMERA SCANNER MODAL */}
+      {isScannerOpen && (
+        <BarcodeScanner
+          onDetected={handleScannedBarcode}
+          onClose={() => setIsScannerOpen(false)}
+        />
       )}
 
-      {/* STOCK MOVEMENT MODAL */}
-      {isStockModalOpen && selectedProductForStock && (
-        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
-          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">
-                Ajustar Estoque: {selectedProductForStock.name}
-              </h3>
-              <button
-                onClick={() => setIsStockModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                ✕
-              </button>
-            </div>
+      {/* SMART PRODUCT FORM MODAL */}
+      <ProductFormModal
+        isOpen={isProductModalOpen}
+        onClose={() => setIsProductModalOpen(false)}
+        onSaveProduct={handleSaveProductFromModal}
+        editingProduct={editingProduct}
+        salonId={salonId}
+      />
 
-            <form onSubmit={handleSaveStockMovement} className="space-y-4">
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStockType('in')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                    stockType === 'in'
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
-                      : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  + Entrada
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setStockType('out')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                    stockType === 'out'
-                      ? 'bg-rose-500 text-white border-rose-400 shadow-sm'
-                      : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  - Saída
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setStockType('adjustment')}
-                  className={`py-2 rounded-xl text-xs font-bold border transition-all ${
-                    stockType === 'adjustment'
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
-                      : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  Ajuste
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Quantidade
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={stockQty}
-                  onChange={(e) => setStockQty(Number(e.target.value))}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Motivo / Observação
-                </label>
-                <input
-                  type="text"
-                  value={stockNote}
-                  onChange={(e) => setStockNote(e.target.value)}
-                  placeholder="Ex: Reposição fornecedor nota #12"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsStockModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all"
-                >
-                  Confirmar Ajuste
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* ATOMIC STOCK MOVEMENT MODAL */}
+      {selectedProductForStock && (
+        <StockMovementModal
+          isOpen={Boolean(selectedProductForStock)}
+          onClose={() => setSelectedProductForStock(null)}
+          product={selectedProductForStock}
+          stockHistory={stockTransactions}
+          onExecuteMovement={handleExecuteStockMovement}
+        />
       )}
 
       {/* POS DIRECT SALE MODAL */}

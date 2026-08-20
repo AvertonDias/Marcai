@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Scissors, Check, Smartphone, Palette, Sun, Moon, Sparkles, CheckCircle2, Bell, Volume2, ShieldCheck } from 'lucide-react';
-import { SalonConfig, ThemeCategory, ThemeConfig } from '../types';
+import { Settings, Scissors, Check, Smartphone, Palette, Sun, Moon, Sparkles, CheckCircle2, Bell, Volume2, ShieldCheck, QrCode, Building2, Eye, EyeOff, CheckCircle, Info } from 'lucide-react';
+import { SalonConfig, ThemeCategory, ThemeConfig, PixKeyType } from '../types';
 import { formatPhone } from '../utils/phoneMask';
 import { ImageUploadInput } from './ImageUploadInput';
 import { WhatsAppPairingModal } from './WhatsAppPairingModal';
 import { PRESET_THEMES, getThemePalette, ThemePalette } from '../utils/themeEngine';
 import { ThemePreviewCard } from './ThemePreviewCard';
+import { PixPaymentDisplay } from './PixPaymentDisplay';
+import { normalizePixKey } from '../utils/pixUtils';
 
 interface SalonSettingsModalProps {
   salonConfig: SalonConfig;
@@ -40,6 +42,11 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   const [address, setAddress] = useState<string>(salonConfig?.address || '');
   const [logoUrl, setLogoUrl] = useState<string>(salonConfig?.logoUrl || '');
   const [pixKey, setPixKey] = useState<string>(salonConfig?.pixKey || '');
+  const [pixKeyType, setPixKeyType] = useState<PixKeyType>(salonConfig?.pixKeyType || 'cpf_cnpj');
+  const [pixBeneficiaryName, setPixBeneficiaryName] = useState<string>(salonConfig?.pixBeneficiaryName || salonConfig?.name || '');
+  const [pixCity, setPixCity] = useState<string>(salonConfig?.pixCity || 'SAO PAULO');
+  const [pixEnabledForBooking, setPixEnabledForBooking] = useState<boolean>(salonConfig?.pixEnabledForBooking ?? true);
+  const [showPixLivePreview, setShowPixLivePreview] = useState<boolean>(false);
   const [allowMultiPro, setAllowMultiPro] = useState<boolean>(!!salonConfig?.allowMultiPro);
   const [allowProInvites, setAllowProInvites] = useState<boolean>(salonConfig?.allowProInvites ?? true);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -75,6 +82,10 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       setAddress(salonConfig.address || '');
       setLogoUrl(salonConfig.logoUrl || '');
       setPixKey(salonConfig.pixKey || '');
+      setPixKeyType(salonConfig.pixKeyType || 'cpf_cnpj');
+      setPixBeneficiaryName(salonConfig.pixBeneficiaryName || salonConfig.name || '');
+      setPixCity(salonConfig.pixCity || 'SAO PAULO');
+      setPixEnabledForBooking(salonConfig.pixEnabledForBooking ?? true);
       setAllowMultiPro(!!salonConfig.allowMultiPro);
       setAllowProInvites(salonConfig.allowProInvites ?? true);
 
@@ -114,6 +125,10 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       address !== (salonConfig.address || '') ||
       logoUrl !== (salonConfig.logoUrl || '') ||
       pixKey !== (salonConfig.pixKey || '') ||
+      pixKeyType !== (salonConfig.pixKeyType || 'cpf_cnpj') ||
+      pixBeneficiaryName !== (salonConfig.pixBeneficiaryName || salonConfig.name || '') ||
+      pixCity !== (salonConfig.pixCity || 'SAO PAULO') ||
+      pixEnabledForBooking !== (salonConfig.pixEnabledForBooking ?? true) ||
       allowMultiPro !== (!!salonConfig.allowMultiPro) ||
       allowProInvites !== (salonConfig.allowProInvites ?? true) ||
       selectedThemeId !== (salonConfig.theme?.id || 'marsala') ||
@@ -189,6 +204,10 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       address: address || '',
       logoUrl: logoUrl || '',
       pixKey: pixKey || '',
+      pixKeyType: pixKeyType || 'cpf_cnpj',
+      pixBeneficiaryName: pixBeneficiaryName || '',
+      pixCity: pixCity || 'SAO PAULO',
+      pixEnabledForBooking: pixEnabledForBooking ?? true,
       allowMultiPro: !!allowMultiPro,
       allowProInvites: allowProInvites ?? true,
       theme: finalThemeConfig,
@@ -329,29 +348,165 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Chave PIX para Cobrança
-              </label>
-              <input
-                type="text"
-                value={pixKey}
-                onChange={(e) => setPixKey(e.target.value)}
-                placeholder="CNPJ, E-mail ou Telefone"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none font-mono"
-              />
+          <div>
+            <ImageUploadInput
+              label="Logo / Marca do Salão"
+              value={logoUrl}
+              onChange={setLogoUrl}
+              placeholder="https://... ou faça upload da foto"
+              aspect="square"
+            />
+          </div>
+
+          {/* PIX PAYMENT CONFIGURATION SECTION */}
+          <div className="bg-gradient-to-br from-slate-900 to-slate-950 p-4 sm:p-5 rounded-2xl border border-emerald-500/30 text-white space-y-4 shadow-md">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                  <QrCode className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                    Recebimento via PIX & QR Code
+                    <span className="bg-emerald-500/20 text-emerald-400 text-[10px] px-2 py-0.5 rounded-full font-bold border border-emerald-500/30 lowercase">
+                      pagamentos digitais
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Configure a chave do salão para exibir o QR Code nos agendamentos online e no caixa
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowPixLivePreview(!showPixLivePreview)}
+                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-1 rounded-xl transition-all flex items-center gap-1.5"
+              >
+                {showPixLivePreview ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{showPixLivePreview ? 'Ocultar Prévia' : 'Ver Prévia QR Code'}</span>
+              </button>
             </div>
 
-            <div>
-              <ImageUploadInput
-                label="Logo / Marca do Salão"
-                value={logoUrl}
-                onChange={setLogoUrl}
-                placeholder="https://... ou faça upload da foto"
-                aspect="square"
-              />
+            {/* Pix Enable for Booking Toggle */}
+            <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700/60 flex items-center justify-between gap-3">
+              <div className="text-xs space-y-0.5">
+                <span className="font-bold text-slate-200 block">
+                  Exibir QR Code PIX no Checkout de Agendamento Online
+                </span>
+                <span className="text-[11px] text-slate-400 block">
+                  Permite aos clientes pagarem na finalização do agendamento ou copiarem o código Pix Copia e Cola.
+                </span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={pixEnabledForBooking}
+                  onChange={(e) => setPixEnabledForBooking(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+              </label>
             </div>
+
+            {/* Type selector + Key Input */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Tipo de Chave
+                </label>
+                <select
+                  value={pixKeyType}
+                  onChange={(e) => setPixKeyType(e.target.value as PixKeyType)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium cursor-pointer"
+                >
+                  <option value="cpf_cnpj">CPF ou CNPJ</option>
+                  <option value="phone">Celular (com DDD)</option>
+                  <option value="email">E-mail</option>
+                  <option value="random">Chave Aleatória (EVP)</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Chave PIX Oficial *
+                </label>
+                <input
+                  type="text"
+                  value={pixKey}
+                  onChange={(e) => setPixKey(e.target.value)}
+                  placeholder={
+                    pixKeyType === 'cpf_cnpj'
+                      ? 'Ex: 12.345.678/0001-90 ou 123.456.789-00'
+                      : pixKeyType === 'phone'
+                      ? 'Ex: (11) 98888-7777 ou 11988887777'
+                      : pixKeyType === 'email'
+                      ? 'Ex: financeiro@meusalao.com.br'
+                      : 'Ex: 123e4567-e89b-12d3-a456-426614174000'
+                  }
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 focus:outline-none focus:border-emerald-500 font-mono"
+                />
+              </div>
+            </div>
+
+            {/* Beneficiary Name and City */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Nome do Titular / Razão Social
+                </label>
+                <input
+                  type="text"
+                  value={pixBeneficiaryName}
+                  onChange={(e) => setPixBeneficiaryName(e.target.value)}
+                  placeholder="Nome que aparece na conta bancária"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+                <span className="text-[10px] text-slate-500 mt-0.5 block">
+                  Exibido para o cliente antes de efetuar a transferência
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Cidade da Conta Bancária
+                </label>
+                <input
+                  type="text"
+                  value={pixCity}
+                  onChange={(e) => setPixCity(e.target.value)}
+                  placeholder="Ex: São Paulo, Rio de Janeiro..."
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+                <span className="text-[10px] text-slate-500 mt-0.5 block">
+                  Requisito padrão do padrão EMV / Banco Central
+                </span>
+              </div>
+            </div>
+
+            {/* Live QR Code Preview Box */}
+            {showPixLivePreview && (
+              <div className="bg-slate-950 p-3.5 rounded-2xl border border-emerald-500/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Prévia do QR Code Pix em Tempo Real (Demonstração)
+                  </span>
+                  <span className="text-[10px] text-slate-400">Valor de exemplo: R$ 50,00</span>
+                </div>
+                <PixPaymentDisplay
+                  amount={50}
+                  salonName={name || 'Salão'}
+                  pixKey={pixKey}
+                  pixKeyType={pixKeyType}
+                  pixBeneficiaryName={pixBeneficiaryName || name}
+                  pixCity={pixCity}
+                  clientName="Cliente de Teste"
+                  serviceName="Corte + Barba"
+                  theme="dark"
+                />
+              </div>
+            )}
           </div>
 
           {/* THEME & BRAND COLOR SYSTEM WITH LIVE REAL-TIME PREVIEW */}

@@ -1,6 +1,6 @@
 {
   "name": "Marcaí",
-  "description": "Sistema completo de agendamento online público com QR Code, gestão de múltiplos profissionais, controle de estoque, vendas e relatórios financeiros com fluxo de caixa, personalizável com as cores e a marca de cada salão.",
-  "requestFramePermissions": [],
+  "description": "Sistema completo de agendamento online público com QR Code, gestão de múltiplos profissionais, cadastro de produtos com leitor de código de barras por câmera, controle de estoque, vendas e relatórios financeiros com fluxo de caixa, personalizável com as cores e a marca de cada salão.",
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

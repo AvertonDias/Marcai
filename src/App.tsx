@@ -856,7 +856,7 @@ export default function App() {
 
   const handleStockMovement = (
     productId: string,
-    type: 'in' | 'out' | 'adjustment',
+    type: 'in' | 'out' | 'adjustment' | 'loss' | 'return',
     qty: number,
     note?: string
   ) => {
@@ -864,31 +864,33 @@ export default function App() {
     if (prodIndex < 0) return;
 
     const updatedProds = [...products];
-    const targetProd = updatedProds[prodIndex];
+    const targetProd = { ...updatedProds[prodIndex] };
 
-    if (type === 'in') {
+    if (type === 'in' || type === 'return') {
       targetProd.stock += qty;
-    } else if (type === 'out') {
+    } else if (type === 'out' || type === 'loss') {
       targetProd.stock = Math.max(0, targetProd.stock - qty);
     } else if (type === 'adjustment') {
       targetProd.stock = qty;
     }
 
+    updatedProds[prodIndex] = targetProd;
     updateProducts(updatedProds);
     saveProductToFirestore(targetProd, activeSalonId);
 
-    // Log Tx
+    // Log Stock Transaction
     const newTx: StockTransaction = {
       id: 'st-' + Date.now(),
       productId,
       productName: targetProd.name,
-      type,
+      type: type === 'in' ? 'in' : type === 'out' ? 'out' : 'adjustment',
       quantity: qty,
       date: new Date().toISOString().replace('T', ' ').substring(0, 16),
-      note
+      note: note || (type === 'in' ? 'Entrada manual' : type === 'out' ? 'Saída manual' : type === 'loss' ? 'Perda / Avaria' : type === 'return' ? 'Devolução' : 'Ajuste de inventário')
     };
     updateStockTxList([newTx, ...stockTransactions]);
     saveStockTxToFirestore(newTx, activeSalonId);
+    showToast(`Movimentação de estoque (${type === 'in' ? 'Entrada' : type === 'out' ? 'Saída' : type === 'loss' ? 'Perda' : type === 'return' ? 'Devolução' : 'Ajuste'}) realizada!`, 'success');
   };
 
   // Direct Product Sale (PDV)
@@ -1411,7 +1413,8 @@ export default function App() {
                   onAddProduct={handleAddProduct}
                   onUpdateProduct={handleUpdateProduct}
                   onDeleteProduct={handleDeleteProduct}
-                  onStockTransaction={handleStockMovement}
+                  onStockMovement={handleStockMovement}
+                  onDirectSale={handleDirectSale}
                 />
               )}
 

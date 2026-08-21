@@ -560,11 +560,56 @@ export async function saveNotificationToFirestore(notif: NotificationItem, salon
   }
 }
 
+export async function markNotificationAsReadInFirestore(notifId: string, salonId: string = 'default') {
+  try {
+    const docRef = getDocRef(salonId, PATHS.NOTIFICATIONS, notifId);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      await setDoc(docRef, {
+        ...snap.data(),
+        read: true,
+        isRead: true
+      });
+    }
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATIONS}/${notifId}`);
+  }
+}
+
+export async function markAllNotificationsAsReadInFirestore(salonId: string = 'default') {
+  try {
+    const snap = await getDocs(getCol(salonId, PATHS.NOTIFICATIONS));
+    for (const docItem of snap.docs) {
+      const data = docItem.data();
+      if (!data.read || !data.isRead) {
+        await setDoc(getDocRef(salonId, PATHS.NOTIFICATIONS, docItem.id), {
+          ...data,
+          read: true,
+          isRead: true
+        });
+      }
+    }
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATIONS}`);
+  }
+}
+
 export async function deleteNotificationFromFirestore(notifId: string, salonId: string = 'default') {
   try {
     await deleteDoc(getDocRef(salonId, PATHS.NOTIFICATIONS, notifId));
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATIONS}/${notifId}`);
+  }
+}
+
+export async function clearAllNotificationsFromFirestore(salonId: string = 'default') {
+  try {
+    const snap = await getDocs(getCol(salonId, PATHS.NOTIFICATIONS));
+    for (const docItem of snap.docs) {
+      await deleteDoc(getDocRef(salonId, PATHS.NOTIFICATIONS, docItem.id));
+    }
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATIONS}`);
   }
 }
 

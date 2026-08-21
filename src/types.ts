@@ -90,7 +90,7 @@ export interface Appointment {
   discountAmount?: number;
 }
 
-export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'alimentos_bebidas' | 'outros';
+export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'outros';
 
 export interface Product {
   id: string;

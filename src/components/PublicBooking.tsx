@@ -88,6 +88,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const [selectedProId, setSelectedProId] = useState<string>(preSelectedProId || 'any');
   const [selectedServiceId, setSelectedServiceId] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('todos');
+  const [serviceSearch, setServiceSearch] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>(TODAY_STR);
   const [selectedTime, setSelectedTime] = useState<string>('');
 
@@ -392,10 +393,18 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   // Active professionals filter
   const activeProfessionals = professionals.filter((p) => p.active);
 
-  // Filter services by category (and optionally pre-selected professional)
+  // Filter services by category, search and optionally pre-selected professional
   const filteredServices = useMemo(() => {
     return services.filter((srv) => {
       if (!srv.active) return false;
+
+      // Search query filter
+      if (serviceSearch.trim()) {
+        const query = serviceSearch.toLowerCase().trim();
+        const matchesName = srv.name.toLowerCase().includes(query);
+        const matchesDesc = (srv.description || '').toLowerCase().includes(query);
+        if (!matchesName && !matchesDesc) return false;
+      }
 
       // Category filter
       if (selectedCategory !== 'todos' && srv.category !== selectedCategory) {
@@ -409,7 +418,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
 
       return true;
     });
-  }, [services, selectedCategory, preSelectedProId]);
+  }, [services, selectedCategory, serviceSearch, preSelectedProId]);
 
   // Filter professionals eligible for the selected service
   const eligibleProfessionals = useMemo(() => {
@@ -459,6 +468,46 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
 
     return Array.from(allSlotsSet).sort((a, b) => a.localeCompare(b));
   }, [selectedDate, selectedProId, currentPro, eligibleProfessionals, currentService, existingAppointments]);
+
+  // Quick 7-days strip helper
+  const nextDays = useMemo(() => {
+    const days: { dateStr: string; dayName: string; dayNumber: string; isToday: boolean; isTomorrow: boolean }[] = [];
+    const today = new Date();
+    const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() + i);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const dateStr = `${yyyy}-${mm}-${dd}`;
+      days.push({
+        dateStr,
+        dayName: dayNames[d.getDay()],
+        dayNumber: dd,
+        isToday: i === 0,
+        isTomorrow: i === 1
+      });
+    }
+    return days;
+  }, []);
+
+  // Time slot periods: Manhã, Tarde, Noite
+  const categorizedSlots = useMemo(() => {
+    const morning: string[] = [];
+    const afternoon: string[] = [];
+    const evening: string[] = [];
+
+    availableSlots.forEach((slot) => {
+      const [h] = slot.split(':').map(Number);
+      if (h < 12) morning.push(slot);
+      else if (h < 18) afternoon.push(slot);
+      else evening.push(slot);
+    });
+
+    return { morning, afternoon, evening };
+  }, [availableSlots]);
 
     // Handle final submission
   const handleConfirmBooking = async (e: React.FormEvent) => {
@@ -676,123 +725,147 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 1: SELECT SERVICE */}
         {step === 1 && (
-          <div className={`rounded-3xl p-6 border ${tCard} space-y-6`}>
-            <div className="flex items-center justify-between">
+          <div className={`rounded-3xl p-5 sm:p-7 border ${tCard} space-y-5`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
-                  <Scissors className="w-5 h-5 text-amber-500" />
-                  Escolha o Serviço
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-500 block mb-1">
+                  Passo 1 de 4
+                </span>
+                <h2 className={`text-xl sm:text-2xl font-extrabold flex items-center gap-2 ${tTextPrimary}`}>
+                  <Scissors className="w-6 h-6 text-amber-500 shrink-0" />
+                  Qual serviço você deseja?
                 </h2>
                 {preSelectedProId && currentPro ? (
                   <p className={`text-xs mt-1 ${tTextMuted}`}>
-                    Profissional pré-selecionado:{' '}
-                    <span className="text-amber-500 font-semibold">
+                    Profissional selecionado:{' '}
+                    <span className="text-amber-500 font-bold">
                       {currentPro.name}
                     </span>
                   </p>
                 ) : (
                   <p className={`text-xs mt-1 ${tTextMuted}`}>
-                    Selecione o serviço desejado para o agendamento
+                    Toque no serviço desejado para ver os horários disponíveis
                   </p>
                 )}
               </div>
             </div>
 
+            {/* Search Bar for Services */}
+            <div className="relative">
+              <input
+                type="text"
+                value={serviceSearch}
+                onChange={(e) => setServiceSearch(e.target.value)}
+                placeholder="Buscar por nome do serviço (ex: Corte, Barba, Hidratação...)"
+                className={`w-full border rounded-2xl pl-10 pr-10 py-3 text-sm focus:outline-none focus:border-amber-500 transition-all ${tInput}`}
+              />
+              <Search className={`w-4 h-4 absolute left-3.5 top-3.5 pointer-events-none ${tTextMuted}`} />
+              {serviceSearch && (
+                <button
+                  onClick={() => setServiceSearch('')}
+                  className="absolute right-3 top-3 p-1 text-slate-400 hover:text-slate-200"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
             {/* Category Filter Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('todos')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedCategory === 'todos'
-                    ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                Todos os Serviços
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('cabelo')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedCategory === 'cabelo'
-                    ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                Cabelo
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('barba')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedCategory === 'barba'
-                    ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                Barba
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('unhas')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                  selectedCategory === 'unhas'
-                    ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : isLight ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-700/60 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                Unhas / Manicure
-              </button>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none">
+              {[
+                { id: 'todos', label: '✨ Todos' },
+                { id: 'cabelo', label: '💇 Cabelo' },
+                { id: 'barba', label: '🧔 Barba' },
+                { id: 'unhas', label: '💅 Unhas / Manicure' },
+                { id: 'skincare', label: '✨ Skincare & Facial' },
+                { id: 'acessorios', label: '🎀 Acessórios' },
+                { id: 'outros', label: '🧴 Outros' }
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                    selectedCategory === cat.id
+                      ? 'bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 shadow-md scale-105'
+                      : isLight 
+                        ? 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200' 
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
             </div>
 
             {/* Services List */}
-            <div className="space-y-3">
+            <div className="space-y-3 pt-1">
               {filteredServices.length === 0 ? (
-                <div className={`text-center py-8 rounded-2xl border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
-                  <p className="text-sm">
-                    Nenhum serviço encontrado para este filtro.
+                <div className={`text-center py-10 px-4 rounded-2xl border ${isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-slate-800/60 border-slate-700 text-slate-400'}`}>
+                  <Scissors className="w-8 h-8 text-amber-500/50 mx-auto mb-2" />
+                  <p className="text-sm font-semibold">
+                    Nenhum serviço encontrado com esse filtro ou busca.
                   </p>
+                  <button
+                    onClick={() => { setSelectedCategory('todos'); setServiceSearch(''); }}
+                    className="mt-3 text-xs text-amber-500 font-bold underline"
+                  >
+                    Limpar filtros e ver todos
+                  </button>
                 </div>
               ) : (
-                filteredServices.map((srv) => (
-                  <div
-                    key={srv.id}
-                    onClick={() => {
-                      setSelectedServiceId(srv.id);
-                      if (preSelectedProId) {
-                        setStep(3); // Go straight to Date & Time if professional is pre-selected
-                      } else {
-                        setStep(2); // Go to Professional Selection
-                      }
-                    }}
-                    className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-4 ${
-                      selectedServiceId === srv.id
-                        ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
-                        : isLight 
-                          ? 'border-slate-200 bg-slate-50/50 hover:bg-slate-100' 
-                          : 'border-slate-700 bg-slate-800/80 hover:border-slate-600'
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <h3 className={`font-bold text-sm ${tTextPrimary}`}>{srv.name}</h3>
-                      <p className={`text-xs ${tTextSecondary}`}>{srv.description}</p>
-                      <span className={`inline-flex items-center gap-1 text-[11px] ${tTextMuted}`}>
-                        <Clock className="w-3 h-3 text-amber-500" />
-                        Duração est.: {srv.durationMinutes} min
-                      </span>
-                    </div>
+                filteredServices.map((srv) => {
+                  const isSelected = selectedServiceId === srv.id;
+                  return (
+                    <div
+                      key={srv.id}
+                      onClick={() => {
+                        setSelectedServiceId(srv.id);
+                        if (preSelectedProId) {
+                          setStep(3); // Go straight to Date & Time if professional is pre-selected
+                        } else {
+                          setStep(2); // Go to Professional Selection
+                        }
+                      }}
+                      className={`p-4 sm:p-5 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-4 group ${
+                        isSelected
+                          ? 'border-amber-500 bg-amber-500/10 ring-2 ring-amber-500 shadow-lg'
+                          : isLight 
+                            ? 'border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/30 hover:shadow-md' 
+                            : 'border-slate-700 bg-slate-800/90 hover:border-amber-400/80 hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="space-y-1.5 flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className={`font-bold text-sm sm:text-base leading-snug group-hover:text-amber-500 transition-colors ${tTextPrimary}`}>
+                            {srv.name}
+                          </h3>
+                        </div>
+                        {srv.description && (
+                          <p className={`text-xs line-clamp-2 leading-relaxed ${tTextSecondary}`}>
+                            {srv.description}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-3 pt-0.5">
+                          <span className={`inline-flex items-center gap-1 text-xs font-semibold ${tTextMuted}`}>
+                            <Clock className="w-3.5 h-3.5 text-amber-500" />
+                            {srv.durationMinutes} min
+                          </span>
+                        </div>
+                      </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="text-lg font-extrabold text-amber-600 dark:text-amber-400 block">
-                        {formatCurrency(srv.price)}
-                      </span>
-                      <button className="mt-2 bg-amber-500 text-slate-950 font-bold text-xs px-3 py-1 rounded-lg">
-                        Selecionar
-                      </button>
+                      <div className="text-right shrink-0 flex flex-col items-end justify-center">
+                        <span className="text-lg sm:text-xl font-black text-amber-600 dark:text-amber-400 block tracking-tight">
+                          {formatCurrency(srv.price)}
+                        </span>
+                        <div className="mt-2 bg-gradient-to-r from-amber-500 to-amber-400 group-hover:brightness-110 text-slate-950 font-bold text-xs px-3.5 py-1.5 rounded-xl shadow-sm flex items-center gap-1">
+                          <span>Escolher</span>
+                          <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -800,60 +873,77 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 2: SELECT PROFESSIONAL */}
         {step === 2 && (
-          <div className={`rounded-3xl p-6 border ${tCard} space-y-6`}>
-            <div className="flex items-center justify-between">
+          <div className={`rounded-3xl p-5 sm:p-7 border ${tCard} space-y-5`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
-                  <User className="w-5 h-5 text-amber-500" />
-                  Escolha o Profissional
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-500 block mb-1">
+                  Passo 2 de 4
+                </span>
+                <h2 className={`text-xl sm:text-2xl font-extrabold flex items-center gap-2 ${tTextPrimary}`}>
+                  <User className="w-6 h-6 text-amber-500 shrink-0" />
+                  Com quem você deseja agendar?
                 </h2>
                 <p className={`text-xs mt-1 ${tTextMuted}`}>
-                  Serviço selecionado:{' '}
-                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
+                  Serviço escolhido:{' '}
+                  <span className="text-amber-600 dark:text-amber-300 font-bold">
                     {currentService?.name}
-                  </span>
+                  </span>{' '}
+                  ({formatCurrency(currentService?.price || 0)})
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className={`text-xs flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+                className={`text-xs flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl font-bold transition-all shrink-0 ${
                   isLight 
-                    ? 'bg-slate-100 border border-slate-200 text-slate-600 hover:bg-slate-200' 
-                    : 'text-slate-400 hover:text-white bg-slate-700/50 border border-slate-600'
+                    ? 'bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200' 
+                    : 'text-slate-300 hover:text-white bg-slate-800 border border-slate-700'
                 }`}
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-4 h-4" />
                 Trocar Serviço
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
               {/* Option: Any Available Professional */}
               <div
                 onClick={() => {
                   setSelectedProId('any');
                   setStep(3);
                 }}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center gap-4 ${
+                className={`p-4 sm:p-5 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-4 group ${
                   selectedProId === 'any'
-                    ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
+                    ? 'border-amber-500 bg-amber-500/10 ring-2 ring-amber-500 shadow-lg'
                     : isLight 
-                      ? 'border-slate-200 bg-slate-50/50 hover:bg-slate-100' 
-                      : 'border-slate-700 bg-slate-800 hover:border-slate-600'
+                      ? 'border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/30 hover:shadow-md' 
+                      : 'border-slate-700 bg-slate-800/90 hover:border-amber-400/80 hover:bg-slate-800'
                 }`}
               >
-                <div className={`w-14 h-14 rounded-full flex items-center justify-center font-bold shrink-0 ${
-                  isLight ? 'bg-amber-100 text-amber-600' : 'bg-slate-700 text-amber-400'
-                }`}>
-                  <Scissors className="w-7 h-7" />
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className={`w-13 h-13 rounded-2xl flex items-center justify-center font-bold shrink-0 shadow-sm ${
+                    isLight ? 'bg-amber-100 text-amber-600' : 'bg-amber-500/20 text-amber-400'
+                  }`}>
+                    <Sparkles className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <h3 className={`font-bold text-sm sm:text-base group-hover:text-amber-500 transition-colors ${tTextPrimary}`}>
+                        Primeiro Disponível
+                      </h3>
+                      <span className="text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-extrabold uppercase">
+                        Mais Rápido
+                      </span>
+                    </div>
+                    <p className={`text-xs mt-0.5 ${tTextMuted}`}>
+                      Encontre o horário mais próximo com qualquer profissional
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className={`font-bold text-sm ${tTextPrimary}`}>Qualquer Profissional</h3>
-                  <p className={`text-xs mt-0.5 ${tTextMuted}`}>
-                    O horário mais próximo disponível para você
-                  </p>
+
+                <div className="bg-amber-500/10 group-hover:bg-amber-500 group-hover:text-slate-950 text-amber-500 p-2 rounded-xl transition-all shrink-0">
+                  <ArrowRight className="w-4 h-4" />
                 </div>
               </div>
 
@@ -865,37 +955,47 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     setSelectedProId(pro.id);
                     setStep(3);
                   }}
-                  className={`p-4 rounded-2xl border cursor-pointer transition-all flex items-center gap-4 ${
+                  className={`p-4 sm:p-5 rounded-2xl border cursor-pointer transition-all flex items-center justify-between gap-4 group ${
                     selectedProId === pro.id
-                      ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
+                      ? 'border-amber-500 bg-amber-500/10 ring-2 ring-amber-500 shadow-lg'
                       : isLight 
-                        ? 'border-slate-200 bg-slate-50/50 hover:bg-slate-100' 
-                        : 'border-slate-700 bg-slate-800 hover:border-slate-600'
+                        ? 'border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50/30 hover:shadow-md' 
+                        : 'border-slate-700 bg-slate-800/90 hover:border-amber-400/80 hover:bg-slate-800'
                   }`}
                 >
-                  {pro.avatar ? (
-                    <img
-                      src={pro.avatar}
-                      alt={pro.name}
-                      className={`w-14 h-14 rounded-full object-cover shrink-0 border-2 ${
-                        isLight ? 'border-slate-200' : 'border-slate-700'
-                      }`}
-                    />
-                  ) : (
-                    <div className={`w-14 h-14 rounded-full font-bold text-lg flex items-center justify-center shrink-0 border-2 ${
-                      isLight ? 'bg-amber-100 text-amber-650 border-slate-200' : 'bg-amber-500/20 text-amber-300 border-slate-700'
-                    }`}>
-                      {pro.name?.charAt(0) || 'P'}
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {pro.avatar ? (
+                      <img
+                        src={pro.avatar}
+                        alt={pro.name}
+                        className={`w-13 h-13 rounded-2xl object-cover shrink-0 border-2 ${
+                          isLight ? 'border-amber-200' : 'border-amber-500/40'
+                        }`}
+                      />
+                    ) : (
+                      <div className={`w-13 h-13 rounded-2xl font-black text-base flex items-center justify-center shrink-0 border-2 ${
+                        isLight ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                      }`}>
+                        {pro.name?.charAt(0) || 'P'}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className={`font-bold text-sm sm:text-base group-hover:text-amber-500 transition-colors truncate ${tTextPrimary}`}>
+                        {pro.name}
+                      </h3>
+                      <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold block">
+                        {pro.role}
+                      </span>
+                      {pro.bio && (
+                        <p className={`text-[11px] line-clamp-1 mt-0.5 ${tTextMuted}`}>
+                          {pro.bio}
+                        </p>
+                      )}
                     </div>
-                  )}
-                  <div>
-                    <h3 className={`font-bold text-sm ${tTextPrimary}`}>{pro.name}</h3>
-                    <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium block">
-                      {pro.role}
-                    </span>
-                    <p className={`text-[11px] line-clamp-1 mt-0.5 ${tTextMuted}`}>
-                      {pro.bio}
-                    </p>
+                  </div>
+
+                  <div className="bg-amber-500/10 group-hover:bg-amber-500 group-hover:text-slate-950 text-amber-500 p-2 rounded-xl transition-all shrink-0">
+                    <ArrowRight className="w-4 h-4" />
                   </div>
                 </div>
               ))}
@@ -905,23 +1005,25 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
 
         {/* STEP 3: SELECT DATE & TIME */}
         {step === 3 && (
-          <div className={`rounded-3xl p-6 border ${tCard} space-y-6`}>
-            <div className="flex items-center justify-between">
+          <div className={`rounded-3xl p-5 sm:p-7 border ${tCard} space-y-6`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className={`text-xl font-bold flex items-center gap-2 ${tTextPrimary}`}>
-                  <Calendar className="w-5 h-5 text-amber-500" />
-                  Escolha Data e Horário
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-500 block mb-1">
+                  Passo 3 de 4
+                </span>
+                <h2 className={`text-xl sm:text-2xl font-extrabold flex items-center gap-2 ${tTextPrimary}`}>
+                  <Calendar className="w-6 h-6 text-amber-500 shrink-0" />
+                  Qual data e horário você prefere?
                 </h2>
-                <p className={`text-xs mt-1 ${tTextMuted}`}>
-                  Serviço:{' '}
-                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
-                    {currentService?.name}
-                  </span>{' '}
-                  ({currentService?.durationMinutes} min) • Profissional:{' '}
-                  <span className="text-amber-600 dark:text-amber-300 font-semibold">
-                    {selectedProId === 'any' ? 'Qualquer Disponível' : currentPro?.name}
+                <div className={`flex flex-wrap items-center gap-2 text-xs mt-1.5 ${tTextMuted}`}>
+                  <span className="bg-amber-500/10 text-amber-600 dark:text-amber-300 font-bold px-2.5 py-0.5 rounded-lg border border-amber-500/20">
+                    {currentService?.name} ({currentService?.durationMinutes} min)
                   </span>
-                </p>
+                  <span>•</span>
+                  <span>
+                    Profissional: <strong className="text-amber-500">{selectedProId === 'any' ? 'Qualquer Disponível' : currentPro?.name}</strong>
+                  </span>
+                </div>
               </div>
 
               <button
@@ -933,43 +1035,80 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     setStep(2);
                   }
                 }}
-                className={`text-xs flex items-center gap-1 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+                className={`text-xs flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl font-bold transition-all shrink-0 ${
                   isLight 
-                    ? 'bg-slate-100 border border-slate-200 text-slate-600 hover:bg-slate-200' 
-                    : 'text-slate-400 hover:text-white bg-slate-700/50 border border-slate-600'
+                    ? 'bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200' 
+                    : 'text-slate-300 hover:text-white bg-slate-800 border border-slate-700'
                 }`}
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-4 h-4" />
                 {preSelectedProId ? 'Trocar Serviço' : 'Trocar Profissional'}
               </button>
             </div>
 
-            {/* Date Picker Input */}
+            {/* Quick 7-Day Horizontal Selector */}
             <div className="space-y-2">
-              <label className={`block text-xs font-semibold ${tTextSecondary}`}>
-                Selecione o Dia de Atendimento:
+              <label className={`block text-xs font-bold ${tTextSecondary}`}>
+                Escolha o dia:
               </label>
-              <input
-                type="date"
-                value={selectedDate}
-                min={TODAY_STR}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setSelectedTime('');
-                }}
-                className={`w-full border rounded-xl px-4 py-3 focus:outline-none focus:border-amber-500 text-sm ${tInput}`}
-              />
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                {nextDays.map((day) => {
+                  const isSelected = selectedDate === day.dateStr;
+                  return (
+                    <button
+                      key={day.dateStr}
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(day.dateStr);
+                        setSelectedTime('');
+                      }}
+                      className={`p-2.5 rounded-2xl flex flex-col items-center justify-center transition-all border ${
+                        isSelected
+                          ? 'bg-gradient-to-tr from-amber-500 to-amber-400 text-slate-950 border-amber-400 shadow-md font-bold scale-105 ring-2 ring-amber-500/30'
+                          : isLight
+                            ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                            : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      <span className={`text-[11px] uppercase tracking-wider ${isSelected ? 'text-slate-950 font-black' : tTextMuted}`}>
+                        {day.isToday ? 'Hoje' : day.isTomorrow ? 'Amanhã' : day.dayName}
+                      </span>
+                      <span className={`text-base sm:text-lg font-black mt-0.5 ${isSelected ? 'text-slate-950' : tTextPrimary}`}>
+                        {day.dayNumber}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Or Pick another custom date */}
+              <div className="flex items-center justify-end pt-1">
+                <label className="text-xs font-semibold text-amber-500 hover:underline cursor-pointer flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Outra data no calendário:</span>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    min={TODAY_STR}
+                    onChange={(e) => {
+                      setSelectedDate(e.target.value);
+                      setSelectedTime('');
+                    }}
+                    className={`ml-1 text-xs border rounded-lg px-2 py-1 font-sans ${tInput}`}
+                  />
+                </label>
+              </div>
             </div>
 
-            {/* Available Time Slot Grid */}
-            <div className="space-y-3">
+            {/* Available Time Slot Grid grouped by Period */}
+            <div className="space-y-4 pt-1">
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-semibold flex items-center gap-1.5 ${tTextSecondary}`}>
+                <span className={`text-xs font-bold flex items-center gap-1.5 ${tTextSecondary}`}>
                   <Clock className="w-4 h-4 text-amber-500" />
-                  Horários Livres em {formatDateBR(selectedDate)}:
+                  Horários disponíveis em {formatDateBR(selectedDate)}:
                 </span>
-                <span className={`text-[11px] ${tTextMuted}`}>
-                  {availableSlots.length} horários disponíveis
+                <span className="text-[11px] bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold px-2 py-0.5 rounded-full border border-amber-500/20">
+                  {availableSlots.length} disponíveis
                 </span>
               </div>
 
@@ -989,7 +1128,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                           Motivo: <span className="font-semibold text-amber-600 dark:text-amber-400">{timeOff.period?.reason || 'Férias / Folga'}</span>
                         </p>
                         <p className={`text-[11px] mt-2 ${tTextMuted}`}>
-                          Por favor, selecione outro dia no calendário acima.
+                          Por favor, selecione outro dia nos botões acima.
                         </p>
                       </div>
                     );
@@ -1013,46 +1152,121 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   }
 
                   return (
-                    <div className={`p-6 rounded-2xl border text-center ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/60 border-slate-700'}`}>
-                      <Info className="w-8 h-8 text-amber-500 mx-auto mb-2" />
-                      <p className={`text-sm font-semibold ${tTextSecondary}`}>
-                        Sem horários livres para esta data.
+                    <div className={`p-8 rounded-2xl border text-center ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/60 border-slate-700'}`}>
+                      <Clock className="w-10 h-10 text-amber-500/50 mx-auto mb-2" />
+                      <p className={`text-sm font-bold ${tTextSecondary}`}>
+                        Sem horários disponíveis para esta data.
                       </p>
                       <p className={`text-xs mt-1 ${tTextMuted}`}>
-                        Por favor, escolha outro dia ou tente outro profissional.
+                        Toque em outro dia acima ou escolha outro profissional.
                       </p>
                     </div>
                   );
                 })()
               ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-                  {availableSlots.map((slot) => (
-                    <button
-                      key={slot}
-                      onClick={() => setSelectedTime(slot)}
-                      className={`py-2.5 px-2 rounded-xl text-xs font-bold transition-all border ${
-                        selectedTime === slot
-                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105'
-                          : isLight 
-                            ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:text-amber-500' 
-                            : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-slate-500'
-                      }`}
-                    >
-                      {slot}
-                    </button>
-                  ))}
+                <div className="space-y-4">
+                  {/* Manhã */}
+                  {categorizedSlots.morning.length > 0 && (
+                    <div className="space-y-2">
+                      <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${tTextMuted}`}>
+                        ☀️ Manhã ({categorizedSlots.morning.length})
+                      </span>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                        {categorizedSlots.morning.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTime(slot);
+                              setStep(4);
+                            }}
+                            className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
+                              selectedTime === slot
+                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
+                                : isLight 
+                                  ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40' 
+                                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tarde */}
+                  {categorizedSlots.afternoon.length > 0 && (
+                    <div className="space-y-2">
+                      <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${tTextMuted}`}>
+                        🌤️ Tarde ({categorizedSlots.afternoon.length})
+                      </span>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                        {categorizedSlots.afternoon.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTime(slot);
+                              setStep(4);
+                            }}
+                            className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
+                              selectedTime === slot
+                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
+                                : isLight 
+                                  ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40' 
+                                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Noite */}
+                  {categorizedSlots.evening.length > 0 && (
+                    <div className="space-y-2">
+                      <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${tTextMuted}`}>
+                        🌙 Noite ({categorizedSlots.evening.length})
+                      </span>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                        {categorizedSlots.evening.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTime(slot);
+                              setStep(4);
+                            }}
+                            className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
+                              selectedTime === slot
+                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
+                                : isLight 
+                                  ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40' 
+                                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Advance Button */}
+            {/* Advance Button if already selected */}
             {selectedTime && (
               <div className="pt-2">
                 <button
+                  type="button"
                   onClick={() => setStep(4)}
                   className="w-full bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-bold py-3.5 rounded-2xl shadow-lg hover:brightness-110 transition-all flex items-center justify-center gap-2 text-sm"
                 >
-                  Continuar com {selectedTime}
+                  Continuar com {selectedTime} ({formatDateBR(selectedDate)})
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

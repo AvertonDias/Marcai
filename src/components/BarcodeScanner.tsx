@@ -27,6 +27,8 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const activeStreamRef = useRef<MediaStream | null>(null);
+  const zxingReaderRef = useRef<BrowserMultiFormatReader | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -48,6 +50,50 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
   const [showCameraMenu, setShowCameraMenu] = useState<boolean>(false);
   const [scanMethod, setScanMethod] = useState<'realtime' | 'ai'>('realtime');
   const [aiStatusMessage, setAiStatusMessage] = useState<string | null>(null);
+
+  // Stop active camera tracks and clean up resources immediately
+  const stopCurrentStream = useCallback(() => {
+    if (activeStreamRef.current) {
+      try {
+        activeStreamRef.current.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {}
+        });
+      } catch (e) {
+        console.warn('Error stopping active camera tracks:', e);
+      }
+      activeStreamRef.current = null;
+    }
+
+    if (videoRef.current) {
+      try {
+        if (videoRef.current.srcObject) {
+          const stream = videoRef.current.srcObject as MediaStream;
+          if (stream && stream.getTracks) {
+            stream.getTracks().forEach((t) => {
+              try {
+                t.stop();
+              } catch {}
+            });
+          }
+        }
+        videoRef.current.srcObject = null;
+        videoRef.current.load?.();
+      } catch (e) {}
+    }
+
+    if (zxingReaderRef.current) {
+      try {
+        (zxingReaderRef.current as any).reset?.();
+      } catch {}
+      zxingReaderRef.current = null;
+    }
+
+    setMediaStream(null);
+    setTorchOn(false);
+    setTorchAvailable(false);
+  }, []);
 
   // Audio Beep on Detection (using browser Web Audio API)
   const playBeep = () => {
@@ -84,125 +130,150 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
     }
   };
 
-  // Start Camera Stream
-  const startCamera = useCallback(async (deviceId?: string) => {
-    try {
-      setErrorMessage(null);
-      setIsProcessing(false);
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Câmera não suportada neste navegador.');
-      }
-
-      // Stop existing stream tracks
-      if (mediaStream) {
-        mediaStream.getTracks().forEach((track) => track.stop());
-      }
-
-      // Constraints for crisp barcode reading
-      const constraints: MediaStreamConstraints = {
-        video: deviceId
-          ? {
-              deviceId: { exact: deviceId },
-              width: { ideal: 1920, min: 1280 },
-              height: { ideal: 1080, min: 720 }
-            }
-          : {
-              facingMode: { ideal: 'environment' },
-              width: { ideal: 1920, min: 1280 },
-              height: { ideal: 1080, min: 720 }
-            },
-        audio: false
-      };
-
-      let stream: MediaStream;
+  // Start Camera Stream with progressive fallback and robust cleanup
+  const startCamera = useCallback(
+    async (deviceId?: string) => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch {
-        // Fallback to simpler constraints if device rejected resolution
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' },
-          audio: false
-        });
-      }
+        setErrorMessage(null);
+        setIsProcessing(false);
 
-      setMediaStream(stream);
-      setHasPermission(true);
-      await updateDeviceList();
+        // Always release prior hardware lock first
+        stopCurrentStream();
 
-      const track = stream.getVideoTracks()[0];
-      if (track) {
-        // Save current active device ID
-        const settings = track.getSettings();
-        if (settings.deviceId) {
-          setSelectedDeviceId(settings.deviceId);
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Câmera não suportada neste navegador.');
         }
 
-        // Check capabilities (Torch & Zoom & Focus)
-        const capabilities: any = track.getCapabilities ? track.getCapabilities() : {};
+        // Brief delay to allow the operating system and camera driver to release device locks
+        await new Promise((res) => setTimeout(res, 100));
 
-        if (capabilities.torch) {
-          setTorchAvailable(true);
-        } else {
-          setTorchAvailable(false);
-        }
+        let stream: MediaStream | null = null;
 
-        if (capabilities.zoom) {
-          setZoomAvailable(true);
-          setMinZoom(capabilities.zoom.min || 1);
-          setMaxZoom(capabilities.zoom.max || 4);
-          const initialZoom = Math.min(capabilities.zoom.max || 1, 1.5);
-          setCurrentZoom(initialZoom);
+        const attempts = [
+          // Attempt 1: High definition ideally rear/environment
+          () =>
+            navigator.mediaDevices.getUserMedia({
+              video: deviceId
+                ? {
+                    deviceId: { exact: deviceId },
+                    width: { ideal: 1920, min: 1280 },
+                    height: { ideal: 1080, min: 720 }
+                  }
+                : {
+                    facingMode: { ideal: 'environment' },
+                    width: { ideal: 1920, min: 1280 },
+                    height: { ideal: 1080, min: 720 }
+                  },
+              audio: false
+            }),
+          // Attempt 2: Standard constraints without strict resolution
+          () =>
+            navigator.mediaDevices.getUserMedia({
+              video: deviceId
+                ? { deviceId: { exact: deviceId } }
+                : { facingMode: 'environment' },
+              audio: false
+            }),
+          // Attempt 3: Universal fallback
+          () =>
+            navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: false
+            })
+        ];
+
+        for (const attempt of attempts) {
           try {
-            await (track as any).applyConstraints({
-              advanced: [
-                { zoom: initialZoom },
-                ...(capabilities.focusMode?.includes('continuous') ? [{ focusMode: 'continuous' }] : [])
-              ]
-            });
+            stream = await attempt();
+            if (stream) break;
           } catch {
-            // Constraint application failed
+            // Try next attempt
           }
+        }
+
+        if (!stream) {
+          throw new Error('Não foi possível iniciar a transmissão de vídeo da câmera.');
+        }
+
+        activeStreamRef.current = stream;
+        setMediaStream(stream);
+        setHasPermission(true);
+        await updateDeviceList();
+
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+          const settings = track.getSettings();
+          if (settings.deviceId) {
+            setSelectedDeviceId(settings.deviceId);
+          }
+
+          // Check capabilities (Torch & Zoom & Focus)
+          const capabilities: any = track.getCapabilities ? track.getCapabilities() : {};
+
+          if (capabilities.torch) {
+            setTorchAvailable(true);
+          } else {
+            setTorchAvailable(false);
+          }
+
+          if (capabilities.zoom) {
+            setZoomAvailable(true);
+            setMinZoom(capabilities.zoom.min || 1);
+            setMaxZoom(capabilities.zoom.max || 4);
+            const initialZoom = Math.min(capabilities.zoom.max || 1, 1.5);
+            setCurrentZoom(initialZoom);
+            try {
+              await (track as any).applyConstraints({
+                advanced: [
+                  { zoom: initialZoom },
+                  ...(capabilities.focusMode?.includes('continuous') ? [{ focusMode: 'continuous' }] : [])
+                ]
+              });
+            } catch {
+              // Constraint application failed silently
+            }
+          } else {
+            setZoomAvailable(true);
+            setMinZoom(1);
+            setMaxZoom(3);
+          }
+        }
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.setAttribute('playsinline', 'true');
+          videoRef.current.muted = true;
+          try {
+            await videoRef.current.play();
+          } catch (playErr) {
+            console.warn('Video auto-play warning:', playErr);
+          }
+        }
+      } catch (err: any) {
+        console.warn('Barcode Scanner camera initialization error:', err);
+        setHasPermission(false);
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+          setErrorMessage('Permissão da câmera não autorizada. Digite o código de barras ou envie uma foto.');
+        } else if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
+          setErrorMessage('Nenhuma câmera encontrada no dispositivo.');
+        } else if (err?.name === 'NotReadableError' || err?.name === 'TrackStartError') {
+          setErrorMessage('A câmera está ocupada por outro processo. Clique em "Tentar Novamente".');
         } else {
-          // Software zoom support always available
-          setZoomAvailable(true);
-          setMinZoom(1);
-          setMaxZoom(3);
+          setErrorMessage('Não foi possível conectar à câmera. Você pode tentar novamente, digitar o código ou enviar foto.');
         }
       }
+    },
+    [stopCurrentStream]
+  );
 
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-    } catch (err: any) {
-      console.warn('Barcode Scanner camera initialization error:', err);
-      setHasPermission(false);
-      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-        setErrorMessage('Permissão da câmera não autorizada. Digite o código de barras ou envie uma foto.');
-      } else if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
-        setErrorMessage('Nenhuma câmera encontrada no dispositivo.');
-      } else {
-        setErrorMessage('Não foi possível conectar à câmera. Você pode digitar o código ou enviar foto.');
-      }
-    }
-  }, [mediaStream]);
-
-  // Initialize camera on mount
+  // Initialize camera on mount or device switch
   useEffect(() => {
     startCamera(selectedDeviceId || undefined);
 
     return () => {
-      if (mediaStream) {
-        mediaStream.getTracks().forEach((track) => track.stop());
-      }
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach((t) => t.stop());
-        videoRef.current.srcObject = null;
-      }
+      stopCurrentStream();
     };
-  }, [selectedDeviceId]);
+  }, [selectedDeviceId, startCamera, stopCurrentStream]);
 
   // Handler for success detection
   const handleSuccessDetection = useCallback(
@@ -214,12 +285,15 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
       setIsProcessing(true);
       setLastScannedCode(clean);
 
-      // Brief pause to give visual feedback before closing
+      // Stop camera tracks immediately so device hardware is fully released for subsequent calls
+      stopCurrentStream();
+
+      // Brief pause to give visual feedback before triggering callback
       setTimeout(() => {
         onDetected(clean, productData);
       }, 350);
     },
-    [onDetected]
+    [onDetected, stopCurrentStream]
   );
 
   // Real-time Optical Loop (Hardware Native BarcodeDetector + ZXing Fallback)
@@ -268,6 +342,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
     hints.set(DecodeHintType.TRY_HARDER, true);
 
     const zxingReader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 250 });
+    zxingReaderRef.current = zxingReader;
 
     let zxingControls: any = null;
 
@@ -328,7 +403,14 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
         cancelAnimationFrame(animationFrameId);
       }
       if (zxingControls && typeof zxingControls.stop === 'function') {
-        zxingControls.stop();
+        try {
+          zxingControls.stop();
+        } catch {}
+      }
+      if (zxingReaderRef.current) {
+        try {
+          (zxingReaderRef.current as any).reset?.();
+        } catch {}
       }
     };
   }, [hasPermission, isProcessing, isAiProcessing, handleSuccessDetection]);
@@ -749,8 +831,16 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 <AlertCircle className="w-6 h-6" />
               </div>
               <p className="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">
-                {errorMessage || 'Câmera indisponível. Você pode carregar uma foto ou digitar o código.'}
+                {errorMessage || 'Câmera indisponível. Você pode carregar uma foto, tentar novamente ou digitar o código.'}
               </p>
+              <button
+                type="button"
+                onClick={() => startCamera(selectedDeviceId || undefined)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all active:scale-95 shadow-md shadow-amber-500/20"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reconectar Câmera</span>
+              </button>
             </div>
           )}
         </div>
@@ -805,7 +895,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 type="text"
                 value={manualCode}
                 onChange={(e) => setManualCode(normalizeBarcode(e.target.value))}
-                placeholder="Ex: 7891000100103"
+                placeholder="Ex: 7898625791556"
                 className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono"
               />
               <button

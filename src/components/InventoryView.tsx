@@ -106,10 +106,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       name: cleanSku ? '' : codeOrQuery,
       category: 'cabelo',
       sku: cleanSku,
-      costPrice: 20,
-      sellingPrice: 45,
-      stock: 10,
-      minStockAlert: 3,
+      costPrice: 0,
+      sellingPrice: 0,
+      stock: 0,
+      minStockAlert: 0,
       brand: '',
       description: ''
     });
@@ -137,10 +137,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         name: '',
         category: 'cabelo',
         sku: barcode,
-        costPrice: 20,
-        sellingPrice: 45,
-        stock: 10,
-        minStockAlert: 3,
+        costPrice: 0,
+        sellingPrice: 0,
+        stock: 0,
+        minStockAlert: 0,
         brand: '',
         description: ''
       });
@@ -368,7 +368,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               { id: 'barba', label: 'Barba' },
               { id: 'unhas', label: 'Unhas' },
               { id: 'skincare', label: 'Skincare' },
-              { id: 'alimentos_bebidas', label: 'Alimentos & Bebidas' },
+              { id: 'acessorios', label: 'Acessórios' },
               { id: 'outros', label: 'Outros' }
             ].map((cat) => (
               <button

@@ -54,6 +54,9 @@ import {
   deletePromotionFromFirestore,
   saveNotificationToFirestore,
   deleteNotificationFromFirestore,
+  clearAllNotificationsFromFirestore,
+  markNotificationAsReadInFirestore,
+  markAllNotificationsAsReadInFirestore,
   saveNotificationSettingsToFirestore,
   getLinkedProfessionalAccount
 } from './utils/firebaseSync';
@@ -1280,10 +1283,12 @@ export default function App() {
                 const updated = notifications.map((n) => (n.id === id ? { ...n, read: true, isRead: true } : n));
                 setNotifications(updated);
                 saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+                markNotificationAsReadInFirestore(id, activeSalonId);
               }}
               onClearAll={() => {
                 setNotifications([]);
                 saveStorageData('beauty_salon_notifications_v1', [], activeSalonId);
+                clearAllNotificationsFromFirestore(activeSalonId);
               }}
               onDeleteNotification={(id) => {
                 const updated = notifications.filter((n) => n.id !== id);
@@ -1295,11 +1300,13 @@ export default function App() {
                 const updated = notifications.map((n) => ({ ...n, read: true, isRead: true }));
                 setNotifications(updated);
                 saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+                markAllNotificationsAsReadInFirestore(activeSalonId);
               }}
               onMarkAllRead={() => {
                 const updated = notifications.map((n) => ({ ...n, read: true, isRead: true }));
                 setNotifications(updated);
                 saveStorageData('beauty_salon_notifications_v1', updated, activeSalonId);
+                markAllNotificationsAsReadInFirestore(activeSalonId);
               }}
               onSendTestNotification={(role, title, message, type) => {
                 dispatchPushNotification(role, title, message, type);

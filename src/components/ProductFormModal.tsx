@@ -12,8 +12,8 @@ import {
   Tag,
   Boxes,
   HelpCircle,
-  Coffee,
-  ShoppingBag
+  ShoppingBag,
+  Sparkle
 } from 'lucide-react';
 import { Product, ProductCategory } from '../types';
 import { ProductCatalogDocument, ProductType } from '../lib/products/types';
@@ -53,26 +53,46 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isKeywordSearching, setIsKeywordSearching] = useState<boolean>(false);
 
-  // Form Fields
+  // Form Fields - Initialized empty for new products
   const [name, setName] = useState<string>('');
   const [brand, setBrand] = useState<string>('');
   const [category, setCategory] = useState<ProductCategory>('cabelo');
   const [productType, setProductType] = useState<ProductType>('RETAIL');
   const [size, setSize] = useState<string>('');
   const [unit, setUnit] = useState<'ml' | 'l' | 'g' | 'kg' | 'un'>('ml');
-  const [costPrice, setCostPrice] = useState<number>(20);
-  const [sellingPrice, setSellingPrice] = useState<number>(45);
-  const [stock, setStock] = useState<number>(10);
-  const [minStockAlert, setMinStockAlert] = useState<number>(3);
+  const [costPrice, setCostPrice] = useState<number | ''>('');
+  const [sellingPrice, setSellingPrice] = useState<number | ''>('');
+  const [stock, setStock] = useState<number | ''>('');
+  const [minStockAlert, setMinStockAlert] = useState<number | ''>('');
   const [description, setDescription] = useState<string>('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [supplierName, setSupplierName] = useState<string>('');
 
   // Calculations
-  const marginValue = Math.max(0, sellingPrice - costPrice);
-  const marginPercent = costPrice > 0 ? Math.round((marginValue / costPrice) * 100) : 0;
+  const numCost = typeof costPrice === 'number' ? costPrice : Number(costPrice) || 0;
+  const numSelling = typeof sellingPrice === 'number' ? sellingPrice : Number(sellingPrice) || 0;
+  const marginValue = Math.max(0, numSelling - numCost);
+  const marginPercent = numCost > 0 ? Math.round((marginValue / numCost) * 100) : 0;
 
   const lastLookedUpBarcodeRef = useRef<string>('');
+
+  // Helper to map beauty category safely
+  const mapBeautyCategory = (rawCat: string, rawName: string): ProductCategory => {
+    const text = `${rawCat} ${rawName}`.toLowerCase();
+    if (text.includes('barba') || text.includes('shave') || text.includes('barber') || text.includes('navalha')) {
+      return 'barba';
+    }
+    if (text.includes('unha') || text.includes('esmalte') || text.includes('manicure') || text.includes('pedicure') || text.includes('cutic')) {
+      return 'unhas';
+    }
+    if (text.includes('pele') || text.includes('estet') || text.includes('facial') || text.includes('skin') || text.includes('serum') || text.includes('sérum') || text.includes('protetor')) {
+      return 'skincare';
+    }
+    if (text.includes('acessorio') || text.includes('descartavel') || text.includes('toalha') || text.includes('capa') || text.includes('pente') || text.includes('escova') || text.includes('tesoura')) {
+      return 'acessorios';
+    }
+    return 'cabelo';
+  };
 
   // Initialize or reset when opening modal
   useEffect(() => {
@@ -84,10 +104,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setBrand(editingProduct.brand || '');
         setCategory(editingProduct.category || 'cabelo');
         setProductType('RETAIL');
-        setCostPrice(editingProduct.costPrice || 20);
-        setSellingPrice(editingProduct.sellingPrice || 45);
-        setStock(editingProduct.stock || 10);
-        setMinStockAlert(editingProduct.minStockAlert || 3);
+        setCostPrice(editingProduct.costPrice !== undefined && editingProduct.costPrice !== null ? editingProduct.costPrice : '');
+        setSellingPrice(editingProduct.sellingPrice !== undefined && editingProduct.sellingPrice !== null ? editingProduct.sellingPrice : '');
+        setStock(editingProduct.stock !== undefined && editingProduct.stock !== null ? editingProduct.stock : '');
+        setMinStockAlert(editingProduct.minStockAlert !== undefined && editingProduct.minStockAlert !== null ? editingProduct.minStockAlert : '');
         setDescription(editingProduct.description || '');
         setImageUrl(editingProduct.imageUrl || '');
         setLookupMessage(null);
@@ -101,7 +121,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           }
         }
       } else {
-        // Reset form for fresh product
+        // Reset form for fresh product - All value/stock fields empty
         setBarcode('');
         setName('');
         setBrand('');
@@ -109,10 +129,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setProductType('RETAIL');
         setSize('');
         setUnit('ml');
-        setCostPrice(20);
-        setSellingPrice(45);
-        setStock(10);
-        setMinStockAlert(3);
+        setCostPrice('');
+        setSellingPrice('');
+        setStock('');
+        setMinStockAlert('');
         setDescription('');
         setImageUrl('');
         setSupplierName('');
@@ -124,13 +144,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // Debounced Auto-Lookup when user finishes typing or pasting an 8, 12, 13, or 14-digit barcode
   useEffect(() => {
     if (!isOpen || isSearching) return;
-    // Allow auto-lookup if editingProduct is null OR if editingProduct has no name yet (new product)
     if (editingProduct && editingProduct.name) return;
 
     const clean = normalizeBarcode(barcode);
     if (!clean) return;
 
-    // Trigger auto-lookup if user entered standard length (8, 12, 13, 14 digits)
     if ([8, 12, 13, 14].includes(clean.length) && clean !== lastLookedUpBarcodeRef.current) {
       const timer = setTimeout(() => {
         if (clean !== lastLookedUpBarcodeRef.current) {
@@ -152,10 +170,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     setBarcode(clean);
     setIsSearching(true);
     setSearchResults([]);
-    setLookupMessage({ text: '🔍 Buscando dados do produto nas bases mundiais e catálogo oficial...', type: 'info' });
+    setLookupMessage({ text: '🔍 Buscando dados do produto de beleza no catálogo oficial e bases mundiais...', type: 'info' });
 
     try {
-      // 1. Try server API endpoint first
       let data: any = null;
       try {
         const response = await fetch('/api/products/lookup', {
@@ -170,7 +187,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         console.warn('API endpoint failed, falling back to direct client lookup:', apiErr);
       }
 
-      // 2. Direct client fallback if API failed
       if (!data) {
         data = await lookupProductByBarcode(clean);
       }
@@ -187,75 +203,42 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         if (p.size) setSize(String(p.size));
         if (p.unit) setUnit(p.unit);
 
-        // Map category if match
-        const lowerCat = String(p.category || '').toLowerCase();
-        const lowerName = String(p.name || '').toLowerCase();
-
-        if (
-          lowerCat.includes('food') ||
-          lowerCat.includes('alimento') ||
-          lowerCat.includes('bebida') ||
-          lowerCat.includes('latic') ||
-          lowerCat.includes('leite') ||
-          lowerCat.includes('manteiga') ||
-          lowerCat.includes('dairy') ||
-          lowerCat.includes('beverage') ||
-          lowerCat.includes('refrigerante') ||
-          lowerName.includes('leite') ||
-          lowerName.includes('manteiga') ||
-          lowerName.includes('café') ||
-          lowerName.includes('refrigerante') ||
-          lowerName.includes('coca')
-        ) {
-          setCategory('alimentos_bebidas');
-        } else if (lowerCat.includes('barba')) {
-          setCategory('barba');
-        } else if (lowerCat.includes('unha') || lowerCat.includes('esmalte')) {
-          setCategory('unhas');
-        } else if (lowerCat.includes('pele') || lowerCat.includes('estet') || lowerCat.includes('facial') || lowerCat.includes('skin')) {
-          setCategory('skincare');
-        } else if (lowerCat.includes('acessorio') || lowerCat.includes('descartavel')) {
-          setCategory('acessorios');
-        } else {
-          setCategory('cabelo');
-        }
+        // Map beauty category
+        setCategory(mapBeautyCategory(p.category || '', p.name || ''));
 
         const sourceLabel =
           data.source === 'catalog'
-            ? 'Catálogo Nativo Verificado'
-            : data.source === 'open_food_facts'
-            ? 'Open Food Facts'
+            ? 'Catálogo de Beleza Verificado'
             : data.source === 'open_beauty_facts'
             ? 'Open Beauty Facts'
             : data.source === 'open_products_facts'
             ? 'Open Products Facts'
             : data.source === 'gemini_ai'
-            ? 'Extração Visual IA'
-            : 'UPCitemdb Global';
+            ? 'Identificação IA'
+            : 'Base Global GS1';
 
         const sourcesSummary = data.sources && data.sources.length > 0
-          ? data.sources.map((s) => s.sourceLabel).join(', ')
+          ? data.sources.map((s: any) => s.sourceLabel).join(', ')
           : sourceLabel;
 
-        // If there's a conflict or multiple distinct candidates
         if (data.isConflict || candidates.length > 1) {
           setSearchResults(candidates);
           setLookupMessage({
-            text: `Atenção: Foram encontrados ${candidates.length} registros/produtos para este código (${clean}) nas fontes consultadas (${sourcesSummary}). Preenchemos com "${p.name}". Se for outro item, escolha na lista abaixo.`,
+            text: `Foram encontrados ${candidates.length} produtos para este código (${clean}) em ${sourcesSummary}. Preenchemos com "${p.name}". Se for outro item, selecione abaixo.`,
             type: 'info',
             source: data.source
           });
         } else {
-          const confidenceText = data.confidence === 'HIGH' ? '✓ Alta confiança' : '✓ Identificado';
+          const confidenceText = data.confidence === 'HIGH' ? '✓ Alta precisão' : '✓ Identificado';
           setLookupMessage({
-            text: `${confidenceText} via ${sourcesSummary}! Verifique e ajuste os dados se necessário.`,
+            text: `${confidenceText} via ${sourcesSummary}! Insira os valores de custo, venda e estoque.`,
             type: 'success',
             source: data.source
           });
         }
       } else {
         setLookupMessage({
-          text: data?.message || 'Código não indexado nas bases públicas abertas. Você pode preencher os campos abaixo normalmente ou tirar foto com IA.',
+          text: data?.message || 'Código não encontrado automaticamente. Preencha os dados do produto ou capture uma foto com IA.',
           type: 'warning',
           source: 'manual'
         });
@@ -277,7 +260,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     const raw = queryText.trim();
     if (!raw) return;
 
-    // Check if query is primarily a numeric barcode
     const digitsOnly = raw.replace(/\D/g, '');
     const isBarcodeQuery = digitsOnly.length >= 6 && digitsOnly.length / raw.length > 0.6;
 
@@ -287,10 +269,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       return;
     }
 
-    // Text / Name search
     setIsKeywordSearching(true);
     setSearchResults([]);
-    setLookupMessage({ text: `🔍 Buscando produtos com o termo "${raw}" no catálogo global...`, type: 'info' });
+    setLookupMessage({ text: `🔍 Buscando produtos de beleza com "${raw}" no catálogo...`, type: 'info' });
 
     try {
       const response = await fetch(`/api/products/search?q=${encodeURIComponent(raw)}`);
@@ -299,13 +280,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         if (data.results && data.results.length > 0) {
           setSearchResults(data.results);
           setLookupMessage({
-            text: `Encontramos ${data.results.length} produto(s) correspondente(s). Clique no item desejado abaixo para preencher.`,
+            text: `Encontramos ${data.results.length} produto(s). Clique no item desejado abaixo para preencher os dados.`,
             type: 'success'
           });
         } else {
           setSearchResults([]);
           setLookupMessage({
-            text: `Nenhum produto encontrado para "${raw}". Digite o código de barras exato ou preencha os dados manualmente.`,
+            text: `Nenhum produto encontrado para "${raw}". Digite o código de barras exato ou preencha manualmente.`,
             type: 'warning'
           });
         }
@@ -326,31 +307,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     if (item.size) setSize(String(item.size));
     if (item.unit) setUnit(item.unit);
 
-    const lowerCat = String(item.category || '').toLowerCase();
-    if (
-      lowerCat.includes('food') ||
-      lowerCat.includes('alimento') ||
-      lowerCat.includes('bebida') ||
-      lowerCat.includes('latic') ||
-      lowerCat.includes('leite') ||
-      lowerCat.includes('manteiga')
-    ) {
-      setCategory('alimentos_bebidas');
-    } else if (lowerCat.includes('barba')) {
-      setCategory('barba');
-    } else if (lowerCat.includes('unha') || lowerCat.includes('esmalte')) {
-      setCategory('unhas');
-    } else if (lowerCat.includes('pele') || lowerCat.includes('facial') || lowerCat.includes('skin')) {
-      setCategory('skincare');
-    } else if (lowerCat.includes('acessorio')) {
-      setCategory('acessorios');
-    } else {
-      setCategory('cabelo');
-    }
+    setCategory(mapBeautyCategory(item.category || '', item.name || ''));
 
     setSearchResults([]);
     setLookupMessage({
-      text: `✓ Dados de "${item.name}" carregados com sucesso! Ajuste os preços de venda e estoque.`,
+      text: `✓ Dados de "${item.name}" carregados com sucesso! Informe o preço de venda e estoque.`,
       type: 'success',
       source: item.source
     });
@@ -367,23 +328,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       if (directProduct.size) setSize(String(directProduct.size));
       if (directProduct.unit) setUnit(directProduct.unit);
       
-      const lowerCat = String(directProduct.category || '').toLowerCase();
-      if (lowerCat.includes('alimento') || lowerCat.includes('bebida') || lowerCat.includes('leite') || lowerCat.includes('manteiga')) {
-        setCategory('alimentos_bebidas');
-      } else if (lowerCat.includes('barba')) {
-        setCategory('barba');
-      } else if (lowerCat.includes('unha')) {
-        setCategory('unhas');
-      } else if (lowerCat.includes('skin') || lowerCat.includes('pele')) {
-        setCategory('skincare');
-      } else if (lowerCat.includes('acessorio')) {
-        setCategory('acessorios');
-      } else {
-        setCategory('cabelo');
-      }
+      setCategory(mapBeautyCategory(directProduct.category || '', directProduct.name || ''));
 
       setLookupMessage({
-        text: `✓ Código ${scannedCode} e dados identificados com sucesso via Inteligência Artificial!`,
+        text: `✓ Código ${scannedCode} e cosmético identificados com sucesso via Inteligência Artificial!`,
         type: 'success',
         source: 'gemini_ai'
       });
@@ -394,7 +342,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || sellingPrice <= 0) {
+    if (!name || numSelling <= 0) {
       alert('Por favor, informe o nome do produto e o preço de venda.');
       return;
     }
@@ -407,10 +355,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       name: name.trim(),
       category,
       sku: cleanBarcode,
-      costPrice: Math.max(0, Number(costPrice) || 0),
-      sellingPrice: Math.max(0, Number(sellingPrice) || 0),
-      stock: Math.max(0, Number(stock) || 0),
-      minStockAlert: Math.max(0, Number(minStockAlert) || 0),
+      costPrice: costPrice === '' ? 0 : Math.max(0, Number(costPrice)),
+      sellingPrice: Math.max(0, numSelling),
+      stock: stock === '' ? 0 : Math.max(0, Number(stock)),
+      minStockAlert: minStockAlert === '' ? 0 : Math.max(0, Number(minStockAlert)),
       brand: brand.trim(),
       description: description.trim(),
       imageUrl: imageUrl.trim()
@@ -449,13 +397,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               </div>
               <div>
                 <h3 className="font-bold text-base text-white flex items-center gap-2">
-                  {editingProduct ? 'Editar Produto' : 'Cadastrar Produto'}
+                  {editingProduct ? 'Editar Produto de Beleza' : 'Cadastrar Produto de Beleza'}
                   <span className="text-[10px] bg-amber-500/20 text-amber-400 px-2.5 py-0.5 rounded-full font-bold border border-amber-500/30">
-                    Qualquer Produto Comercial
+                    Cosméticos & Salão
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {editingProduct ? 'Atualize as informações comerciais' : 'Escanear com a câmera, digitar código ou cadastrar manualmente'}
+                  {editingProduct ? 'Atualize as informações comerciais e estoque' : 'Escanear código de barras, buscar produto ou cadastrar manualmente'}
                 </p>
               </div>
             </div>
@@ -476,7 +424,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                   <Tag className="w-4 h-4 text-amber-400" />
-                  Código de Barras ou Nome do Produto
+                  Código de Barras ou Nome do Cosmético
                 </label>
                 <button
                   type="button"
@@ -499,7 +447,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       handleUniversalSearch(barcode);
                     }
                   }}
-                  placeholder="Digite o código EAN (ex: 7891000100103) ou nome do produto..."
+                  placeholder="Digite o código EAN (ex: 7898625791556) ou nome do cosmético..."
                   className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-amber-300 placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
                 <button
@@ -520,14 +468,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               {/* Quick Test Barcode Buttons */}
               <div className="pt-1">
                 <span className="text-[11px] text-slate-400 block mb-1.5">
-                  Exemplos rápidos para testar busca automática:
+                  Exemplos rápidos de cosméticos para testar:
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {[
                     { label: '✨ Óleo Limpeza Principia', code: '0609963220595' },
-                    { label: '🧴 Reconstrutor Truss', code: '7898625791556' },
+                    { label: '🧴 Reconstrutor Truss Uso Obrigatório', code: '7898625791556' },
                     { label: '💈 Pomada Matte Keune', code: '7899706180764' },
-                    { label: '💧 Ampola Alfaparf', code: '7899884225547' },
+                    { label: '💧 Ampola Alfaparf Semi Di Lino', code: '7899884225547' },
                     { label: '💄 Carmed Labial', code: '7897947621756' }
                   ].map((sample) => (
                     <button
@@ -642,14 +590,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Nome do Produto *
+                  Nome do Produto / Cosmético *
                 </label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: Leite Integral Ninho 1L, Pomada Modeladora, etc."
+                  placeholder="Ex: Shampoo Reconstrutor 500ml, Pomada Modeladora, Óleo Capilar..."
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -662,33 +610,32 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   type="text"
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
-                  placeholder="Ex: Nestlé, Aviação, Truss, L'Oréal..."
+                  placeholder="Ex: Truss, L'Oréal, Keune, Wella, Salon Line, Haskell..."
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Categoria
+                  Categoria de Beleza
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ProductCategory)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400 cursor-pointer"
                 >
-                  <option value="cabelo">Tratamento & Cabelo</option>
+                  <option value="cabelo">Tratamento & Cabelos</option>
                   <option value="barba">Barbearia & Barba</option>
                   <option value="unhas">Unhas & Esmaltação</option>
                   <option value="skincare">Skincare & Facial</option>
-                  <option value="alimentos_bebidas">Alimentos & Bebidas (Café, Leite, Manteiga, Lanches)</option>
                   <option value="acessorios">Acessórios & Descartáveis</option>
-                  <option value="outros">Outros / Geral</option>
+                  <option value="outros">Outros Cosméticos / Cuidados</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Tipo de Destinação
+                  Destinação no Salão
                 </label>
                 <select
                   value={productType}
@@ -697,7 +644,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 >
                   <option value="RETAIL">Venda ao Cliente (Revenda / PDV)</option>
                   <option value="PROFESSIONAL">Uso Profissional no Salão</option>
-                  <option value="CONSUMABLE">Consumo / Insumo Interno / Copa</option>
+                  <option value="CONSUMABLE">Consumo / Insumo Interno do Salão (Lavatório / Bancada)</option>
                   <option value="OTHER">Outro</option>
                 </select>
               </div>
@@ -711,7 +658,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     type="number"
                     value={size}
                     onChange={(e) => setSize(e.target.value)}
-                    placeholder="Ex: 200, 1000..."
+                    placeholder="Ex: 250, 500, 1000..."
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -750,8 +697,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     type="number"
                     min={0}
                     step={0.5}
+                    placeholder="0,00"
                     value={costPrice}
-                    onChange={(e) => setCostPrice(Number(e.target.value))}
+                    onChange={(e) => setCostPrice(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value)))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -765,8 +713,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     min={0}
                     step={0.5}
                     required
+                    placeholder="0,00"
                     value={sellingPrice}
-                    onChange={(e) => setSellingPrice(Number(e.target.value))}
+                    onChange={(e) => setSellingPrice(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value)))}
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -791,8 +740,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 <input
                   type="number"
                   min={0}
+                  placeholder="0"
                   value={stock}
-                  onChange={(e) => setStock(Number(e.target.value))}
+                  onChange={(e) => setStock(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10)))}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -804,9 +754,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 </label>
                 <input
                   type="number"
-                  min={1}
+                  min={0}
+                  placeholder="0"
                   value={minStockAlert}
-                  onChange={(e) => setMinStockAlert(Number(e.target.value))}
+                  onChange={(e) => setMinStockAlert(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10)))}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -821,7 +772,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ex: Armazenar sob refrigeração / Modo de aplicação nos fios..."
+                placeholder="Ex: Modo de aplicação nos fios, ativos capilares, tempo de pausa ou observações..."
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-none"
               />
             </div>
@@ -857,3 +808,4 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     </>
   );
 };
+

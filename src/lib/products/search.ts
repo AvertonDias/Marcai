@@ -45,27 +45,27 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
     }
   }
 
-  // 2. Query Open Food Facts Search API
+  // 2. Query Open Beauty Facts Search API (Priority for Salons & Barbershops)
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const obfController = new AbortController();
+    const obfTimeoutId = setTimeout(() => obfController.abort(), 4000);
 
-    const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+    const obfUrl = `https://world.openbeautyfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
       query
-    )}&search_simple=1&action=process&json=1&page_size=10`;
+    )}&search_simple=1&action=process&json=1&page_size=15`;
 
-    const response = await fetch(offUrl, {
-      signal: controller.signal,
+    const obfResponse = await fetch(obfUrl, {
+      signal: obfController.signal,
       headers: {
-        'User-Agent': 'MarcAi-Barber-Salon-App/2.0',
+        'User-Agent': 'MarcAi-Beauty-Salon-App/2.0',
         Accept: 'application/json'
       }
     });
 
-    clearTimeout(timeoutId);
+    clearTimeout(obfTimeoutId);
 
-    if (response.ok) {
-      const data = await response.json();
+    if (obfResponse.ok) {
+      const data = await obfResponse.json();
       if (data && Array.isArray(data.products)) {
         for (const p of data.products) {
           const barcode = p.code || p.id;
@@ -85,9 +85,9 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
             barcode,
             name: name.trim(),
             brand: p.brands || p.brand_owner || undefined,
-            category: p.categories_tags?.[0]?.replace(/^.+:/, '') || p.categories || 'Alimentos & Bebidas',
-            imageUrl: p.image_front_small_url || p.image_front_url || p.image_url || undefined,
-            source: 'open_food_facts'
+            category: p.categories_tags?.[0]?.replace(/^.+:/, '') || p.categories || 'Cosméticos & Cuidados',
+            imageUrl: p.image_front_url || p.image_url || p.image_front_small_url || undefined,
+            source: 'open_beauty_facts'
           });
 
           if (results.length >= 15) break;
@@ -95,7 +95,62 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
       }
     }
   } catch {
-    // Search network ignore
+    // Ignore network error
+  }
+
+  // 3. Query Open Products / Food Facts Search API (as secondary fallback)
+  if (results.length < 10) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+      const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+        query
+      )}&search_simple=1&action=process&json=1&page_size=10`;
+
+      const response = await fetch(offUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'MarcAi-Beauty-Salon-App/2.0',
+          Accept: 'application/json'
+        }
+      });
+
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data && Array.isArray(data.products)) {
+          for (const p of data.products) {
+            const barcode = p.code || p.id;
+            if (!barcode || seenBarcodes.has(barcode)) continue;
+
+            const name =
+              p.product_name_pt ||
+              p.product_name ||
+              p.generic_name_pt ||
+              p.generic_name ||
+              '';
+
+            if (!name) continue;
+
+            seenBarcodes.add(barcode);
+            results.push({
+              barcode,
+              name: name.trim(),
+              brand: p.brands || p.brand_owner || undefined,
+              category: p.categories_tags?.[0]?.replace(/^.+:/, '') || p.categories || 'Cosméticos & Cuidados',
+              imageUrl: p.image_front_url || p.image_url || p.image_front_small_url || undefined,
+              source: 'open_products_facts'
+            });
+
+            if (results.length >= 20) break;
+          }
+        }
+      }
+    } catch {
+      // Search network ignore
+    }
   }
 
   return results;

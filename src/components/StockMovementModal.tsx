@@ -107,9 +107,21 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/60 sticky top-0 z-10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
-              <Package className="w-5 h-5" />
-            </div>
+            {product.imageUrl ? (
+              <img
+                src={product.imageUrl}
+                alt={product.name}
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-2xl object-cover border border-amber-500/40 bg-slate-800 shrink-0 shadow-sm"
+                onError={(e) => {
+                  (e.target as HTMLElement).style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                <Package className="w-5 h-5" />
+              </div>
+            )}
             <div>
               <h3 className="font-bold text-base text-white">{product.name}</h3>
               <p className="text-xs text-slate-400 flex items-center gap-2">

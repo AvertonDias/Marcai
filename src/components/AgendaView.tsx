@@ -1393,27 +1393,48 @@ ${gCalUrl}`;
               {/* List of Attached Products */}
               {selectedProductsToAttach.length > 0 && (
                 <div className="space-y-2 border border-slate-200 rounded-xl p-3 bg-slate-50/50">
-                  {selectedProductsToAttach.map((item) => (
-                    <div
-                      key={item.productId}
-                      className="flex items-center justify-between text-xs font-medium text-slate-800"
-                    >
-                      <span>
-                        {item.quantity}x {item.productName}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900">
-                          {formatCurrency(item.quantity * item.unitPrice)}
-                        </span>
-                        <button
-                          onClick={() => handleRemoveProductFromCheckout(item.productId)}
-                          className="text-rose-500 hover:text-rose-700"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                  {selectedProductsToAttach.map((item) => {
+                    const prodObj = products.find((p) => p.id === item.productId);
+                    return (
+                      <div
+                        key={item.productId}
+                        className="flex items-center justify-between text-xs font-medium text-slate-800 py-1"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {prodObj?.imageUrl ? (
+                            <img
+                              src={prodObj.imageUrl}
+                              alt={item.productName}
+                              referrerPolicy="no-referrer"
+                              className="w-6 h-6 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-100"
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <div className="w-6 h-6 rounded-md bg-slate-200 flex items-center justify-center text-slate-500 font-bold text-[9px] shrink-0">
+                              {item.productName.substring(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <span className="truncate">
+                            {item.quantity}x {item.productName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-bold text-slate-900">
+                            {formatCurrency(item.quantity * item.unitPrice)}
+                          </span>
+                          <button
+                            onClick={() => handleRemoveProductFromCheckout(item.productId)}
+                            className="text-rose-500 hover:text-rose-700 p-0.5"
+                            title="Remover"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

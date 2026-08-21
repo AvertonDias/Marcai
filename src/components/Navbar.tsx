@@ -475,7 +475,70 @@ export const Navbar: React.FC<NavbarProps> = ({
       </header>
 
       {/* PAGE MAIN CONTENT */}
-      {children}
+      <div className="flex-1 pb-20 lg:pb-0">
+        {children}
+      </div>
+
+      {/* MOBILE BOTTOM NAVIGATION BAR */}
+      {viewMode === 'admin' && (
+        <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 dark:bg-slate-950/95 border-t border-slate-800/80 backdrop-blur-lg lg:hidden flex justify-around items-center px-1 py-1.5 shadow-2xl safe-area-bottom">
+          <button
+            onClick={() => handleTabSelect('dashboard')}
+            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
+              currentTab === 'dashboard'
+                ? 'text-amber-400 font-bold scale-105'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <LayoutDashboard className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px]">Início</span>
+          </button>
+
+          <button
+            onClick={() => handleTabSelect('agenda')}
+            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
+              currentTab === 'agenda'
+                ? 'text-amber-400 font-bold scale-105'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Calendar className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px]">Agenda</span>
+          </button>
+
+          <button
+            onClick={() => handleTabSelect('inventory')}
+            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
+              currentTab === 'inventory'
+                ? 'text-amber-400 font-bold scale-105'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <ShoppingBag className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px]">Estoque</span>
+          </button>
+
+          <button
+            onClick={() => handleTabSelect('financial')}
+            className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
+              currentTab === 'financial'
+                ? 'text-amber-400 font-bold scale-105'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <TrendingUp className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px]">Finanças</span>
+          </button>
+
+          <button
+            onClick={() => setIsMobileOpen(true)}
+            className="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-400 hover:text-slate-200 transition-all"
+          >
+            <Menu className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px]">Menu</span>
+          </button>
+        </nav>
+      )}
     </div>
 
       {/* MOBILE SLIDE-OVER DRAWER MENU */}

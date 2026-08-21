@@ -478,7 +478,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               src={p.imageUrl}
                               alt={p.name}
                               referrerPolicy="no-referrer"
-                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                              className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
+                              onError={(e) => {
+                                (e.target as HTMLElement).style.display = 'none';
+                              }}
                             />
                           ) : (
                             <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0 font-bold text-xs">
@@ -670,12 +673,29 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 {posCart.map((item) => (
                   <div
                     key={item.product.id}
-                    className="flex items-center justify-between text-xs font-medium text-slate-800 py-1"
+                    className="flex items-center justify-between text-xs font-medium text-slate-800 py-1.5 gap-2"
                   >
-                    <span>
-                      {item.qty}x {item.product.name}
-                    </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {item.product.imageUrl ? (
+                        <img
+                          src={item.product.imageUrl}
+                          alt={item.product.name}
+                          referrerPolicy="no-referrer"
+                          className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <div className="w-7 h-7 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500 font-bold text-[10px] shrink-0">
+                          {item.product.name.substring(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <span className="truncate">
+                        {item.qty}x {item.product.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className="font-bold text-slate-900">
                         {formatCurrency(item.qty * item.product.sellingPrice)}
                       </span>
@@ -683,7 +703,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                         onClick={() =>
                           setPosCart(posCart.filter((c) => c.product.id !== item.product.id))
                         }
-                        className="text-rose-500 hover:text-rose-700"
+                        className="text-rose-500 hover:text-rose-700 p-1"
+                        title="Remover do carrinho"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

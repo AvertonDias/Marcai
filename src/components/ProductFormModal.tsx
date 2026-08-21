@@ -13,7 +13,11 @@ import {
   Boxes,
   HelpCircle,
   ShoppingBag,
-  Sparkle
+  Sparkle,
+  Image as ImageIcon,
+  Link as LinkIcon,
+  Trash2,
+  ExternalLink
 } from 'lucide-react';
 import { Product, ProductCategory } from '../types';
 import { ProductCatalogDocument, ProductType } from '../lib/products/types';
@@ -677,6 +681,72 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     <option value="kg">kg</option>
                     <option value="un">un</option>
                   </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Product Image Preview & URL Field */}
+            <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4" />
+                  Imagem Principal do Produto
+                </h4>
+                {imageUrl && (
+                  <span className="text-[10px] bg-emerald-500/10 text-emerald-400 font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Foto Vinculada
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5">
+                {imageUrl ? (
+                  <div className="relative group shrink-0">
+                    <img
+                      src={imageUrl}
+                      alt={name || 'Produto'}
+                      referrerPolicy="no-referrer"
+                      className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border-2 border-amber-500/40 bg-slate-900 shadow-md"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.opacity = '0.4';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setImageUrl('')}
+                      className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-lg transition-all"
+                      title="Remover imagem"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-slate-900 border border-dashed border-slate-700 flex flex-col items-center justify-center text-slate-500 shrink-0">
+                    <ImageIcon className="w-6 h-6 mb-1 text-slate-600" />
+                    <span className="text-[9px] font-bold">Sem Foto</span>
+                  </div>
+                )}
+
+                <div className="flex-1 w-full space-y-1.5">
+                  <label className="block text-[11px] font-semibold text-slate-300">
+                    URL da Foto do Produto
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="url"
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://exemplo.com/foto-do-cosmetico.jpg"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                    />
+                    <LinkIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    {imageUrl
+                      ? 'Esta imagem é salva e exibida no catálogo de estoque, PDV e relatórios.'
+                      : 'Ao buscar no catálogo ou escanear, a foto oficial do cosmético é carregada automaticamente.'}
+                  </p>
                 </div>
               </div>
             </div>

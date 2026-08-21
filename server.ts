@@ -1,19 +1,22 @@
-import express, {
-  type Request,
-  type Response,
-  type NextFunction,
-} from 'express';
+import express, { type Request, type Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import makeWASocket, {
   useMultiFileAuthState,
-  fetchLatestBaileysVersion,
   DisconnectReason,
-  type WASocket,
+  Browsers,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDocs,
+  collection,
+} from 'firebase/firestore';
 
 import { lookupProductByBarcode } from './src/lib/products/lookup';
 import {
@@ -24,14 +27,7 @@ import {
 import { searchProductsByKeyword } from './src/lib/products/search';
 import { POPULAR_BRAZILIAN_PRODUCTS } from './src/lib/products/popularCatalog';
 import { buildEnrichedProductName } from './src/lib/products/nameEnricher';
-import {
-  ProductType,
-  StockMovementType,
-} from './src/lib/products/types';
-
-// ============================================================
-// APP
-// ============================================================
+import { ProductType, StockMovementType } from './src/lib/products/types';
 
 const app = express();
 
@@ -39,663 +35,359 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
 
 app.disable('x-powered-by');
-
-app.use(
-  express.json({
-    limit: '15mb',
-  }),
-);
-
-app.use(
-  express.urlencoded({
-    extended: true,
-    limit: '15mb',
-  }),
-);
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // ============================================================
-// TYPES
+// CONFIGURAÇÕES
+// ============================================================
+
+const WHATSAPP_AUTH_DIR =
+  process.env.WHATSAPP_AUTH_DIR ||
+  path.join(process.cwd(), 'baileys_auth_info');
+
+const GEMINI_MODEL =
+  process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+
+const GEMINI_VISION_MODEL =
+  process.env.GEMINI_VISION_MODEL || GEMINI_MODEL;
+
+const MAX_RECONNECT_ATTEMPTS = 10;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function cleanPhoneNumber(value: unknown): string {
+  let phone = String(value || '').replace(/\D/g, '');
+
+  // Brasil: adiciona DDI quando o número vier sem 55.
+  if (phone && !phone.startsWith('55') && phone.length <= 11) {
+    phone = `55${phone}`;
+  }
+
+  return phone;
+}
+
+function extractJson(text: string): string {
+  let value = String(text || '').trim();
+
+  if (value.includes('```')) {
+    const match = value.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+    if (match) value = match[1].trim();
+  }
+
+  const objectMatch = value.match(/\{[\s\S]*\}/);
+  return objectMatch ? objectMatch[0] : value;
+}
+
+// ============================================================
+// WHATSAPP / BAILEYS
 // ============================================================
 
 type ConnectionStatus =
   | 'disconnected'
   | 'connecting'
+  | 'qr_ready'
   | 'connected';
 
-interface WhatsAppState {
-  socket: WASocket | null;
-  status: ConnectionStatus;
-  connected: boolean;
-  lastError: string | null;
-  reconnectTimer: NodeJS.Timeout | null;
+let waSocket: any = null;
+let isConnected = false;
+let connectionStatus: ConnectionStatus = 'disconnected';
+let lastError: string | null = null;
+let qrCode: string | null = null;
+let reconnectTimer: NodeJS.Timeout | null = null;
+let reconnectAttempts = 0;
+let socketGeneration = 0;
+let socketStarting = false;
+
+function resetWhatsAppState() {
+  isConnected = false;
+  connectionStatus = 'disconnected';
+  qrCode = null;
 }
 
-interface ProductRecord {
-  barcode: string;
-  catalogProductId: string;
-  productType: ProductType;
+function getWhatsAppStatus() {
+  const user = waSocket?.user || null;
 
-  salePrice: number;
-  costPrice?: number;
-
-  stock: number;
-  minimumStock: number;
-
-  active: boolean;
-
-  supplierId?: string;
-  customName?: string;
-
-  catalog: {
-    barcode: string;
-    name: string;
-    brand: string;
-    category: string;
-    size?: number;
-    unit: string;
-    imageUrl: string;
-    source: string;
-    verified: boolean;
-    createdAt: string;
-    updatedAt: string;
+  return {
+    connected: isConnected && connectionStatus === 'connected',
+    connectionStatus,
+    registered: Boolean(user),
+    userPhone: user?.id
+      ? String(user.id).split(':')[0].split('@')[0]
+      : null,
+    hasQr: Boolean(qrCode),
+    lastError,
   };
-
-  createdBy: string;
-  updatedBy: string;
-
-  createdAt: string;
-  updatedAt: string;
 }
 
-interface StockMovement {
-  id: string;
-  productId: string;
-  barcode: string;
-  type: StockMovementType;
-  quantity: number;
-  previousStock: number;
-  newStock: number;
-  reason: string;
-  userId: string;
-  createdAt: string;
-}
+function scheduleWhatsAppReconnect() {
+  if (reconnectTimer || connectionStatus === 'connected') return;
 
-// ============================================================
-// WHATSAPP STATE
-// ============================================================
-
-const whatsappState: WhatsAppState = {
-  socket: null,
-  status: 'disconnected',
-  connected: false,
-  lastError: null,
-  reconnectTimer: null,
-};
-
-let whatsappInitializationPromise: Promise<WASocket> | null = null;
-
-// Diretório de autenticação.
-// Em produção, lembre-se de que o filesystem do Cloud Run é efêmero.
-const WHATSAPP_AUTH_DIR =
-  process.env.WHATSAPP_AUTH_DIR ||
-  path.join(process.cwd(), 'baileys_auth_info');
-
-// ============================================================
-// PRODUCT / STOCK MEMORY STORE
-// ============================================================
-
-const serverProductStore = new Map<string, ProductRecord>();
-
-const serverStockMovementsStore =
-  new Map<string, StockMovement[]>();
-
-// ============================================================
-// UTILS
-// ============================================================
-
-function getNow(): string {
-  return new Date().toISOString();
-}
-
-function cleanPhoneNumber(value: unknown): string {
-  return String(value || '').replace(/\D/g, '');
-}
-
-function ensureBrazilPhone(phone: string): string {
-  let clean = cleanPhoneNumber(phone);
-
-  if (!clean) {
-    return '';
+  if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    lastError =
+      'Número máximo de tentativas automáticas de reconexão atingido.';
+    return;
   }
 
-  if (!clean.startsWith('55') && clean.length <= 11) {
-    clean = `55${clean}`;
-  }
+  reconnectAttempts += 1;
 
-  return clean;
+  const delay = Math.min(5000 * reconnectAttempts, 30000);
+
+  reconnectTimer = setTimeout(async () => {
+    reconnectTimer = null;
+
+    try {
+      await getOrCreateWASocket();
+    } catch (error: any) {
+      lastError =
+        error?.message || 'Falha ao reconectar o WhatsApp.';
+      scheduleWhatsAppReconnect();
+    }
+  }, delay);
 }
 
-function safeString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-
-    return (
-      url.protocol === 'https:' ||
-      url.protocol === 'http:'
-    );
-  } catch {
-    return false;
-  }
-}
-
-function extractJsonFromText(text: string): string {
-  let cleaned = text.trim();
-
-  if (!cleaned) {
-    return '';
+async function getOrCreateWASocket() {
+  if (waSocket && (connectionStatus === 'connecting' ||
+      connectionStatus === 'qr_ready' ||
+      connectionStatus === 'connected')) {
+    return waSocket;
   }
 
-  // Remove markdown fences.
-  if (cleaned.includes('```')) {
-    const match = cleaned.match(
-      /```(?:json)?\s*([\s\S]*?)\s*```/i,
-    );
-
-    if (match?.[1]) {
-      cleaned = match[1].trim();
+  if (socketStarting) {
+    // Evita criar dois sockets simultaneamente.
+    for (let i = 0; i < 50; i++) {
+      await sleep(100);
+      if (waSocket) return waSocket;
     }
   }
 
-  // Tenta localizar o primeiro objeto JSON.
-  const firstBrace = cleaned.indexOf('{');
-  const lastBrace = cleaned.lastIndexOf('}');
+  socketStarting = true;
+  const currentGeneration = ++socketGeneration;
 
-  if (
-    firstBrace >= 0 &&
-    lastBrace > firstBrace
-  ) {
-    return cleaned.slice(firstBrace, lastBrace + 1);
+  try {
+    connectionStatus = 'connecting';
+    lastError = null;
+
+    fs.mkdirSync(WHATSAPP_AUTH_DIR, { recursive: true });
+
+    const { state, saveCreds } =
+      await useMultiFileAuthState(WHATSAPP_AUTH_DIR);
+
+    const sock = makeWASocket({
+      logger: pino({ level: 'silent' }),
+      auth: state,
+      browser: Browsers.ubuntu('Chrome'),
+      printQRInTerminal: false,
+      markOnlineOnConnect: true,
+      syncFullHistory: false,
+      connectTimeoutMs: 60_000,
+      defaultQueryTimeoutMs: 60_000,
+    });
+
+    waSocket = sock;
+
+    sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('connection.update', (update: any) => {
+      // Ignora eventos de uma geração antiga do socket.
+      if (currentGeneration !== socketGeneration) return;
+
+      const { connection, lastDisconnect, qr } = update;
+
+      if (qr) {
+        qrCode = qr;
+        connectionStatus = 'qr_ready';
+        isConnected = false;
+        lastError = null;
+      }
+
+      if (connection === 'open') {
+        console.log('[WhatsApp] Conexão aberta.');
+        isConnected = true;
+        connectionStatus = 'connected';
+        qrCode = null;
+        lastError = null;
+        reconnectAttempts = 0;
+      }
+
+      if (connection === 'close') {
+        const statusCode =
+          lastDisconnect?.error?.output?.statusCode ??
+          lastDisconnect?.error?.statusCode;
+
+        const loggedOut =
+          statusCode === DisconnectReason.loggedOut;
+
+        const shouldReconnect = !loggedOut;
+
+        console.warn(
+          `[WhatsApp] Conexão encerrada. status=${statusCode ?? 'unknown'} reconnect=${shouldReconnect}`
+        );
+
+        isConnected = false;
+        connectionStatus = 'disconnected';
+        qrCode = null;
+
+        if (waSocket === sock) {
+          waSocket = null;
+        }
+
+        if (loggedOut) {
+          lastError =
+            'WhatsApp desconectado. É necessário parear novamente.';
+        } else {
+          lastError =
+            lastDisconnect?.error?.message ||
+            'Conexão do WhatsApp encerrada.';
+          if (shouldReconnect) scheduleWhatsAppReconnect();
+        }
+      }
+    });
+
+    return sock;
+  } catch (error: any) {
+    resetWhatsAppState();
+    lastError =
+      error?.message || 'Falha ao iniciar o WhatsApp.';
+    throw error;
+  } finally {
+    socketStarting = false;
   }
-
-  return cleaned;
 }
 
-function getGeminiClient(): GoogleGenAI | null {
+async function sendWhatsAppMessage(
+  phone: string,
+  message: string
+) {
+  const cleanPhone = cleanPhoneNumber(phone);
+
+  if (!cleanPhone) {
+    throw new Error('Número de telefone inválido.');
+  }
+
+  if (!message?.trim()) {
+    throw new Error('Mensagem vazia.');
+  }
+
+  const sock = waSocket || await getOrCreateWASocket();
+
+  if (!sock || !isConnected || connectionStatus !== 'connected') {
+    throw new Error('WhatsApp não está conectado.');
+  }
+
+  const jid = `${cleanPhone}@s.whatsapp.net`;
+
+  await sock.sendMessage(jid, {
+    text: message.trim(),
+  });
+
+  return {
+    success: true,
+    phone: cleanPhone,
+  };
+}
+
+// ============================================================
+// GEMINI
+// ============================================================
+
+function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
 
-  if (!apiKey) {
-    return null;
-  }
+  if (!apiKey) return null;
 
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
-        'User-Agent': 'aistudio-build',
+        'User-Agent': 'marcai-app',
       },
     },
   });
 }
 
-function getGeminiModels(): string[] {
-  const configuredModel =
-    process.env.GEMINI_MODEL?.trim();
+const SALON_SYSTEM_INSTRUCTION = `
+Você é a assistente virtual inteligente e acolhedora de um salão de beleza e barbearia.
 
-  const models = [
-    configuredModel,
-    'gemini-3.7-flash',
-    'gemini-3.5-flash',
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-flash-latest',
-  ].filter(Boolean) as string[];
+Seu objetivo é responder clientes no WhatsApp de forma rápida, simpática,
+profissional e concisa.
 
-  return [...new Set(models)];
-}
+Regras:
+1. Responda em português do Brasil.
+2. Use emojis com moderação, como ✨, ✂️, 💅 e 😊.
+3. Nunca invente preços, promoções, horários, serviços ou informações.
+4. Se o cliente quiser agendar, explique que pode usar o sistema de agendamento
+   online ou peça serviço, profissional e dia desejados.
+5. Se não tiver uma informação, diga claramente que a equipe pode confirmar.
+6. Mantenha respostas curtas e fáceis de ler no celular.
+`;
 
-// ============================================================
-// ERROR MIDDLEWARE
-// ============================================================
+async function generateWhatsAppReply(
+  senderName: string,
+  messageText: string
+): Promise<string> {
+  const ai = getGeminiClient();
 
-function asyncRoute(
-  handler: (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ) => Promise<void | Response>,
-) {
-  return (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    Promise.resolve(
-      handler(req, res, next),
-    ).catch(next);
-  };
-}
-
-// ============================================================
-// WHATSAPP
-// ============================================================
-
-function scheduleWhatsAppReconnect(): void {
-  if (whatsappState.reconnectTimer) {
-    return;
+  if (!ai) {
+    return `Olá, ${senderName}! ✨ Obrigado por entrar em contato. Como podemos ajudar você hoje?`;
   }
-
-  whatsappState.reconnectTimer = setTimeout(
-    async () => {
-      whatsappState.reconnectTimer = null;
-
-      try {
-        await getOrCreateWASocket();
-      } catch (error) {
-        console.error(
-          '[WhatsApp] Falha na reconexão:',
-          error,
-        );
-
-        scheduleWhatsAppReconnect();
-      }
-    },
-    5000,
-  );
-}
-
-async function getOrCreateWASocket(): Promise<WASocket> {
-  if (
-    whatsappState.socket &&
-    whatsappState.status !== 'disconnected'
-  ) {
-    return whatsappState.socket;
-  }
-
-  if (whatsappInitializationPromise) {
-    return whatsappInitializationPromise;
-  }
-
-  whatsappInitializationPromise =
-    initializeWhatsAppSocket();
 
   try {
-    return await whatsappInitializationPromise;
-  } finally {
-    whatsappInitializationPromise = null;
-  }
-}
-
-async function initializeWhatsAppSocket(): Promise<WASocket> {
-  whatsappState.status = 'connecting';
-  whatsappState.connected = false;
-  whatsappState.lastError = null;
-
-  try {
-    fs.mkdirSync(
-      WHATSAPP_AUTH_DIR,
-      {
-        recursive: true,
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents:
+        `Mensagem recebida do cliente (${senderName}): "${messageText}"`,
+      config: {
+        systemInstruction:
+          process.env.SALON_AI_INSTRUCTION ||
+          SALON_SYSTEM_INSTRUCTION,
       },
-    );
-
-    const {
-      state,
-      saveCreds,
-    } = await useMultiFileAuthState(
-      WHATSAPP_AUTH_DIR,
-    );
-
-    let version: [number, number, number];
-
-    try {
-      const latest =
-        await fetchLatestBaileysVersion();
-
-      version = latest.version;
-
-      console.log(
-        '[WhatsApp] Versão Baileys:',
-        version.join('.'),
-      );
-    } catch (error) {
-      console.warn(
-        '[WhatsApp] Não foi possível obter a versão mais recente. Usando versão padrão do pacote.',
-        error,
-      );
-
-      version = [2, 3000, 0];
-    }
-
-    const socket = makeWASocket({
-      version,
-
-      logger: pino({
-        level:
-          process.env.BAILEYS_LOG_LEVEL ||
-          'silent',
-      }),
-
-      printQRInTerminal: false,
-
-      auth: state,
-
-      browser: [
-        'Chrome',
-        'Windows',
-        '10.0.0',
-      ],
-
-      syncFullHistory: false,
-
-      markOnlineOnConnect: false,
-
-      connectTimeoutMs: 60_000,
-
-      defaultQueryTimeoutMs: 60_000,
-
-      keepAliveIntervalMs: 25_000,
-
-      retryRequestDelayMs: 2_000,
-
-      generateHighQualityLinkPreview: false,
     });
 
-    whatsappState.socket = socket;
-
-    socket.ev.on(
-      'creds.update',
-      saveCreds,
+    return (
+      response.text?.trim() ||
+      `Olá, ${senderName}! ✨ Como podemos ajudar você hoje?`
     );
-
-    socket.ev.on(
-      'connection.update',
-      async (update) => {
-        const {
-          connection,
-          lastDisconnect,
-        } = update;
-
-        if (connection === 'connecting') {
-          whatsappState.status =
-            'connecting';
-
-          whatsappState.connected =
-            false;
-
-          return;
-        }
-
-        if (connection === 'open') {
-          whatsappState.status =
-            'connected';
-
-          whatsappState.connected =
-            true;
-
-          whatsappState.lastError =
-            null;
-
-          console.log(
-            '[WhatsApp] Conexão aberta com sucesso.',
-          );
-
-          return;
-        }
-
-        if (connection === 'close') {
-          whatsappState.status =
-            'disconnected';
-
-          whatsappState.connected =
-            false;
-
-          const error =
-            lastDisconnect?.error as any;
-
-          const statusCode =
-            error?.output?.statusCode;
-
-          const errorMessage =
-            error?.message ||
-            'Conexão encerrada';
-
-          whatsappState.lastError =
-            errorMessage;
-
-          whatsappState.socket = null;
-
-          console.warn(
-            '[WhatsApp] Conexão encerrada.',
-            {
-              statusCode,
-              errorMessage,
-            },
-          );
-
-          const shouldReconnect =
-            statusCode !==
-            DisconnectReason.loggedOut;
-
-          if (shouldReconnect) {
-            console.log(
-              '[WhatsApp] Tentando reconectar em 5 segundos...',
-            );
-
-            scheduleWhatsAppReconnect();
-          } else {
-            console.warn(
-              '[WhatsApp] Sessão encerrada pelo WhatsApp. É necessário novo pareamento.',
-            );
-          }
-        }
-      },
-    );
-
-    return socket;
   } catch (error: any) {
-    whatsappState.socket = null;
+    console.error('[Gemini] Erro:', error);
 
-    whatsappState.status =
-      'disconnected';
-
-    whatsappState.connected =
-      false;
-
-    whatsappState.lastError =
-      error?.message ||
-      'Falha ao inicializar WhatsApp';
-
-    throw error;
+    return `Olá, ${senderName}! ✨ Obrigado por entrar em contato. Como podemos ajudar você hoje?`;
   }
-}
-
-function getWhatsAppRegistered(): boolean {
-  const socket =
-    whatsappState.socket;
-
-  if (!socket) {
-    return false;
-  }
-
-  return Boolean(
-    socket.authState?.creds?.registered,
-  );
-}
-
-function getConnectedWhatsAppNumber(): string | null {
-  const socket =
-    whatsappState.socket;
-
-  if (!socket?.user?.id) {
-    return null;
-  }
-
-  return (
-    socket.user.id
-      .split(':')[0]
-      .split('@')[0] ||
-    null
-  );
-}
-
-// ============================================================
-// WHATSAPP SEND
-// ============================================================
-
-function getWhatsAppApiConfig(): {
-  url: string;
-  token: string;
-} | null {
-  const url =
-    process.env.WHATSAPP_API_URL?.trim() ||
-    '';
-
-  const token =
-    process.env.WHATSAPP_API_TOKEN?.trim() ||
-    '';
-
-  if (!url) {
-    return null;
-  }
-
-  if (!isValidHttpUrl(url)) {
-    console.error(
-      '[WhatsApp] WHATSAPP_API_URL inválida.',
-    );
-
-    return null;
-  }
-
-  return {
-    url,
-    token,
-  };
-}
-
-async function sendWhatsAppMessage(
-  phone: string,
-  message: string,
-): Promise<{
-  success: boolean;
-  status: number;
-  data: any;
-}> {
-  const config =
-    getWhatsAppApiConfig();
-
-  if (!config) {
-    return {
-      success: false,
-      status: 503,
-      data: {
-        error:
-          'WHATSAPP_API_URL não configurada ou inválida.',
-      },
-    };
-  }
-
-  const cleanPhone =
-    cleanPhoneNumber(phone);
-
-  if (!cleanPhone) {
-    return {
-      success: false,
-      status: 400,
-      data: {
-        error:
-          'Número de telefone inválido.',
-      },
-    };
-  }
-
-  const headers: Record<
-    string,
-    string
-  > = {
-    'Content-Type':
-      'application/json',
-  };
-
-  if (config.token) {
-    headers.apikey =
-      config.token;
-
-    headers.Authorization =
-      `Bearer ${config.token}`;
-  }
-
-  const body = {
-    number: cleanPhone,
-    phone: cleanPhone,
-    text: message,
-    message,
-  };
-
-  const response = await fetch(
-    config.url,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    },
-  );
-
-  const data =
-    await response
-      .json()
-      .catch(() => ({
-        status: response.status,
-      }));
-
-  return {
-    success: response.ok,
-    status: response.status,
-    data,
-  };
 }
 
 // ============================================================
 // HEALTH
 // ============================================================
 
-app.get(
-  '/api/health',
-  (_req, res) => {
-    res.status(200).json({
-      status: 'ok',
-      timestamp: getNow(),
-      service: 'Marcai',
-      whatsapp: {
-        status:
-          whatsappState.status,
-        connected:
-          whatsappState.connected,
-        registered:
-          getWhatsAppRegistered(),
-        userPhone:
-          getConnectedWhatsAppNumber(),
-      },
-    });
-  },
-);
+app.get('/api/health', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    whatsapp: getWhatsAppStatus(),
+  });
+});
+
+app.get('/health', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    whatsapp: getWhatsAppStatus(),
+  });
+});
 
 // ============================================================
 // WHATSAPP WEBHOOK
 // ============================================================
 
-app.post(
-  '/api/whatsapp/webhook',
-  asyncRoute(async (req, res) => {
-    const payload =
-      req.body || {};
+app.post('/api/whatsapp/webhook', async (req, res) => {
+  try {
+    const payload = req.body || {};
 
     console.log(
-      '[WhatsApp Webhook] Payload recebido:',
-      JSON.stringify(payload),
+      '[WhatsApp Webhook]',
+      JSON.stringify(payload).slice(0, 10000)
     );
 
     let senderPhone = '';
@@ -704,36 +396,20 @@ app.post(
     let fromMe = false;
     let isGroup = false;
 
-    // --------------------------------------------------------
-    // EVOLUTION API / BAILEYS
-    // --------------------------------------------------------
-
+    // Evolution API / mensagens.upsert
     if (
       payload.data &&
-      (
-        payload.event ===
-          'messages.upsert' ||
-        payload.data.key
-      )
+      (payload.event === 'messages.upsert' ||
+        payload.data.key)
     ) {
-      const data =
-        payload.data;
+      const data = payload.data;
 
-      const key =
-        data.key || {};
-
-      fromMe =
-        Boolean(key.fromMe);
+      fromMe = Boolean(data.key?.fromMe);
 
       const remoteJid =
-        String(
-          key.remoteJid || '',
-        );
+        data.key?.remoteJid || '';
 
-      isGroup =
-        remoteJid.includes(
-          '@g.us',
-        );
+      isGroup = remoteJid.includes('@g.us');
 
       senderPhone =
         remoteJid
@@ -742,40 +418,27 @@ app.post(
 
       senderName =
         data.pushName ||
+        data.key?.pushName ||
         'Cliente';
 
-      const msgObj =
-        data.message || {};
+      const msgObj = data.message || {};
 
       messageText =
         msgObj.conversation ||
-        msgObj.extendedTextMessage
-          ?.text ||
-        msgObj.imageMessage
-          ?.caption ||
-        msgObj.videoMessage
-          ?.caption ||
-        msgObj.documentMessage
-          ?.caption ||
+        msgObj.extendedTextMessage?.text ||
+        msgObj.imageMessage?.caption ||
+        msgObj.videoMessage?.caption ||
         '';
-    }
+    } else {
+      isGroup = Boolean(
+        payload.isGroup ||
+        payload.group
+      );
 
-    // --------------------------------------------------------
-    // ESTRUTURA GENÉRICA
-    // --------------------------------------------------------
-
-    else {
-      isGroup =
-        Boolean(
-          payload.isGroup ||
-          payload.group,
-        );
-
-      fromMe =
-        Boolean(
-          payload.fromMe ||
-          payload.isMe,
-        );
+      fromMe = Boolean(
+        payload.fromMe ||
+        payload.isMe
+      );
 
       senderPhone =
         payload.phone ||
@@ -797,157 +460,120 @@ app.post(
         'Cliente';
     }
 
-    senderPhone =
-      cleanPhoneNumber(
-        senderPhone,
-      );
-
-    messageText =
-      safeString(messageText);
-
-    senderName =
-      safeString(senderName) ||
-      'Cliente';
-
-    // --------------------------------------------------------
-    // IGNORAR GRUPOS / PRÓPRIAS MENSAGENS
-    // --------------------------------------------------------
-
     if (isGroup || fromMe) {
       return res.status(200).json({
         status: 'ignored',
-        reason:
-          'group_or_self_message',
+        reason: 'group_or_self_message',
       });
     }
 
-    if (
-      !messageText ||
-      !senderPhone
-    ) {
+    senderPhone = cleanPhoneNumber(senderPhone);
+    messageText = String(messageText || '').trim();
+
+    if (!messageText || !senderPhone) {
       return res.status(200).json({
         status: 'ignored',
-        reason:
-          'missing_text_or_phone',
+        reason: 'missing_text_or_phone',
       });
     }
 
-    // --------------------------------------------------------
-    // GEMINI
-    // --------------------------------------------------------
+    const replyText = await generateWhatsAppReply(
+      senderName,
+      messageText
+    );
 
-    const ai =
-      getGeminiClient();
+    // Se apiUrl for informado, mantém compatibilidade com Evolution API.
+    // Caso contrário, usa o Baileys conectado diretamente.
+    const customApiUrl =
+      String(req.query.apiUrl || '') ||
+      process.env.WHATSAPP_API_URL ||
+      '';
 
-    let replyText = '';
+    const customApiToken =
+      String(req.query.apiToken || '') ||
+      process.env.WHATSAPP_API_TOKEN ||
+      '';
 
-    if (ai) {
-      try {
-        const response =
-          await ai.models.generateContent(
-            {
-              model:
-                process.env.GEMINI_WHATSAPP_MODEL ||
-                'gemini-2.5-flash',
+    let sent = false;
+    let sendProvider = 'baileys';
 
-              contents:
-                `Mensagem recebida do cliente (${senderName}): "${messageText}"`,
+    if (replyText) {
+      if (customApiUrl) {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
 
-              config: {
-                systemInstruction: `
-Você é a assistente virtual inteligente e acolhedora do "Studio Bella & Estilo - Salão & Barber Club".
+        if (customApiToken) {
+          headers.apikey = customApiToken;
+          headers.Authorization =
+            `Bearer ${customApiToken}`;
+        }
 
-Seu objetivo é responder dúvidas de clientes no WhatsApp de forma rápida, simpática, profissional e concisa.
+        const response = await fetch(customApiUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            number: senderPhone,
+            phone: senderPhone,
+            text: replyText,
+            message: replyText,
+          }),
+        });
 
-Informações sobre o salão:
-- Endereço: Av. Paulista, 1200 - Sala 42, Bela Vista, São Paulo - SP
-- Horário de Atendimento: Terça a Sábado das 09:00 às 20:00.
-- Domingos e Feriados: 09:00 às 15:00.
-- Serviços: Corte Masculino/Feminino, Barba com Toalha Quente, Coloração/Luzes, Manicure/Pedicure, Sobrancelhas e Hidratação.
-- Agendamento Online: o cliente pode escolher profissional, serviço e horário pelo sistema de agendamento.
-- Pagamento: PIX, cartão de crédito, cartão de débito e dinheiro.
+        if (!response.ok) {
+          const errorBody =
+            await response.text().catch(() => '');
 
-REGRAS:
-1. Seja educado e acolhedor.
-2. Use emojis com moderação.
-3. Seja direto e fácil de ler no celular.
-4. Se o cliente quiser agendar, informe que pode fazer o agendamento online.
-5. Se necessário, pergunte qual serviço e qual dia deseja.
-6. Não invente promoções.
-7. Não invente preços.
-8. Não invente horários disponíveis.
-9. Não afirme que uma reserva foi realizada se ela não tiver sido realmente realizada.
-10. Se não souber alguma informação, diga que a equipe poderá confirmar.
-                `,
-              },
-            },
+          throw new Error(
+            `API WhatsApp retornou ${response.status}: ${errorBody}`
           );
+        }
 
-        replyText =
-          safeString(
-            response.text,
-          );
-      } catch (error) {
-        console.error(
-          '[Gemini WhatsApp] Erro:',
-          error,
+        sent = true;
+        sendProvider = 'external_api';
+      } else if (isConnected) {
+        await sendWhatsAppMessage(
+          senderPhone,
+          replyText
         );
+
+        sent = true;
       }
     }
 
-    if (!replyText) {
-      replyText =
-        `Olá, ${senderName}! ✨ Obrigado por entrar em contato com o Studio Bella & Estilo. Como podemos ajudar você hoje?`;
-    }
-
-    // --------------------------------------------------------
-    // ENVIO
-    // --------------------------------------------------------
-
-    const sendResult =
-      await sendWhatsAppMessage(
-        senderPhone,
-        replyText,
-      ).catch(
-        (error) => ({
-          success: false,
-          status: 500,
-          data: {
-            error:
-              error?.message ||
-              'Falha ao enviar resposta.',
-          },
-        }),
-      );
-
-    console.log(
-      '[WhatsApp] Resposta enviada:',
-      sendResult.status,
-    );
-
     return res.status(200).json({
       status: 'success',
-      replied:
-        sendResult.success,
-      sender:
-        senderPhone,
+      replied: Boolean(replyText),
+      sent,
+      sendProvider,
+      sender: senderPhone,
       replyText,
-      sendStatus:
-        sendResult.status,
     });
-  }),
-);
+  } catch (error: any) {
+    console.error(
+      '[API /api/whatsapp/webhook] Error:',
+      error
+    );
+
+    return res.status(500).json({
+      error:
+        error?.message ||
+        'Erro interno no webhook do WhatsApp.',
+    });
+  }
+});
 
 // ============================================================
-// MANUAL SEND
+// WHATSAPP SEND
 // ============================================================
 
-app.post(
-  '/api/whatsapp/send',
-  asyncRoute(async (req, res) => {
+app.post('/api/whatsapp/send', async (req, res) => {
+  try {
     const {
       phone,
       message,
+      apiUrl,
+      apiToken,
     } = req.body || {};
 
     if (!phone || !message) {
@@ -957,136 +583,109 @@ app.post(
       });
     }
 
-    const cleanPhone =
-      cleanPhoneNumber(phone);
+    const externalUrl =
+      apiUrl ||
+      process.env.WHATSAPP_API_URL ||
+      '';
 
-    const cleanMessage =
-      safeString(message);
+    const externalToken =
+      apiToken ||
+      process.env.WHATSAPP_API_TOKEN ||
+      '';
 
-    if (!cleanPhone) {
-      return res.status(400).json({
-        error:
-          'Telefone inválido.',
+    // Compatibilidade com Evolution API ou outro provedor.
+    if (externalUrl) {
+      const cleanPhone = cleanPhoneNumber(phone);
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      if (externalToken) {
+        headers.apikey = externalToken;
+        headers.Authorization =
+          `Bearer ${externalToken}`;
+      }
+
+      const response = await fetch(externalUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          number: cleanPhone,
+          phone: cleanPhone,
+          text: String(message),
+          message: String(message),
+        }),
       });
+
+      const data =
+        await response.json().catch(() => ({
+          status: response.status,
+        }));
+
+      return res.status(response.status).json(data);
     }
 
-    if (!cleanMessage) {
-      return res.status(400).json({
-        error:
-          'Mensagem inválida.',
-      });
-    }
+    const result = await sendWhatsAppMessage(
+      String(phone),
+      String(message)
+    );
 
-    const result =
-      await sendWhatsAppMessage(
-        cleanPhone,
-        cleanMessage,
-      );
+    return res.status(200).json(result);
+  } catch (error: any) {
+    console.error(
+      '[API /api/whatsapp/send] Error:',
+      error
+    );
 
-    return res
-      .status(result.status)
-      .json(result.data);
-  }),
-);
+    return res.status(500).json({
+      error:
+        error?.message ||
+        'Falha ao enviar mensagem.',
+    });
+  }
+});
 
 // ============================================================
 // WHATSAPP STATUS
 // ============================================================
 
-app.get(
-  '/api/whatsapp/status',
-  (_req, res) => {
-    try {
-      const registered =
-        getWhatsAppRegistered();
-
-      return res.status(200).json({
-        connected:
-          whatsappState.connected &&
-          registered,
-
-        connectionStatus:
-          whatsappState.status,
-
-        registered,
-
-        userPhone:
-          getConnectedWhatsAppNumber(),
-
-        lastError:
-          whatsappState.lastError,
-      });
-    } catch (error: any) {
-      return res.status(200).json({
-        connected: false,
-        connectionStatus:
-          'disconnected',
-        registered: false,
-        userPhone: null,
-        lastError:
-          error?.message ||
-          'Erro ao consultar status.',
-      });
-    }
-  },
-);
+app.get('/api/whatsapp/status', (_req, res) => {
+  return res.status(200).json(
+    getWhatsAppStatus()
+  );
+});
 
 // ============================================================
-// WHATSAPP LOGOUT
+// WHATSAPP QR CODE
 // ============================================================
 
-app.post(
-  '/api/whatsapp/logout',
-  asyncRoute(async (_req, res) => {
-    try {
-      if (whatsappState.socket) {
-        try {
-          await whatsappState.socket.logout();
-        } catch (error) {
-          console.warn(
-            '[WhatsApp] Erro durante logout:',
-            error,
-          );
-        }
-      }
+app.get('/api/whatsapp/qr', (_req, res) => {
+  if (connectionStatus === 'connected') {
+    return res.status(200).json({
+      connected: true,
+      connectionStatus: 'connected',
+      qr: null,
+    });
+  }
 
-      whatsappState.socket =
-        null;
-
-      whatsappState.connected =
-        false;
-
-      whatsappState.status =
-        'disconnected';
-
-      whatsappState.lastError =
-        null;
-
-      return res.status(200).json({
-        status: 'logged_out',
-      });
-    } catch (error: any) {
-      return res.status(500).json({
-        error:
-          error?.message ||
-          'Erro ao desconectar WhatsApp.',
-      });
-    }
-  }),
-);
+  return res.status(200).json({
+    connected: false,
+    connectionStatus,
+    qr: qrCode,
+    lastError,
+  });
+});
 
 // ============================================================
 // WHATSAPP PAIRING CODE
 // ============================================================
 
-app.post(
-  '/api/whatsapp/pair-code',
-  asyncRoute(async (req, res) => {
-    const {
-      phone,
-    } = req.body || {};
+app.post('/api/whatsapp/pair-code', async (req, res) => {
+  try {
+    const rawPhone = req.body?.phone;
 
-    if (!phone) {
+    if (!rawPhone) {
       return res.status(400).json({
         error:
           'Número de telefone é obrigatório.',
@@ -1094,153 +693,258 @@ app.post(
     }
 
     const cleanPhone =
-      ensureBrazilPhone(
-        String(phone),
-      );
-
-    if (!cleanPhone) {
-      return res.status(400).json({
-        error:
-          'Número de telefone inválido.',
-      });
-    }
+      cleanPhoneNumber(rawPhone);
 
     if (
-      cleanPhone.length < 10 ||
+      !cleanPhone ||
+      cleanPhone.length < 12 ||
       cleanPhone.length > 15
     ) {
       return res.status(400).json({
         error:
-          'Número de telefone inválido.',
+          'Número de telefone inválido. Informe DDD e número.',
       });
     }
 
-    try {
-      const sock =
-        await getOrCreateWASocket();
+    const sock =
+      waSocket || await getOrCreateWASocket();
 
-      // Se já está registrado, não precisa gerar código.
-      if (
-        sock.authState?.creds
-          ?.registered
-      ) {
-        whatsappState.status =
-          whatsappState.connected
-            ? 'connected'
-            : 'connecting';
-
-        return res.status(200).json({
-          status:
-            'already_registered',
-
-          phone:
-            cleanPhone,
-
-          pairingCode:
-            'CONECTADO',
-
-          message:
-            'Este WhatsApp já está registrado neste servidor.',
-        });
-      }
-
-      // O socket precisa estar iniciado antes do pairing.
-      await new Promise(
-        (resolve) =>
-          setTimeout(resolve, 1500),
-      );
-
-      if (
-        typeof sock.requestPairingCode !==
-        'function'
-      ) {
-        return res.status(503).json({
-          error:
-            'O Baileys não disponibilizou o código de pareamento.',
-        });
-      }
-
-      const rawCode =
-        await sock.requestPairingCode(
-          cleanPhone,
-        );
-
-      if (!rawCode) {
-        return res.status(503).json({
-          error:
-            'O WhatsApp não retornou um código de pareamento válido.',
-        });
-      }
-
-      const code =
-        String(rawCode);
-
-      const formattedCode =
-        code.length === 8 &&
-        !code.includes('-')
-          ? `${code.slice(
-              0,
-              4,
-            )}-${code.slice(4)}`
-          : code;
-
+    // Se já está conectado, não gera código novamente.
+    if (
+      isConnected &&
+      connectionStatus === 'connected'
+    ) {
       return res.status(200).json({
-        status: 'success',
-
-        phone:
-          cleanPhone,
-
-        pairingCode:
-          formattedCode,
-
+        status: 'already_registered',
+        phone: cleanPhone,
+        pairingCode: null,
+        connected: true,
         message:
-          'Código de pareamento gerado com sucesso.',
+          'WhatsApp já está conectado.',
       });
+    }
+
+    if (
+      !sock ||
+      typeof sock.requestPairingCode !== 'function'
+    ) {
+      return res.status(503).json({
+        error:
+          'O socket do WhatsApp não oferece suporte ao código de pareamento.',
+      });
+    }
+
+    // O socket precisa estar inicializado antes do pedido.
+    await sleep(1500);
+
+    let code: string;
+
+    try {
+      code =
+        await sock.requestPairingCode(
+          cleanPhone
+        );
     } catch (error: any) {
       console.error(
-        '[WhatsApp Pairing] Erro:',
-        error,
+        '[WhatsApp] Pairing code error:',
+        error
       );
-
-      whatsappState.socket =
-        null;
-
-      whatsappState.status =
-        'disconnected';
-
-      whatsappState.connected =
-        false;
-
-      whatsappState.lastError =
-        error?.message ||
-        String(error);
 
       return res.status(503).json({
         error:
-          'Não foi possível gerar o código de pareamento do WhatsApp.',
+          'Não foi possível gerar o código de pareamento.',
         details:
           error?.message ||
           String(error),
       });
     }
-  }),
-);
+
+    if (!code) {
+      return res.status(503).json({
+        error:
+          'O WhatsApp não retornou um código de pareamento.',
+      });
+    }
+
+    const normalizedCode =
+      String(code).replace(/\s/g, '');
+
+    const formattedCode =
+      normalizedCode.length === 8
+        ? `${normalizedCode.slice(0, 4)}-${normalizedCode.slice(4)}`
+        : normalizedCode;
+
+    return res.status(200).json({
+      status: 'success',
+      phone: cleanPhone,
+      pairingCode: formattedCode,
+      connected: false,
+      message:
+        'Código de pareamento gerado com sucesso.',
+    });
+  } catch (error: any) {
+    console.error(
+      '[API /api/whatsapp/pair-code] Error:',
+      error
+    );
+
+    return res.status(503).json({
+      error:
+        'Não foi possível gerar o código de pareamento.',
+      details:
+        error?.message ||
+        String(error),
+    });
+  }
+});
 
 // ============================================================
-// PRODUCT LOOKUP
+// WHATSAPP LOGOUT
 // ============================================================
 
-app.post(
-  '/api/products/lookup',
-  asyncRoute(async (req, res) => {
-    const {
-      barcode,
-    } = req.body || {};
+app.post('/api/whatsapp/logout', async (_req, res) => {
+  try {
+    if (waSocket) {
+      try {
+        await waSocket.logout();
+      } catch {
+        // O socket pode já estar desconectado.
+      }
+    }
 
-    const clean =
-      normalizeBarcode(
-        String(barcode || ''),
-      );
+    socketGeneration++;
+    waSocket = null;
+    resetWhatsAppState();
+    reconnectAttempts = 0;
+
+    return res.status(200).json({
+      success: true,
+      status: 'logged_out',
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      error:
+        error?.message ||
+        'Erro ao desconectar WhatsApp.',
+    });
+  }
+});
+
+// ============================================================
+// FIRESTORE PERSISTENCE & PRODUCT CACHE
+// ============================================================
+
+let firestoreDb: any = null;
+
+try {
+  const firebaseConfigPath = path.join(process.cwd(), 'firebase-applet-config.json');
+  if (fs.existsSync(firebaseConfigPath)) {
+    const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'));
+    const currentApps = getApps();
+    const fbApp = currentApps.length > 0 ? currentApps[0] : initializeApp(firebaseConfig, 'marcai-server');
+    firestoreDb = firebaseConfig.firestoreDatabaseId
+      ? getFirestore(fbApp, firebaseConfig.firestoreDatabaseId)
+      : getFirestore(fbApp);
+    console.log('[Firestore Server] Conectado ao banco com sucesso.');
+  }
+} catch (error: any) {
+  console.warn('[Firestore Server] Inicialização pendente ou erro:', error?.message);
+}
+
+function getFirestoreCollection(establishmentId: string, colName: string) {
+  if (!firestoreDb) return null;
+  const isDemo = !establishmentId || establishmentId === 'demo' || establishmentId === 'default';
+  if (isDemo) {
+    return collection(firestoreDb, 'demo_data', 'demo', colName);
+  }
+  return collection(firestoreDb, 'salons', establishmentId, colName);
+}
+
+function getFirestoreDoc(establishmentId: string, colName: string, docId: string) {
+  if (!firestoreDb) return null;
+  const isDemo = !establishmentId || establishmentId === 'demo' || establishmentId === 'default';
+  if (isDemo) {
+    return doc(firestoreDb, 'demo_data', 'demo', colName, docId);
+  }
+  return doc(firestoreDb, 'salons', establishmentId, colName, docId);
+}
+
+async function persistProductToFirestore(establishmentId: string, product: any) {
+  if (!firestoreDb) return;
+  try {
+    const docRef = getFirestoreDoc(establishmentId, 'products', product.barcode || product.id);
+    if (docRef) {
+      await setDoc(docRef, JSON.parse(JSON.stringify(product)), { merge: true });
+    }
+  } catch (error: any) {
+    console.error(`[Firestore Server] Erro ao persistir produto ${product.barcode}:`, error?.message);
+  }
+}
+
+async function persistStockMovementToFirestore(establishmentId: string, movement: any) {
+  if (!firestoreDb) return;
+  try {
+    const docRef = getFirestoreDoc(establishmentId, 'stockTransactions', movement.id);
+    if (docRef) {
+      await setDoc(docRef, JSON.parse(JSON.stringify(movement)), { merge: true });
+    }
+  } catch (error: any) {
+    console.error(`[Firestore Server] Erro ao persistir movimentação ${movement.id}:`, error?.message);
+  }
+}
+
+async function loadProductsFromFirestore(establishmentId: string): Promise<any[]> {
+  if (!firestoreDb) return [];
+  try {
+    const colRef = getFirestoreCollection(establishmentId, 'products');
+    if (!colRef) return [];
+    const snap = await getDocs(colRef);
+    const products: any[] = [];
+    snap.forEach((d) => {
+      products.push(d.data());
+    });
+    return products;
+  } catch (error: any) {
+    console.error(`[Firestore Server] Erro ao carregar produtos de ${establishmentId}:`, error?.message);
+    return [];
+  }
+}
+
+async function loadStockMovementsFromFirestore(establishmentId: string): Promise<any[]> {
+  if (!firestoreDb) return [];
+  try {
+    const colRef = getFirestoreCollection(establishmentId, 'stockTransactions');
+    if (!colRef) return [];
+    const snap = await getDocs(colRef);
+    const movements: any[] = [];
+    snap.forEach((d) => {
+      movements.push(d.data());
+    });
+    movements.sort((a, b) => {
+      const timeA = new Date(a.createdAt || a.date || 0).getTime();
+      const timeB = new Date(b.createdAt || b.date || 0).getTime();
+      return timeB - timeA;
+    });
+    return movements;
+  } catch (error: any) {
+    console.error(`[Firestore Server] Erro ao carregar movimentações de ${establishmentId}:`, error?.message);
+    return [];
+  }
+}
+
+// In-Memory Fast Acceleration Cache (backed by Firestore)
+const serverProductStore =
+  new Map<string, any>();
+
+const serverStockMovementsStore =
+  new Map<string, any[]>();
+
+// POST /api/products/lookup
+app.post('/api/products/lookup', async (req, res) => {
+  try {
+    const clean = normalizeBarcode(
+      String(req.body?.barcode || '')
+    );
 
     if (!clean) {
       return res.status(400).json({
@@ -1251,114 +955,85 @@ app.post(
       });
     }
 
-    try {
-      const result =
-        await lookupProductByBarcode(
-          clean,
-        );
+    const result =
+      await lookupProductByBarcode(clean);
 
-      return res.status(200).json(
-        result,
-      );
-    } catch (error: any) {
-      console.error(
-        '[Products Lookup] Erro:',
-        error,
-      );
+    return res.status(200).json(result);
+  } catch (error: any) {
+    console.error(
+      '[API /api/products/lookup] Error:',
+      error
+    );
 
-      return res.status(500).json({
-        found: false,
-        barcode: clean,
-        message:
-          'Erro interno ao consultar catálogo de produtos.',
-      });
-    }
-  }),
-);
+    return res.status(500).json({
+      found: false,
+      barcode:
+        req.body?.barcode || '',
+      message:
+        'Erro interno ao consultar catálogo de produtos.',
+    });
+  }
+});
 
-// ============================================================
-// PRODUCT SEARCH
-// ============================================================
+// GET /api/products/search
+app.get('/api/products/search', async (req, res) => {
+  try {
+    const q = String(
+      req.query.q || ''
+    ).trim();
 
-app.get(
-  '/api/products/search',
-  asyncRoute(async (req, res) => {
-    const q =
-      String(
-        req.query.q || '',
-      ).trim();
-
-    if (
-      !q ||
-      q.length < 2
-    ) {
+    if (!q || q.length < 2) {
       return res.status(200).json({
         results: [],
       });
     }
 
-    try {
-      const results =
-        await searchProductsByKeyword(
-          q,
-        );
+    const results =
+      await searchProductsByKeyword(q);
 
-      return res.status(200).json({
-        results,
-      });
-    } catch (error: any) {
-      console.error(
-        '[Products Search] Erro:',
-        error,
-      );
+    return res.status(200).json({
+      results,
+    });
+  } catch (error: any) {
+    console.error(
+      '[API /api/products/search] Error:',
+      error
+    );
 
-      return res.status(500).json({
-        results: [],
-        error:
-          error?.message ||
-          'Erro ao pesquisar produtos.',
-      });
-    }
-  }),
-);
+    return res.status(500).json({
+      results: [],
+      error: error?.message,
+    });
+  }
+});
 
 // ============================================================
-// OPEN BEAUTY FACTS
+// OPEN BEAUTY / OPEN FOOD FACTS
 // ============================================================
 
 async function fetchOpenBeautyFacts(
-  barcode: string,
+  barcode: string
 ): Promise<any | null> {
   const cleanBarcode =
     barcode.replace(/\D/g, '');
 
-  if (!cleanBarcode) {
-    return null;
-  }
+  if (!cleanBarcode) return null;
 
   const urls = [
     `https://world.openbeautyfacts.org/api/v0/product/${cleanBarcode}.json`,
     `https://world.openfoodfacts.org/api/v0/product/${cleanBarcode}.json`,
   ];
 
-  for (const url of urls) {
-    try {
-      const response =
-        await fetch(url, {
-          headers: {
-            'User-Agent':
-              'SalonStockApp/1.0',
-          },
+  try {
+    for (const url of urls) {
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent':
+            'MarciApp/1.0 (product-catalog)',
+        },
+      });
 
-          signal:
-            AbortSignal.timeout(
-              10_000,
-            ),
-        });
-
-      if (!response.ok) {
-        continue;
-      }
+      if (!response.ok) continue;
 
       const data =
         await response.json();
@@ -1371,8 +1046,7 @@ async function fetchOpenBeautyFacts(
         continue;
       }
 
-      const p =
-        data.product;
+      const p = data.product;
 
       const name =
         p.product_name ||
@@ -1380,102 +1054,71 @@ async function fetchOpenBeautyFacts(
         p.generic_name ||
         '';
 
-      if (!name) {
-        continue;
-      }
+      if (!name) continue;
 
-      let size: number |
-        undefined;
-
+      let size: number | undefined;
       let unit = 'un';
 
       const quantity =
-        String(
-          p.quantity || '',
-        ).toLowerCase();
+        String(p.quantity || '')
+          .toLowerCase();
 
       const match =
         quantity.match(
-          /([\d,.]+)\s*(ml|g|l|kg|un)/i,
+          /([\d,.]+)\s*(ml|g|l|kg|un)/i
         );
 
       if (match) {
-        const parsedSize =
+        size =
           Number(
             match[1]
-              .replace(
-                ',',
-                '.',
-              ),
-          );
+              .replace(',', '.')
+          ) || undefined;
 
-        if (
-          Number.isFinite(
-            parsedSize,
-          )
-        ) {
-          size =
-            parsedSize;
-        }
-
-        unit =
-          match[2]
-            .toLowerCase();
+        unit = match[2] || 'un';
       }
 
       return {
-        barcode:
-          cleanBarcode,
-
+        barcode: cleanBarcode,
         name,
-
         brand:
           p.brands ||
           p.brand_owner ||
-          'Desconhecida',
-
+          '',
         category:
-          'Cabelo & Tratamento',
-
+          p.categories ||
+          'Estética & Cosméticos',
         description:
           p.ingredients_text ||
-          p.categories ||
-          'Produto catalogado em bases abertas.',
-
+          p.generic_name ||
+          'Produto catalogado em base aberta.',
         size,
-
         unit,
-
         imageUrl:
           p.image_url ||
           p.image_front_url ||
           '',
       };
-    } catch (error) {
-      console.warn(
-        '[Open Beauty Facts] Falha:',
-        error,
-      );
     }
+  } catch (error) {
+    console.warn(
+      '[OpenBeautyFacts] Error:',
+      error
+    );
   }
 
   return null;
 }
 
 // ============================================================
-// WEB LOOKUP
+// WEB LOOKUP + GEMINI SEARCH GROUNDING
 // ============================================================
 
-app.post(
-  '/api/products/web-lookup',
-  asyncRoute(async (req, res) => {
-    const rawBarcode =
-      req.body?.barcode;
-
-    const barcode =
-      normalizeBarcode(
-        rawBarcode || '',
-      );
+app.post('/api/products/web-lookup', async (req, res) => {
+  try {
+    const barcode = normalizeBarcode(
+      req.body?.barcode || ''
+    );
 
     if (!barcode) {
       return res.status(400).json({
@@ -1485,64 +1128,23 @@ app.post(
       });
     }
 
-    // --------------------------------------------------------
-    // VALIDAÇÃO CHECKSUM
-    // --------------------------------------------------------
-
-    if (
-      !isValidBarcode(
-        barcode,
-      )
-    ) {
+    if (!isValidBarcode(barcode)) {
       return res.status(200).json({
         found: false,
         barcode,
         message:
-          'Código de barras com dígito verificador (checksum) inválido ou formato incorreto.',
+          'Código de barras com checksum inválido ou formato incorreto.',
       });
     }
 
-    // --------------------------------------------------------
-    // CATÁLOGO BRASILEIRO
-    // --------------------------------------------------------
-
+    // 1. Catálogo brasileiro local.
     if (
-      POPULAR_BRAZILIAN_PRODUCTS[
-        barcode
-      ]
+      POPULAR_BRAZILIAN_PRODUCTS[barcode]
     ) {
       const p =
         POPULAR_BRAZILIAN_PRODUCTS[
           barcode
         ];
-
-      const product = {
-        barcode,
-
-        name:
-          p.name,
-
-        brand:
-          p.brand,
-
-        category:
-          p.category,
-
-        size:
-          p.size,
-
-        unit:
-          p.unit,
-
-        description:
-          p.description,
-
-        imageUrl:
-          p.imageUrl,
-
-        verified:
-          true,
-      };
 
       return res.status(200).json({
         found: true,
@@ -1551,44 +1153,55 @@ app.post(
         verificationMethod:
           'catalog_match',
         source: 'catalog',
-        product,
-        products: [product],
+        product: {
+          barcode,
+          name: p.name,
+          brand: p.brand,
+          category: p.category,
+          size: p.size,
+          unit: p.unit,
+          description: p.description,
+          imageUrl: p.imageUrl,
+          verified: true,
+        },
+        products: [
+          {
+            barcode,
+            name: p.name,
+            brand: p.brand,
+            category: p.category,
+            size: p.size,
+            unit: p.unit,
+            description: p.description,
+            imageUrl: p.imageUrl,
+            verified: true,
+          },
+        ],
       });
     }
 
-    // --------------------------------------------------------
-    // OPEN BEAUTY FACTS
-    // --------------------------------------------------------
-
+    // 2. Bases abertas.
     const openBeautyProduct =
-      await fetchOpenBeautyFacts(
-        barcode,
-      );
+      await fetchOpenBeautyFacts(barcode);
 
     if (openBeautyProduct) {
       openBeautyProduct.name =
         buildEnrichedProductName({
           rawName:
             openBeautyProduct.name,
-
           brand:
             openBeautyProduct.brand,
-
           category:
             openBeautyProduct.category,
-
           size:
             openBeautyProduct.size,
-
           unit:
             openBeautyProduct.unit,
-
           description:
             openBeautyProduct.description,
         });
 
-      openBeautyProduct.verified =
-        true;
+      openBeautyProduct.verified = true;
 
       return res.status(200).json({
         found: true,
@@ -1596,8 +1209,7 @@ app.post(
         confidence: 1,
         verificationMethod:
           'exact_barcode_match',
-        source:
-          'open_beauty_facts',
+        source: 'open_beauty_facts',
         product:
           openBeautyProduct,
         products: [
@@ -1606,12 +1218,8 @@ app.post(
       });
     }
 
-    // --------------------------------------------------------
-    // GEMINI + GOOGLE SEARCH
-    // --------------------------------------------------------
-
-    const ai =
-      getGeminiClient();
+    // 3. Gemini + Google Search.
+    const ai = getGeminiClient();
 
     if (!ai) {
       return res.status(200).json({
@@ -1622,36 +1230,26 @@ app.post(
     }
 
     const prompt = `
-Você é um especialista em EAN, GTIN, cosméticos, produtos de salão, perfumaria e cuidados pessoais no Brasil.
+Você é especialista em EAN, GTIN, cosméticos,
+produtos de salão, perfumaria e cuidados pessoais no Brasil.
 
-Pesquise e identifique rigorosamente qual produto comercial corresponde ao código:
+Pesquise na web e identifique rigorosamente o produto
+correspondente ao código:
 
 "${barcode}"
 
 REGRAS OBRIGATÓRIAS:
+1. Nunca associe produto ao código apenas por semelhança.
+2. O EAN/GTIN "${barcode}" precisa aparecer explicitamente
+   em uma fonte encontrada pela pesquisa.
+3. Se a fonte mostrar apenas um produto parecido sem o
+   código "${barcode}", considere a evidência insuficiente.
+4. Não invente, adivinhe ou complete EAN.
+5. Se não existir evidência explícita, retorne found=false.
+6. A confiança deve refletir a força da evidência.
+7. Retorne apenas JSON válido.
 
-1. Nunca associe um produto ao código apenas porque o nome parece semelhante.
-
-2. O EAN/GTIN "${barcode}" precisa aparecer explicitamente em uma fonte confiável.
-
-3. Se a página apresentar somente um produto parecido, mas não apresentar explicitamente o código "${barcode}", considere a evidência insuficiente.
-
-4. Nunca invente ou complete um código.
-
-5. Se não houver evidência explícita, retorne:
-{"found":false}
-
-6. Confidence deve representar exclusivamente a qualidade da evidência encontrada.
-
-7. Categorias permitidas:
-- Cabelo & Tratamento
-- Cosméticos & Coloração
-- Skincare & Rosto
-- Higiene & Cuidados
-- Geral
-
-Retorne exclusivamente JSON:
-
+Formato quando encontrado:
 {
   "found": true,
   "confidence": 0.95,
@@ -1661,115 +1259,71 @@ Retorne exclusivamente JSON:
       "name": "Nome Comercial Exato",
       "brand": "Marca",
       "category": "Cabelo & Tratamento",
-      "description": "Descrição baseada nas fontes",
+      "description": "Descrição baseada na fonte",
       "size": 300,
       "unit": "ml"
     }
   ]
 }
 
-Se não houver evidência:
-
+Quando não encontrado:
 {
   "found": false
 }
 `;
 
     let aiResponse: any = null;
-    let lastError: any = null;
 
-    for (
-      const modelName of getGeminiModels()
-    ) {
-      try {
-        aiResponse =
-          await ai.models.generateContent(
-            {
-              model:
-                modelName,
-
-              contents:
-                prompt,
-
-              config: {
-                // responseMimeType: 'application/json' is not supported when tools (like googleSearch) are enabled.
-                // We rely on our robust extractJsonFromText function to parse the JSON string response.
-                tools: [
-                  {
-                    googleSearch: {},
-                  },
-                ],
+    try {
+      aiResponse =
+        await ai.models.generateContent({
+          model: GEMINI_MODEL,
+          contents: prompt,
+          config: {
+            responseMimeType:
+              'application/json',
+            tools: [
+              {
+                googleSearch: {},
               },
-            },
-          );
-
-        if (
-          aiResponse?.text
-        ) {
-          break;
-        }
-      } catch (error: any) {
-        lastError =
-          error;
-
-        console.warn(
-          `[Gemini Web Lookup] Modelo ${modelName} falhou:`,
-          error?.message,
-        );
-      }
-    }
-
-    if (
-      !aiResponse?.text
-    ) {
-      const errorMessage =
-        String(
-          lastError?.message ||
-          '',
-        ).toLowerCase();
-
-      const isQuota =
-        errorMessage.includes(
-          'quota',
-        ) ||
-        errorMessage.includes(
-          'resource_exhausted',
-        ) ||
-        errorMessage.includes(
-          '429',
-        );
+            ],
+          },
+        });
+    } catch (error: any) {
+      console.error(
+        '[web-lookup] Gemini error:',
+        error
+      );
 
       return res.status(200).json({
         found: false,
+        message:
+          'Não foi possível consultar a pesquisa web da IA neste momento.',
+      });
+    }
 
-        message: isQuota
-          ? 'Cota da API Gemini excedida temporariamente.'
-          : 'Produto não localizado nas bases abertas ou na web.',
+    const text =
+      extractJson(
+        aiResponse?.text || ''
+      );
+
+    if (!text) {
+      return res.status(200).json({
+        found: false,
       });
     }
 
     try {
-      const jsonText =
-        extractJsonFromText(
-          aiResponse.text,
-        );
-
       const parsed =
-        JSON.parse(
-          jsonText,
-        );
+        JSON.parse(text);
 
       const rawProducts =
-        Array.isArray(
-          parsed?.products,
-        )
+        Array.isArray(parsed.products)
           ? parsed.products
-          : parsed?.name
-            ? [parsed]
-            : [];
+          : [];
 
       if (
-        !parsed?.found ||
+        !parsed.found ||
         rawProducts.length === 0
       ) {
         return res.status(200).json({
@@ -1778,24 +1332,17 @@ Se não houver evidência:
       }
 
       const confidence =
-        typeof parsed.confidence ===
-        'number'
+        typeof parsed.confidence === 'number'
           ? Math.max(
               0,
               Math.min(
                 1,
-                parsed.confidence,
-              ),
+                parsed.confidence
+              )
             )
           : 0;
 
-      // ------------------------------------------------------
-      // LIMIAR DE SEGURANÇA
-      // ------------------------------------------------------
-
-      if (
-        confidence < 0.6
-      ) {
+      if (confidence < 0.60) {
         return res.status(200).json({
           found: false,
           message:
@@ -1804,130 +1351,83 @@ Se não houver evidência:
       }
 
       const products =
-        rawProducts
-          .filter(
-            (p: any) =>
-              p &&
-              typeof p.name ===
-                'string' &&
-              p.name.trim(),
-          )
-          .map(
-            (p: any) => {
-              const enrichedName =
-                buildEnrichedProductName(
-                  {
-                    rawName:
-                      p.name,
-
-                    brand:
-                      p.brand,
-
-                    category:
-                      p.category,
-
-                    size:
-                      p.size,
-
-                    unit:
-                      p.unit,
-
-                    description:
-                      p.description,
-                  },
-                );
-
-              return {
-                barcode,
-
-                name:
-                  enrichedName,
-
-                brand:
-                  p.brand ||
-                  '',
-
-                category:
-                  p.category ||
-                  'Geral',
-
-                size:
-                  typeof p.size ===
-                  'number'
-                    ? p.size
-                    : undefined,
-
-                unit:
-                  p.unit ||
-                  'un',
-
+        rawProducts.map(
+          (p: any) => ({
+            barcode,
+            name:
+              buildEnrichedProductName({
+                rawName: p.name,
+                brand: p.brand,
+                category: p.category,
+                size: p.size,
+                unit: p.unit,
                 description:
-                  p.description ||
-                  '',
-
-                verified:
-                  false,
-
-                confidence,
-
-                source:
-                  'google_search',
-
-                discoveredBy:
-                  'gemini',
-
-                verificationMethod:
-                  parsed.verificationMethod ||
-                  'google_search_grounding',
-              };
-            },
-          );
-
-      if (
-        products.length === 0
-      ) {
-        return res.status(200).json({
-          found: false,
-        });
-      }
+                  p.description,
+              }),
+            brand: p.brand || '',
+            category:
+              p.category || 'Geral',
+            size:
+              typeof p.size === 'number'
+                ? p.size
+                : undefined,
+            unit:
+              p.unit || 'un',
+            description:
+              p.description || '',
+            verified: false,
+            confidence,
+            source:
+              'google_search',
+            discoveredBy:
+              'gemini',
+            verificationMethod:
+              parsed.verificationMethod ||
+              'google_search_grounding',
+          })
+        );
 
       return res.status(200).json({
         found: true,
         verified: false,
         confidence,
-        source:
-          'google_search',
-        discoveredBy:
-          'gemini',
+        source: 'google_search',
+        discoveredBy: 'gemini',
         verificationMethod:
           parsed.verificationMethod ||
           'google_search_grounding',
-        product:
-          products[0],
+        product: products[0],
         products,
       });
     } catch (error) {
       console.warn(
-        '[Web Lookup] Erro ao interpretar JSON:',
-        error,
+        '[web-lookup] JSON parse error:',
+        error
       );
 
       return res.status(200).json({
         found: false,
-        message:
-          'A IA encontrou uma resposta, mas não foi possível interpretá-la com segurança.',
       });
     }
-  }),
-);
+  } catch (error: any) {
+    console.error(
+      '[API /api/products/web-lookup] Error:',
+      error
+    );
+
+    return res.status(200).json({
+      found: false,
+      error: error?.message,
+    });
+  }
+});
 
 // ============================================================
-// SCAN IMAGE
+// SCAN IMAGE / GEMINI VISION
 // ============================================================
 
-app.post(
-  '/api/products/scan-image',
-  asyncRoute(async (req, res) => {
+app.post('/api/products/scan-image', async (req, res) => {
+  try {
     const {
       imageBase64,
       mimeType = 'image/jpeg',
@@ -1941,8 +1441,7 @@ app.post(
       });
     }
 
-    const ai =
-      getGeminiClient();
+    const ai = getGeminiClient();
 
     if (!ai) {
       return res.status(503).json({
@@ -1953,8 +1452,7 @@ app.post(
     }
 
     const cleanData =
-      String(imageBase64)
-        .includes(',')
+      String(imageBase64).includes(',')
         ? String(imageBase64).split(',')[1]
         : String(imageBase64);
 
@@ -1966,52 +1464,25 @@ app.post(
         : 'image/jpeg';
 
     const prompt = `
-Você é um leitor óptico de código de barras e especialista em catalogação de produtos.
+Você é um leitor óptico extremamente preciso de códigos
+de barras e especialista em catalogação de produtos.
 
-Analise a imagem com extrema precisão.
+Analise a imagem.
 
-1. IDENTIFIQUE O CÓDIGO DE BARRAS.
-
-Em EAN-13 e UPC-A, observe também os dígitos que ficam fora das barras principais.
-
-Leia todos os números da esquerda para a direita.
-
-2. IDENTIFIQUE O PRODUTO.
-
-Extraia:
-- tipo/função;
-- marca;
-- linha;
-- variante;
-- fragrância;
-- tecnologia;
-- volume/peso.
-
-3. MONTE O NOME COMPLETO.
+1. Leia todos os números do código de barras.
+2. Em EAN-13/UPC-A, não ignore dígitos impressos fora
+   da região principal das barras.
+3. Nunca invente dígitos.
+4. Identifique marca, produto, variante e tamanho.
+5. Se o código não estiver legível, não invente.
+6. Retorne SOMENTE JSON.
 
 Formato:
-
-"[Tipo/Função] [Especificação] [Marca] [Variante/Tecnologia] [Volume/Peso]"
-
-Exemplo:
-
-"Shampoo Anticaspa Clear Men Ice Cool Menthol 400ml"
-
-ou
-
-"Óleo de Limpeza Demaquilante Principia Skincare Cleansing Oil 150ml"
-
-4. NÃO INVENTE DADOS.
-
-Se algum dado não estiver visível, deixe vazio.
-
-Retorne exclusivamente JSON:
-
 {
   "found": true,
-  "barcode": "0609963220595",
-  "barcodeType": "EAN-13",
-  "name": "Nome Completo",
+  "barcode": "7891234567890",
+  "barcodeType": "EAN13",
+  "name": "Nome completo do produto",
   "brand": "Marca",
   "category": "Cabelo",
   "description": "Descrição",
@@ -2019,134 +1490,86 @@ Retorne exclusivamente JSON:
   "unit": "ml"
 }
 
-Categorias permitidas:
-"Cabelo"
-"Barba"
-"Unhas"
-"Skincare"
-"Alimentos & Bebidas"
-"Geral"
-
-Se não houver produto identificável:
-
+Se não for possível identificar:
 {
   "found": false,
-  "message": "Código de barras não identificado na imagem"
+  "message": "Código de barras não identificado"
 }
 `;
 
     let aiResponse: any = null;
     let lastError: any = null;
 
-    const models =
-      getGeminiModels();
+    const models = [
+      GEMINI_VISION_MODEL,
+      'gemini-2.5-flash',
+    ].filter(
+      (value, index, array) =>
+        value &&
+        array.indexOf(value) === index
+    );
 
-    for (
-      const modelName of models
-    ) {
+    for (const model of models) {
       try {
         aiResponse =
-          await ai.models.generateContent(
-            {
-              model:
-                modelName,
-
-              contents: [
-                {
-                  role: 'user',
-
-                  parts: [
-                    {
-                      inlineData: {
-                        data:
-                          cleanData,
-
-                        mimeType:
-                          cleanMime,
-                      },
+          await ai.models.generateContent({
+            model,
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    inlineData: {
+                      data: cleanData,
+                      mimeType: cleanMime,
                     },
-
-                    {
-                      text:
-                        prompt,
-                    },
-                  ],
-                },
-              ],
-
-              config: {
-                responseMimeType:
-                  'application/json',
+                  },
+                  {
+                    text: prompt,
+                  },
+                ],
               },
+            ],
+            config: {
+              responseMimeType:
+                'application/json',
             },
-          );
+          });
 
-        if (
-          aiResponse?.text
-        ) {
-          break;
-        }
+        if (aiResponse?.text) break;
       } catch (error: any) {
-        lastError =
-          error;
-
-        console.warn(
-          `[Scan Image] Modelo ${modelName} falhou:`,
-          error?.message,
-        );
-
-        await new Promise(
-          (resolve) =>
-            setTimeout(
-              resolve,
-              250,
-            ),
-        );
+        lastError = error;
+        await sleep(300);
       }
     }
 
-    if (
-      !aiResponse?.text
-    ) {
-      const errorMessage =
+    if (!aiResponse?.text) {
+      const message =
         String(
           lastError?.message ||
-          '',
+          lastError ||
+          ''
         ).toLowerCase();
 
       const rateLimited =
-        errorMessage.includes(
-          'rate',
-        ) ||
-        errorMessage.includes(
-          'quota',
-        ) ||
-        errorMessage.includes(
-          '429',
-        ) ||
-        errorMessage.includes(
-          'exceeded',
-        );
+        message.includes('429') ||
+        message.includes('quota') ||
+        message.includes('rate');
 
       return res.status(200).json({
         found: false,
-
-        message:
-          rateLimited
-            ? 'Limite temporário da IA atingido. Tente novamente em instantes.'
-            : 'Não foi possível processar a imagem com a IA.',
+        message: rateLimited
+          ? 'Limite temporário da IA atingido. Tente novamente em instantes.'
+          : 'Não foi possível processar a imagem com a IA.',
       });
     }
 
     try {
-      const jsonText =
-        extractJsonFromText(
-          aiResponse.text,
-        );
-
       const parsed =
         JSON.parse(
-          jsonText,
+          extractJson(
+            aiResponse.text
+          )
         );
 
       if (
@@ -2155,168 +1578,122 @@ Se não houver produto identificável:
       ) {
         return res.status(200).json({
           found: false,
-
           message:
             parsed?.message ||
-            'Código de barras não identificado na imagem.',
+            'Código de barras não identificado.',
         });
       }
 
       const detectedBarcode =
         normalizeBarcode(
-          parsed.barcode ||
-            '',
+          parsed.barcode || ''
         );
 
-      // Se encontrou um código, valide.
-      if (
-        detectedBarcode &&
-        !isValidBarcode(
-          detectedBarcode,
-        )
-      ) {
-        return res.status(200).json({
-          found: false,
-          message:
-            'A IA identificou um código, mas o dígito verificador não é válido.',
-        });
-      }
-
       const now =
-        getNow();
+        new Date().toISOString();
 
       const productDoc = {
         barcode:
           detectedBarcode ||
-          `PRD-${Date.now()}`,
-
+          `PRD-${Date.now()
+            .toString()
+            .slice(-8)}`,
         gtin:
           detectedBarcode,
-
         barcodeType:
           parsed.barcodeType ||
-          (
-            detectedBarcode
-              ? identifyBarcodeType(
-                  detectedBarcode,
-                )
-              : 'UNKNOWN'
-          ),
-
+          (detectedBarcode
+            ? identifyBarcodeType(
+                detectedBarcode
+              )
+            : 'UNKNOWN'),
         name:
-          safeString(
-            parsed.name,
-          ) ||
-          'Produto Identificado',
-
+          parsed.name ||
+          'Produto identificado',
         brand:
-          safeString(
-            parsed.brand,
-          ),
-
+          parsed.brand || '',
         category:
-          safeString(
-            parsed.category,
-          ) ||
+          parsed.category ||
           'Geral',
-
         description:
-          safeString(
-            parsed.description,
-          ),
-
+          parsed.description ||
+          '',
         size:
-          typeof parsed.size ===
-          'number'
+          typeof parsed.size === 'number'
             ? parsed.size
             : undefined,
-
         unit:
-          safeString(
-            parsed.unit,
-          ) ||
-          'un',
-
-        imageUrl:
-          '',
-
+          parsed.unit || 'un',
+        imageUrl: '',
         source:
           'gemini_ai',
-
         verified:
-          false,
-
-        createdAt:
-          now,
-
-        updatedAt:
-          now,
+          Boolean(detectedBarcode),
+        createdAt: now,
+        updatedAt: now,
       };
 
       return res.status(200).json({
         found: true,
-
         barcode:
-          detectedBarcode,
-
+          detectedBarcode || '',
         source:
           'gemini_ai',
-
-        product:
-          productDoc,
-
+        product: productDoc,
         message:
           detectedBarcode
             ? `Código ${detectedBarcode} lido com sucesso pela IA.`
-            : 'Produto identificado visualmente com sucesso.',
+            : 'Produto identificado visualmente.',
       });
     } catch (error) {
       console.warn(
-        '[Scan Image] JSON inválido:',
-        error,
+        '[scan-image] JSON parse error:',
+        error
       );
 
       return res.status(200).json({
         found: false,
         message:
-          'Não foi possível interpretar a resposta da IA.',
+          'A IA retornou uma resposta que não pôde ser interpretada.',
       });
     }
-  }),
-);
+  } catch (error: any) {
+    console.error(
+      '[API /api/products/scan-image] Error:',
+      error
+    );
+
+    return res.status(200).json({
+      found: false,
+      message:
+        'Erro temporário ao processar a imagem.',
+    });
+  }
+});
 
 // ============================================================
 // CREATE PRODUCT
 // ============================================================
 
-app.post(
-  '/api/products/create',
-  asyncRoute(async (req, res) => {
+app.post('/api/products/create', async (req, res) => {
+  try {
     const {
       barcode,
       establishmentId = 'default',
-
       salePrice,
       costPrice,
-
       stock = 0,
       minimumStock = 2,
-
       productType = 'RETAIL',
-
       supplierId = null,
       customName = null,
-
       catalogData = {},
-
       userId = 'admin',
     } = req.body || {};
 
     const cleanBarcode =
       normalizeBarcode(
-        String(
-          barcode || '',
-        ),
+        String(barcode || '')
       );
 
     if (!cleanBarcode) {
@@ -2326,212 +1703,169 @@ app.post(
       });
     }
 
-    const cleanEstablishmentId =
-      safeString(
-        establishmentId,
-      ) || 'default';
-
     const productKey =
-      `${cleanEstablishmentId}:${cleanBarcode}`;
+      `${establishmentId}:${cleanBarcode}`;
 
     if (
       serverProductStore.has(
-        productKey,
+        productKey
       )
     ) {
       return res.status(409).json({
         error:
           'Este produto já está cadastrado neste estabelecimento.',
-
         barcode:
           cleanBarcode,
       });
     }
 
     const now =
-      getNow();
+      new Date().toISOString();
 
     const initialQty =
       Math.max(
         0,
-        Number(stock) || 0,
+        Number(stock) || 0
       );
 
-    const normalizedProductType =
-      String(
-        productType ||
-          'RETAIL',
-      ) as ProductType;
-
-    const newProduct:
-      ProductRecord = {
+    const newProduct = {
+      id: cleanBarcode,
       barcode:
         cleanBarcode,
-
+      sku: cleanBarcode,
       catalogProductId:
         cleanBarcode,
-
       productType:
-        normalizedProductType,
-
+        (productType as ProductType) ||
+        'RETAIL',
+      name:
+        catalogData.name ||
+        customName ||
+        'Produto sem nome',
+      brand:
+        catalogData.brand || '',
+      category:
+        catalogData.category ||
+        'Estética & Cosméticos',
+      description:
+        catalogData.description || '',
+      imageUrl:
+        catalogData.imageUrl || '',
+      sellingPrice:
+        Number(salePrice) || 0,
       salePrice:
         Number(salePrice) || 0,
-
       costPrice:
-        costPrice !==
-        undefined
+        costPrice !== undefined
           ? Number(costPrice)
-          : undefined,
-
+          : 0,
       stock:
         initialQty,
-
+      minStockAlert:
+        Math.max(
+          0,
+          Number(minimumStock) || 0
+        ),
       minimumStock:
         Math.max(
           0,
-          Number(
-            minimumStock,
-          ) || 0,
+          Number(minimumStock) || 0
         ),
-
-      active:
-        true,
-
+      active: true,
       supplierId:
-        supplierId ||
-        undefined,
-
+        supplierId || undefined,
       customName:
-        customName ||
-        undefined,
-
+        customName || undefined,
       catalog: {
         barcode:
           cleanBarcode,
-
         name:
-          catalogData?.name ||
+          catalogData.name ||
           customName ||
           'Produto sem nome',
-
         brand:
-          catalogData?.brand ||
-          '',
-
+          catalogData.brand || '',
         category:
-          catalogData?.category ||
+          catalogData.category ||
           'Estética & Cosméticos',
-
         size:
-          typeof catalogData?.size ===
-          'number'
-            ? catalogData.size
-            : undefined,
-
+          catalogData.size,
         unit:
-          catalogData?.unit ||
-          'un',
-
+          catalogData.unit || 'un',
         imageUrl:
-          catalogData?.imageUrl ||
-          '',
-
+          catalogData.imageUrl || '',
         source:
-          catalogData?.source ||
+          catalogData.source ||
           'manual',
-
         verified:
           Boolean(
-            catalogData?.verified,
+            catalogData.verified
           ),
-
-        createdAt:
-          now,
-
-        updatedAt:
-          now,
+        createdAt: now,
+        updatedAt: now,
       },
-
       createdBy:
-        String(
-          userId ||
-            'admin',
-        ),
-
+        userId,
       updatedBy:
-        String(
-          userId ||
-            'admin',
-        ),
-
-      createdAt:
-        now,
-
-      updatedAt:
-        now,
+        userId,
+      createdAt: now,
+      updatedAt: now,
     };
 
     serverProductStore.set(
       productKey,
-      newProduct,
+      newProduct
     );
 
-    // --------------------------------------------------------
-    // ESTOQUE INICIAL
-    // --------------------------------------------------------
+    // Persistir no Firestore
+    await persistProductToFirestore(establishmentId, newProduct);
 
     if (initialQty > 0) {
-      const movement:
-        StockMovement = {
+      const movement = {
         id:
           `mov-${Date.now()}-${Math.random()
             .toString(36)
             .slice(2, 8)}`,
-
         productId:
           cleanBarcode,
-
+        productName:
+          newProduct.name,
         barcode:
           cleanBarcode,
-
         type:
           'IN' as StockMovementType,
-
         quantity:
           initialQty,
-
-        previousStock:
-          0,
-
+        previousStock: 0,
         newStock:
           initialQty,
-
+        date:
+          now,
+        note:
+          'Estoque inicial / cadastro de produto',
         reason:
-          'Estoque Inicial / Cadastro de Produto',
-
-        userId:
-          String(
-            userId ||
-              'admin',
-          ),
-
+          'Estoque inicial / cadastro de produto',
+        userId,
         createdAt:
           now,
       };
 
       const movements =
         serverStockMovementsStore.get(
-          cleanEstablishmentId,
+          establishmentId
         ) || [];
 
       movements.unshift(
-        movement,
+        movement
       );
 
       serverStockMovementsStore.set(
-        cleanEstablishmentId,
-        movements,
+        establishmentId,
+        movements
       );
+
+      // Persistir movimentação no Firestore
+      await persistStockMovementToFirestore(establishmentId, movement);
     }
 
     return res.status(201).json({
@@ -2539,40 +1873,38 @@ app.post(
       product:
         newProduct,
     });
-  }),
-);
+  } catch (error: any) {
+    console.error(
+      '[API /api/products/create] Error:',
+      error
+    );
+
+    return res.status(500).json({
+      error:
+        error?.message ||
+        'Falha ao cadastrar produto.',
+    });
+  }
+});
 
 // ============================================================
 // STOCK MOVEMENT
 // ============================================================
 
-app.post(
-  '/api/products/stock',
-  asyncRoute(async (req, res) => {
+app.post('/api/products/stock', async (req, res) => {
+  try {
     const {
       barcode,
-
-      establishmentId =
-        'default',
-
-      type =
-        'IN',
-
-      quantity =
-        1,
-
-      reason =
-        '',
-
-      userId =
-        'admin',
+      establishmentId = 'default',
+      type = 'IN',
+      quantity = 1,
+      reason = '',
+      userId = 'admin',
     } = req.body || {};
 
     const cleanBarcode =
       normalizeBarcode(
-        String(
-          barcode || '',
-        ),
+        String(barcode || '')
       );
 
     if (!cleanBarcode) {
@@ -2582,18 +1914,41 @@ app.post(
       });
     }
 
-    const cleanEstablishmentId =
-      safeString(
-        establishmentId,
-      ) || 'default';
+    const allowedTypes =
+      new Set([
+        'IN',
+        'OUT',
+        'LOSS',
+        'ADJUSTMENT',
+        'RETURN',
+      ]);
+
+    if (!allowedTypes.has(type)) {
+      return res.status(400).json({
+        error:
+          'Tipo de movimentação inválido.',
+      });
+    }
 
     const productKey =
-      `${cleanEstablishmentId}:${cleanBarcode}`;
+      `${establishmentId}:${cleanBarcode}`;
 
-    const product =
+    let product =
       serverProductStore.get(
-        productKey,
+        productKey
       );
+
+    if (!product) {
+      // Tentar carregar do Firestore
+      const firestoreProducts = await loadProductsFromFirestore(establishmentId);
+      const found = firestoreProducts.find(
+        (p) => (p.barcode === cleanBarcode || p.id === cleanBarcode || p.sku === cleanBarcode)
+      );
+      if (found) {
+        product = found;
+        serverProductStore.set(productKey, product);
+      }
+    }
 
     if (!product) {
       return res.status(404).json({
@@ -2602,40 +1957,13 @@ app.post(
       });
     }
 
-    const normalizedType =
-      String(
-        type || 'IN',
-      ).toUpperCase() as StockMovementType;
+    const currentStock =
+      Number(product.stock) || 0;
 
-    const allowedTypes =
-      [
-        'IN',
-        'OUT',
-        'LOSS',
-        'ADJUSTMENT',
-        'RETURN',
-      ] as string[];
-
-    if (
-      !allowedTypes.includes(
-        normalizedType,
-      )
-    ) {
-      return res.status(400).json({
-        error:
-          'Tipo de movimentação inválido.',
-      });
-    }
-
-    const numericQuantity =
+    const rawQty =
       Number(quantity);
 
-    if (
-      !Number.isFinite(
-        numericQuantity,
-      ) ||
-      numericQuantity < 0
-    ) {
+    if (!Number.isFinite(rawQty)) {
       return res.status(400).json({
         error:
           'Quantidade inválida.',
@@ -2643,296 +1971,231 @@ app.post(
     }
 
     const qty =
-      Math.abs(
-        numericQuantity,
-      );
-
-    const currentStock =
-      Number(
-        product.stock,
-      ) || 0;
+      Math.abs(rawQty);
 
     let nextStock =
       currentStock;
 
-    // --------------------------------------------------------
-    // ENTRADA
-    // --------------------------------------------------------
-
     if (
-      normalizedType === 'IN' ||
-      normalizedType === 'RETURN'
+      type === 'IN' ||
+      type === 'RETURN'
     ) {
       nextStock =
-        currentStock +
-        qty;
-    }
-
-    // --------------------------------------------------------
-    // SAÍDA / PERDA
-    // --------------------------------------------------------
-
-    else if (
-      normalizedType === 'OUT' ||
-      normalizedType === 'LOSS'
+        currentStock + qty;
+    } else if (
+      type === 'OUT' ||
+      type === 'LOSS'
     ) {
       if (
-        currentStock <
-        qty
+        currentStock < qty
       ) {
         return res.status(400).json({
           error:
-            `Estoque insuficiente. Estoque atual: ${currentStock}. Saída solicitada: ${qty}.`,
+            `Estoque insuficiente. Atual: ${currentStock}; solicitado: ${qty}.`,
         });
       }
 
       nextStock =
-        currentStock -
-        qty;
-    }
-
-    // --------------------------------------------------------
-    // AJUSTE
-    // --------------------------------------------------------
-
-    else if (
-      normalizedType ===
-      'ADJUSTMENT'
+        currentStock - qty;
+    } else if (
+      type === 'ADJUSTMENT'
     ) {
       nextStock =
-        Math.max(
-          0,
-          numericQuantity,
-        );
+        Math.max(0, rawQty);
     }
 
     const now =
-      getNow();
+      new Date().toISOString();
 
     product.stock =
       nextStock;
-
     product.updatedAt =
       now;
-
     product.updatedBy =
-      String(
-        userId ||
-          'admin',
-      );
+      userId;
 
     serverProductStore.set(
       productKey,
-      product,
+      product
     );
 
-    const movement:
-      StockMovement = {
+    // Persistir produto atualizado no Firestore
+    await persistProductToFirestore(establishmentId, product);
+
+    const movement = {
       id:
         `mov-${Date.now()}-${Math.random()
           .toString(36)
           .slice(2, 8)}`,
-
       productId:
         cleanBarcode,
-
+      productName:
+        product.name || 'Produto',
       barcode:
         cleanBarcode,
-
       type:
-        normalizedType,
-
+        type as StockMovementType,
       quantity:
-        qty,
-
+        type === 'ADJUSTMENT'
+          ? Math.abs(
+              nextStock -
+              currentStock
+            )
+          : qty,
       previousStock:
         currentStock,
-
       newStock:
         nextStock,
-
+      date:
+        now,
       reason:
-        safeString(
-          reason,
-        ) ||
+        reason ||
         (
-          normalizedType ===
-          'IN'
+          type === 'IN'
             ? 'Entrada de estoque'
-            : normalizedType ===
-              'OUT'
-              ? 'Saída de estoque'
-              : normalizedType ===
-                'LOSS'
-                ? 'Perda de estoque'
-                : normalizedType ===
-                  'RETURN'
-                  ? 'Devolução'
-                  : 'Ajuste de inventário'
+            : type === 'OUT'
+            ? 'Saída de estoque'
+            : type === 'LOSS'
+            ? 'Perda'
+            : type === 'RETURN'
+            ? 'Devolução'
+            : 'Ajuste de inventário'
         ),
-
-      userId:
-        String(
-          userId ||
-            'admin',
+      note:
+        reason ||
+        (
+          type === 'IN'
+            ? 'Entrada de estoque'
+            : type === 'OUT'
+            ? 'Saída de estoque'
+            : type === 'LOSS'
+            ? 'Perda'
+            : type === 'RETURN'
+            ? 'Devolução'
+            : 'Ajuste de inventário'
         ),
-
+      userId,
       createdAt:
         now,
     };
 
     const movements =
       serverStockMovementsStore.get(
-        cleanEstablishmentId,
+        establishmentId
       ) || [];
 
     movements.unshift(
-      movement,
+      movement
     );
 
     serverStockMovementsStore.set(
-      cleanEstablishmentId,
-      movements,
+      establishmentId,
+      movements
     );
+
+    // Persistir movimentação no Firestore
+    await persistStockMovementToFirestore(establishmentId, movement);
 
     return res.status(200).json({
       success: true,
-
       previousStock:
         currentStock,
-
       newStock:
         nextStock,
-
       movement,
     });
-  }),
-);
+  } catch (error: any) {
+    console.error(
+      '[API /api/products/stock] Error:',
+      error
+    );
+
+    return res.status(500).json({
+      error:
+        error?.message ||
+        'Erro ao movimentar estoque.',
+    });
+  }
+});
 
 // ============================================================
 // LIST PRODUCTS
 // ============================================================
 
-app.get(
-  '/api/products',
-  (req, res) => {
+app.get('/api/products', async (req, res) => {
+  try {
     const establishmentId =
       String(
         req.query.establishmentId ||
-          'default',
+        'default'
       );
 
-    const products:
-      ProductRecord[] = [];
+    // 1. Tentar buscar direto do Firestore
+    const firestoreProducts = await loadProductsFromFirestore(establishmentId);
+    const firestoreMovements = await loadStockMovementsFromFirestore(establishmentId);
 
+    // Atualizar cache em memória com os dados do Firestore
+    if (firestoreProducts.length > 0) {
+      for (const prod of firestoreProducts) {
+        const key = `${establishmentId}:${prod.barcode || prod.id || prod.sku}`;
+        serverProductStore.set(key, prod);
+      }
+    }
+    if (firestoreMovements.length > 0) {
+      serverStockMovementsStore.set(establishmentId, firestoreMovements);
+    }
+
+    // 2. Se o Firestore retornou dados, responder com eles
+    if (firestoreProducts.length > 0 || firestoreMovements.length > 0) {
+      return res.status(200).json({
+        products: firestoreProducts,
+        movements: firestoreMovements,
+        source: 'firestore',
+      });
+    }
+
+    // 3. Fallback para cache em memória caso o Firestore esteja vazio
+    const products: any[] = [];
     for (
-      const [
-        key,
-        value,
-      ] of serverProductStore.entries()
+      const [key, value]
+      of serverProductStore.entries()
     ) {
       if (
         key.startsWith(
-          `${establishmentId}:`,
+          `${establishmentId}:`
         )
       ) {
-        products.push(
-          value,
-        );
+        products.push(value);
       }
     }
 
-    products.sort(
-      (
-        a,
-        b,
-      ) =>
-        String(
-          a.catalog.name,
-        ).localeCompare(
-          String(
-            b.catalog.name,
-          ),
-          'pt-BR',
-        ),
-    );
-
     const movements =
       serverStockMovementsStore.get(
-        establishmentId,
+        establishmentId
       ) || [];
 
     return res.status(200).json({
       products,
       movements,
+      source: 'memory_cache',
     });
-  },
-);
-
-// ============================================================
-// 404 API
-// ============================================================
-
-app.use(
-  '/api',
-  (_req, res) => {
-    res.status(404).json({
-      error:
-        'Endpoint da API não encontrado.',
+  } catch (error: any) {
+    console.error('[API /api/products] Error:', error);
+    return res.status(500).json({
+      products: [],
+      movements: [],
+      error: error?.message,
     });
-  },
-);
+  }
+});
 
 // ============================================================
-// ERROR HANDLER
+// FRONTEND / VITE
 // ============================================================
 
-app.use(
-  (
-    error: any,
-    _req: Request,
-    res: Response,
-    _next: NextFunction,
-  ) => {
-    console.error(
-      '[Server Error]',
-      error,
-    );
-
-    if (
-      res.headersSent
-    ) {
-      return;
-    }
-
-    const status =
-      Number(
-        error?.status ||
-          error?.statusCode ||
-          500,
-      );
-
-    return res.status(
-      status >= 400 &&
-        status < 600
-        ? status
-        : 500,
-    ).json({
-      error:
-        error?.message ||
-        'Erro interno do servidor.',
-    });
-  },
-);
-
-// ============================================================
-// STATIC / VITE
-// ============================================================
-
-async function startServer(): Promise<void> {
+async function startServer() {
   const isProduction =
-    process.env.NODE_ENV ===
-    'production';
+    process.env.NODE_ENV === 'production';
 
   if (!isProduction) {
     const vite =
@@ -2940,201 +2203,95 @@ async function startServer(): Promise<void> {
         server: {
           middlewareMode: true,
         },
-
-        appType:
-          'spa',
+        appType: 'spa',
       });
 
     app.use(
-      vite.middlewares,
+      vite.middlewares
     );
   } else {
     const distPath =
       path.join(
         process.cwd(),
-        'dist',
+        'dist'
       );
 
     if (
-      !fs.existsSync(
-        distPath,
-      )
+      fs.existsSync(distPath)
     ) {
-      console.warn(
-        `[Server] Diretório dist não encontrado: ${distPath}`,
+      app.use(
+        express.static(
+          distPath
+        )
       );
-    }
 
-    app.use(
-      express.static(
-        distPath,
-        {
-          maxAge:
-            '1h',
-        },
-      ),
-    );
-
-    // Express 5:
-    app.get(
-      '*all',
-      (_req, res) => {
-        const indexPath =
-          path.join(
-            distPath,
-            'index.html',
-          );
-
-        if (
-          fs.existsSync(
-            indexPath,
-          )
-        ) {
-          return res.sendFile(
-            indexPath,
+      // SPA fallback compatível com Express 4.
+      app.get(
+        '*',
+        (_req, res) => {
+          res.sendFile(
+            path.join(
+              distPath,
+              'index.html'
+            )
           );
         }
-
-        return res.status(404).send(
-          'Frontend não compilado. Execute o build do Vite.',
-        );
-      },
-    );
+      );
+    } else {
+      console.warn(
+        `[Server] Diretório de produção não encontrado: ${distPath}`
+      );
+    }
   }
 
-  app.listen(
-    PORT,
-    HOST,
-    () => {
-      console.log(
-        '==========================================',
-      );
+  const server =
+    app.listen(
+      PORT,
+      HOST,
+      () => {
+        console.log(
+          `[Server] Rodando em http://${HOST}:${PORT}`
+        );
+        console.log(
+          `[Server] Ambiente: ${
+            process.env.NODE_ENV ||
+            'development'
+          }`
+        );
+        console.log(
+          `[Server] WhatsApp auth: ${WHATSAPP_AUTH_DIR}`
+        );
+      }
+    );
 
-      console.log(
-        `Servidor iniciado em ${HOST}:${PORT}`,
+  server.on(
+    'error',
+    (error: any) => {
+      console.error(
+        '[Server] Erro:',
+        error
       );
-
-      console.log(
-        `Ambiente: ${
-          process.env.NODE_ENV ||
-          'development'
-        }`,
-      );
-
-      console.log(
-        `WhatsApp auth: ${WHATSAPP_AUTH_DIR}`,
-      );
-
-      console.log(
-        `Gemini: ${
-          process.env.GEMINI_API_KEY
-            ? 'configurado'
-            : 'não configurado'
-        }`,
-      );
-
-      console.log(
-        `WhatsApp API: ${
-          process.env.WHATSAPP_API_URL
-            ? 'configurada'
-            : 'não configurada'
-        }`,
-      );
-
-      console.log(
-        '==========================================',
-      );
-    },
+      process.exit(1);
+    }
   );
+
+  // Inicia WhatsApp sem impedir o servidor HTTP de subir.
+  try {
+    await getOrCreateWASocket();
+  } catch (error: any) {
+    console.error(
+      '[WhatsApp] Falha na inicialização:',
+      error
+    );
+  }
 }
-
-// ============================================================
-// PROCESS EVENTS
-// ============================================================
-
-process.on(
-  'uncaughtException',
-  (error) => {
-    console.error(
-      '[Process] uncaughtException:',
-      error,
-    );
-  },
-);
-
-process.on(
-  'unhandledRejection',
-  (reason) => {
-    console.error(
-      '[Process] unhandledRejection:',
-      reason,
-    );
-  },
-);
-
-process.on(
-  'SIGTERM',
-  async () => {
-    console.log(
-      '[Process] SIGTERM recebido.',
-    );
-
-    try {
-      if (
-        whatsappState.socket
-      ) {
-        whatsappState.socket.end(
-          undefined,
-        );
-      }
-    } catch (error) {
-      console.error(
-        '[Process] Erro encerrando WhatsApp:',
-        error,
-      );
-    }
-
-    process.exit(0);
-  },
-);
-
-process.on(
-  'SIGINT',
-  async () => {
-    console.log(
-      '[Process] SIGINT recebido.',
-    );
-
-    try {
-      if (
-        whatsappState.socket
-      ) {
-        whatsappState.socket.end(
-          undefined,
-        );
-      }
-    } catch (error) {
-      console.error(
-        '[Process] Erro encerrando WhatsApp:',
-        error,
-      );
-    }
-
-    process.exit(0);
-  },
-);
-
-// ============================================================
-// START
-// ============================================================
 
 startServer().catch(
   (error) => {
     console.error(
-      '[Server] Falha fatal ao iniciar:',
-      error,
+      '[Server] Falha fatal:',
+      error
     );
-
     process.exit(1);
-  },
+  }
 );

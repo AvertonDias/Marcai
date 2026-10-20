@@ -67,6 +67,63 @@ function areCompatibleProducts(
   return nameSim >= 0.35 || normalizeText(docA.name).includes(normalizeText(docB.name)) || normalizeText(docB.name).includes(normalizeText(docA.name));
 }
 
+export function getDefaultProductImageUrl(category?: string, name?: string): string {
+  const cat = (category || '').toLowerCase();
+  const n = (name || '').toLowerCase();
+
+  if (
+    cat.includes('cabelo') ||
+    n.includes('shampoo') ||
+    n.includes('condicionador') ||
+    n.includes('máscara') ||
+    n.includes('oleo') ||
+    n.includes('óleo') ||
+    n.includes('matizador')
+  ) {
+    return 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=500&auto=format&fit=crop&q=80';
+  }
+  if (
+    cat.includes('barba') ||
+    n.includes('barba') ||
+    n.includes('pomada') ||
+    n.includes('gel') ||
+    n.includes('minoxidil') ||
+    n.includes('cera')
+  ) {
+    return 'https://images.unsplash.com/photo-1599351431202-1e0f0137899a?w=500&auto=format&fit=crop&q=80';
+  }
+  if (
+    cat.includes('pele') ||
+    cat.includes('rosto') ||
+    cat.includes('facial') ||
+    n.includes('creme') ||
+    n.includes('sérum') ||
+    n.includes('serum') ||
+    n.includes('hidratante') ||
+    n.includes('protetor')
+  ) {
+    return 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500&auto=format&fit=crop&q=80';
+  }
+  if (
+    cat.includes('unha') ||
+    cat.includes('manicure') ||
+    n.includes('esmalte') ||
+    n.includes('acetona') ||
+    n.includes('gel de unha')
+  ) {
+    return 'https://images.unsplash.com/photo-1608248597359-9d77f07753e5?w=500&auto=format&fit=crop&q=80';
+  }
+  if (
+    cat.includes('perfum') ||
+    n.includes('perfume') ||
+    n.includes('colônia') ||
+    n.includes('desodorante')
+  ) {
+    return 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=500&auto=format&fit=crop&q=80';
+  }
+  return 'https://images.unsplash.com/photo-1526947425960-945c6e72858f?w=500&auto=format&fit=crop&q=80';
+}
+
 /**
  * Merges a group of compatible candidate products into a single enriched document.
  */
@@ -103,7 +160,6 @@ function mergeCompatibleGroup(
 
   // Pick best available fields across the group
   const brand = group.find((g) => g.doc.brand?.trim())?.doc.brand;
-  const imageUrl = group.find((g) => g.doc.imageUrl?.trim())?.doc.imageUrl;
   const category = group.find((g) => g.doc.category && g.doc.category !== 'Geral')?.doc.category || best.category;
   const description = group.find((g) => g.doc.description && g.doc.description.length > 20)?.doc.description || best.description;
   const sizeObj = group.find((g) => g.doc.size && g.doc.size > 0);
@@ -122,6 +178,9 @@ function mergeCompatibleGroup(
     unit,
     description
   });
+
+  const foundImageUrl = group.find((g) => g.doc.imageUrl?.trim())?.doc.imageUrl || best.imageUrl;
+  const imageUrl = foundImageUrl || getDefaultProductImageUrl(category, enrichedName);
 
   // Calculate confidence score
   let confidence: LookupConfidence = 'MEDIUM';

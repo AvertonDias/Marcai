@@ -440,6 +440,109 @@ export async function saveProductToFirestore(prod: Product, salonId: string = 'd
   }
 }
 
+/**
+ * Fetch a single product from Firestore by ID or barcode/SKU
+ */
+export async function fetchProductFromFirestore(
+  productIdOrBarcode: string,
+  salonId: string = 'default'
+): Promise<Product | null> {
+  try {
+    const cleanId = String(productIdOrBarcode || '').trim();
+    if (!cleanId) return null;
+
+    // 1. Direct document check
+    const docRef = getDocRef(salonId, PATHS.PRODUCTS, cleanId);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      return snap.data() as Product;
+    }
+
+    // 2. Query collection to match by barcode or SKU
+    const colRef = getCol(salonId, PATHS.PRODUCTS);
+    const snapAll = await getDocs(colRef);
+    let matchedProd: Product | null = null;
+    snapAll.forEach((d) => {
+      const data = d.data() as Product;
+      if (
+        data.id === cleanId ||
+        data.sku === cleanId ||
+        (data as any).barcode === cleanId
+      ) {
+        matchedProd = data;
+      }
+    });
+
+    return matchedProd;
+  } catch (e) {
+    console.warn('[Firestore] Error fetching product:', e);
+    return null;
+  }
+}
+
+/**
+ * Fetch a catalog product from Firestore global catalog or salon collections
+ */
+export async function fetchCatalogProductFromFirestore(
+  barcode: string,
+  salonId: string = 'default'
+): Promise<any | null> {
+  try {
+    const clean = String(barcode || '').trim();
+    if (!clean) return null;
+
+    // 1. Check in global catalog collection
+    try {
+      const catalogDocRef = doc(db, 'catalog', clean);
+      const snap = await getDoc(catalogDocRef);
+      if (snap.exists()) {
+        return snap.data();
+      }
+    } catch {
+      // Continue to next fallback
+    }
+
+    // 2. Check in current salon / default salon products
+    const prod = await fetchProductFromFirestore(clean, salonId);
+    if (prod && prod.name) {
+      return {
+        barcode: prod.sku || clean,
+        gtin: prod.sku || clean,
+        barcodeType: 'EAN13',
+        name: prod.name,
+        brand: prod.brand,
+        category: prod.category,
+        description: prod.description,
+        imageUrl: prod.imageUrl,
+        source: 'user_products',
+        verified: true,
+        confidence: 'HIGH',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    return null;
+  } catch (e) {
+    console.warn('[Firestore] Error fetching catalog product:', e);
+    return null;
+  }
+}
+
+/**
+ * Save / index a verified product to the Firestore global catalog
+ */
+export async function saveCatalogProductToFirestore(docData: any): Promise<void> {
+  try {
+    if (!docData || !docData.barcode) return;
+    const clean = JSON.parse(JSON.stringify(docData));
+    const catalogDocRef = doc(db, 'catalog', String(docData.barcode).trim());
+    await setDoc(catalogDocRef, clean, { merge: true });
+  } catch (e) {
+    console.warn('[Firestore] Error saving catalog product:', e);
+  }
+}
+
 export async function saveAppointmentToFirestore(apt: Appointment, salonId: string = 'default') {
   try {
     const clean = JSON.parse(JSON.stringify(apt));

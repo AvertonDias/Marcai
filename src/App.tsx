@@ -44,6 +44,7 @@ import {
   deleteServiceFromFirestore,
   saveProductToFirestore,
   deleteProductFromFirestore,
+  fetchProductFromFirestore,
   saveAppointmentToFirestore,
   saveFinancialToFirestore,
   deleteFinancialRecordFromFirestore,
@@ -60,6 +61,7 @@ import {
   saveNotificationSettingsToFirestore,
   getLinkedProfessionalAccount
 } from './utils/firebaseSync';
+import { getDefaultProductImageUrl } from './lib/products/consolidation';
 import { Navbar } from './components/Navbar';
 import { DashboardPage } from './app/DashboardPage';
 import { AgendaPage } from './app/AgendaPage';
@@ -857,43 +859,86 @@ export default function App() {
     showToast('Produto atualizado com sucesso!', 'success');
   };
 
-  const handleStockMovement = (
+  const handleStockMovement = async (
     productId: string,
     type: 'in' | 'out' | 'adjustment' | 'loss' | 'return',
     qty: number,
     note?: string
   ) => {
-    const prodIndex = products.findIndex((p) => p.id === productId);
-    if (prodIndex < 0) return;
-
-    const updatedProds = [...products];
-    const targetProd = { ...updatedProds[prodIndex] };
-
-    if (type === 'in' || type === 'return') {
-      targetProd.stock += qty;
-    } else if (type === 'out' || type === 'loss') {
-      targetProd.stock = Math.max(0, targetProd.stock - qty);
-    } else if (type === 'adjustment') {
-      targetProd.stock = qty;
+    // 1. Centralized lookup: Try Firestore first to get authoritative product document
+    let targetProd: Product | null = null;
+    try {
+      targetProd = await fetchProductFromFirestore(productId, activeSalonId);
+    } catch (e) {
+      console.warn('[handleStockMovement] Firestore fetch error, fallback to local cache:', e);
     }
 
-    updatedProds[prodIndex] = targetProd;
-    updateProducts(updatedProds);
-    saveProductToFirestore(targetProd, activeSalonId);
+    // Fallback to local state if not found in Firestore or during offline/transient state
+    if (!targetProd) {
+      const localFound = products.find((p) => p.id === productId || p.sku === productId);
+      if (localFound) {
+        targetProd = { ...localFound };
+      }
+    }
 
-    // Log Stock Transaction
+    if (!targetProd) {
+      showToast('Produto não encontrado para movimentação.', 'error');
+      return;
+    }
+
+    // Always ensure product has an imageUrl
+    if (!targetProd.imageUrl) {
+      targetProd.imageUrl = getDefaultProductImageUrl(targetProd.category, targetProd.name);
+    }
+
+    const previousStock = Number(targetProd.stock) || 0;
+    let nextStock = previousStock;
+
+    if (type === 'in' || type === 'return') {
+      nextStock += qty;
+    } else if (type === 'out' || type === 'loss') {
+      nextStock = Math.max(0, targetProd.stock - qty);
+    } else if (type === 'adjustment') {
+      nextStock = Math.max(0, qty);
+    }
+
+    targetProd.stock = nextStock;
+
+    // 2. Persist updated product to Firestore (Primary) & update local cache/state
+    await saveProductToFirestore(targetProd, activeSalonId);
+
+    const updatedProds = products.map((p) => (p.id === targetProd!.id || p.sku === targetProd!.sku ? targetProd! : p));
+    if (!updatedProds.some((p) => p.id === targetProd!.id)) {
+      updatedProds.push(targetProd);
+    }
+    updateProducts(updatedProds);
+
+    // 3. Log and persist Stock Transaction to Firestore
     const newTx: StockTransaction = {
       id: 'st-' + Date.now(),
-      productId,
+      productId: targetProd.id,
       productName: targetProd.name,
       type: type === 'in' ? 'in' : type === 'out' ? 'out' : 'adjustment',
-      quantity: qty,
+      quantity: type === 'adjustment' ? Math.abs(nextStock - previousStock) : qty,
       date: new Date().toISOString().replace('T', ' ').substring(0, 16),
       note: note || (type === 'in' ? 'Entrada manual' : type === 'out' ? 'Saída manual' : type === 'loss' ? 'Perda / Avaria' : type === 'return' ? 'Devolução' : 'Ajuste de inventário')
     };
+
     updateStockTxList([newTx, ...stockTransactions]);
-    saveStockTxToFirestore(newTx, activeSalonId);
-    showToast(`Movimentação de estoque (${type === 'in' ? 'Entrada' : type === 'out' ? 'Saída' : type === 'loss' ? 'Perda' : type === 'return' ? 'Devolução' : 'Ajuste'}) realizada!`, 'success');
+    await saveStockTxToFirestore(newTx, activeSalonId);
+
+    const typeLabel =
+      type === 'in'
+        ? 'Entrada'
+        : type === 'out'
+        ? 'Saída'
+        : type === 'loss'
+        ? 'Perda / Avaria'
+        : type === 'return'
+        ? 'Devolução'
+        : 'Ajuste';
+
+    showToast(`Movimentação de estoque (${typeLabel}) realizada! Saldo atualizado: ${nextStock}`, 'success');
   };
 
   // Direct Product Sale (PDV)

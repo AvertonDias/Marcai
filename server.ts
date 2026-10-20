@@ -15,6 +15,7 @@ import {
   doc,
   setDoc,
   getDocs,
+  getDoc,
   collection,
 } from 'firebase/firestore';
 
@@ -27,6 +28,7 @@ import {
 import { searchProductsByKeyword } from './src/lib/products/search';
 import { POPULAR_BRAZILIAN_PRODUCTS } from './src/lib/products/popularCatalog';
 import { buildEnrichedProductName } from './src/lib/products/nameEnricher';
+import { getDefaultProductImageUrl } from './src/lib/products/consolidation';
 import { ProductType, StockMovementType } from './src/lib/products/types';
 
 const app = express();
@@ -932,6 +934,58 @@ async function loadStockMovementsFromFirestore(establishmentId: string): Promise
   }
 }
 
+async function serverFirestoreCatalogFetcher(barcode: string): Promise<any | null> {
+  if (!firestoreDb) return null;
+  try {
+    const clean = String(barcode || '').trim();
+    if (!clean) return null;
+
+    // 1. Direct document check in catalog
+    const catalogDocRef = doc(firestoreDb, 'catalog', clean);
+    const snap = await getDoc(catalogDocRef);
+    if (snap.exists()) {
+      return snap.data();
+    }
+
+    // 2. Direct document check in demo/default products
+    const prodDocRef = getFirestoreDoc('default', 'products', clean);
+    if (prodDocRef) {
+      const prodSnap = await getDoc(prodDocRef);
+      if (prodSnap.exists()) {
+        const p = prodSnap.data() as any;
+        return {
+          barcode: clean,
+          gtin: clean,
+          barcodeType: 'EAN13',
+          name: p.name,
+          brand: p.brand,
+          category: p.category,
+          description: p.description,
+          imageUrl: p.imageUrl || getDefaultProductImageUrl(p.category, p.name),
+          source: 'user_products',
+          verified: true,
+          confidence: 'HIGH',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+  } catch (error: any) {
+    console.warn('[Firestore Server] Error in catalog fetcher:', error?.message);
+  }
+  return null;
+}
+
+async function serverFirestoreCatalogSaver(docData: any): Promise<void> {
+  if (!firestoreDb || !docData?.barcode) return;
+  try {
+    const docRef = doc(firestoreDb, 'catalog', String(docData.barcode).trim());
+    await setDoc(docRef, JSON.parse(JSON.stringify(docData)), { merge: true });
+  } catch (error: any) {
+    console.warn('[Firestore Server] Error in catalog saver:', error?.message);
+  }
+}
+
 // In-Memory Fast Acceleration Cache (backed by Firestore)
 const serverProductStore =
   new Map<string, any>();
@@ -955,8 +1009,14 @@ app.post('/api/products/lookup', async (req, res) => {
       });
     }
 
+    // Centralized lookup: Firestore first, then local cache fallback, and Google/Gemini only if not found
     const result =
-      await lookupProductByBarcode(clean);
+      await lookupProductByBarcode(clean, serverFirestoreCatalogFetcher, serverFirestoreCatalogSaver);
+
+    // Guarantee imageUrl in response
+    if (result && result.product && !result.product.imageUrl) {
+      result.product.imageUrl = getDefaultProductImageUrl(result.product.category, result.product.name);
+    }
 
     return res.status(200).json(result);
   } catch (error: any) {
@@ -1137,7 +1197,29 @@ app.post('/api/products/web-lookup', async (req, res) => {
       });
     }
 
-    // 1. Catálogo brasileiro local.
+    // 1. Centralized lookup: Firestore first
+    const firestoreFound = await serverFirestoreCatalogFetcher(barcode);
+    if (firestoreFound && firestoreFound.name) {
+      const finalImageUrl = firestoreFound.imageUrl || getDefaultProductImageUrl(firestoreFound.category, firestoreFound.name);
+      const productObj = {
+        ...firestoreFound,
+        barcode,
+        imageUrl: finalImageUrl,
+        verified: true,
+      };
+
+      return res.status(200).json({
+        found: true,
+        verified: true,
+        confidence: 1,
+        verificationMethod: 'firestore_database',
+        source: firestoreFound.source || 'catalog',
+        product: productObj,
+        products: [productObj],
+      });
+    }
+
+    // 2. Local fallback: Catálogo brasileiro local & cache em memória
     if (
       POPULAR_BRAZILIAN_PRODUCTS[barcode]
     ) {
@@ -1145,6 +1227,22 @@ app.post('/api/products/web-lookup', async (req, res) => {
         POPULAR_BRAZILIAN_PRODUCTS[
           barcode
         ];
+      const finalImageUrl = p.imageUrl || getDefaultProductImageUrl(p.category, p.name);
+
+      const catalogDoc = {
+        barcode,
+        name: p.name,
+        brand: p.brand,
+        category: p.category,
+        size: p.size,
+        unit: p.unit,
+        description: p.description,
+        imageUrl: finalImageUrl,
+        verified: true,
+      };
+
+      // Persist into Firestore catalog
+      await serverFirestoreCatalogSaver(catalogDoc);
 
       return res.status(200).json({
         found: true,
@@ -1153,34 +1251,12 @@ app.post('/api/products/web-lookup', async (req, res) => {
         verificationMethod:
           'catalog_match',
         source: 'catalog',
-        product: {
-          barcode,
-          name: p.name,
-          brand: p.brand,
-          category: p.category,
-          size: p.size,
-          unit: p.unit,
-          description: p.description,
-          imageUrl: p.imageUrl,
-          verified: true,
-        },
-        products: [
-          {
-            barcode,
-            name: p.name,
-            brand: p.brand,
-            category: p.category,
-            size: p.size,
-            unit: p.unit,
-            description: p.description,
-            imageUrl: p.imageUrl,
-            verified: true,
-          },
-        ],
+        product: catalogDoc,
+        products: [catalogDoc],
       });
     }
 
-    // 2. Bases abertas.
+    // 3. Bases abertas estruturadas (Open Beauty Facts)
     const openBeautyProduct =
       await fetchOpenBeautyFacts(barcode);
 
@@ -1201,7 +1277,14 @@ app.post('/api/products/web-lookup', async (req, res) => {
             openBeautyProduct.description,
         });
 
+      openBeautyProduct.imageUrl =
+        openBeautyProduct.imageUrl ||
+        getDefaultProductImageUrl(openBeautyProduct.category, openBeautyProduct.name);
+
       openBeautyProduct.verified = true;
+
+      // Persist into Firestore catalog
+      await serverFirestoreCatalogSaver(openBeautyProduct);
 
       return res.status(200).json({
         found: true,
@@ -1218,7 +1301,7 @@ app.post('/api/products/web-lookup', async (req, res) => {
       });
     }
 
-    // 3. Gemini + Google Search.
+    // 4. Google Search + Gemini (Apenas se NÃO encontrado no Firestore ou Cache)
     const ai = getGeminiClient();
 
     if (!ai) {
@@ -1352,40 +1435,48 @@ Quando não encontrado:
 
       const products =
         rawProducts.map(
-          (p: any) => ({
-            barcode,
-            name:
-              buildEnrichedProductName({
-                rawName: p.name,
-                brand: p.brand,
-                category: p.category,
-                size: p.size,
-                unit: p.unit,
-                description:
-                  p.description,
-              }),
-            brand: p.brand || '',
-            category:
-              p.category || 'Geral',
-            size:
-              typeof p.size === 'number'
-                ? p.size
-                : undefined,
-            unit:
-              p.unit || 'un',
-            description:
-              p.description || '',
-            verified: false,
-            confidence,
-            source:
-              'google_search',
-            discoveredBy:
-              'gemini',
-            verificationMethod:
-              parsed.verificationMethod ||
-              'google_search_grounding',
-          })
+          (p: any) => {
+            const enrichedName = buildEnrichedProductName({
+              rawName: p.name,
+              brand: p.brand,
+              category: p.category,
+              size: p.size,
+              unit: p.unit,
+              description: p.description,
+            });
+            const imageUrl = p.imageUrl || getDefaultProductImageUrl(p.category, enrichedName);
+
+            return {
+              barcode,
+              name: enrichedName,
+              brand: p.brand || '',
+              category: p.category || 'Geral',
+              size:
+                typeof p.size === 'number'
+                  ? p.size
+                  : undefined,
+              unit:
+                p.unit || 'un',
+              description:
+                p.description || '',
+              imageUrl,
+              verified: false,
+              confidence,
+              source:
+                'google_search',
+              discoveredBy:
+                'gemini',
+              verificationMethod:
+                parsed.verificationMethod ||
+                'google_search_grounding',
+            };
+          }
         );
+
+      if (products.length > 0) {
+        // Cache found Google/Gemini product into Firestore
+        await serverFirestoreCatalogSaver(products[0]);
+      }
 
       return res.status(200).json({
         found: true,
@@ -1464,36 +1555,44 @@ app.post('/api/products/scan-image', async (req, res) => {
         : 'image/jpeg';
 
     const prompt = `
-Você é um leitor óptico extremamente preciso de códigos
-de barras e especialista em catalogação de produtos.
+Você é um especialista em visão computacional, reconhecimento de produtos e leitura de códigos de barras (EAN/GTIN).
 
-Analise a imagem.
+Analise atentamente a foto enviada pelo usuário. A foto pode ser de:
+A) Um CÓDIGO DE BARRAS (com ou sem números legíveis embaixo);
+B) A FRENTE / RÓTULO / EMBALAGEM de um produto cosmético, beleza, cuidados pessoais, higiene ou conveniência (ex: frasco de shampoo, pomada modeladora, esmalte, tintura, máscara, sérum, etc.);
+C) Uma combinação de ambos.
 
-1. Leia todos os números do código de barras.
-2. Em EAN-13/UPC-A, não ignore dígitos impressos fora
-   da região principal das barras.
-3. Nunca invente dígitos.
-4. Identifique marca, produto, variante e tamanho.
-5. Se o código não estiver legível, não invente.
-6. Retorne SOMENTE JSON.
+Instruções rigorosas:
+1. Tente identificar primeiro se há um código de barras visível (EAN-13, EAN-8, UPC, Code 128, etc.). Se os números estiverem nítidos ou decodificáveis, extraia-os.
+2. Identifique o produto pelo rótulo, embalagem, logotipo da marca e textos visíveis:
+   - Marca (ex: Loreal, Truss, Wella, Natura, Granado, Clear, Haskell, Bozzano, etc.)
+   - Nome completo e variante comercial (ex: "Shampoo Anticaspa Clear Men Limpeza Profunda 400ml", "Pomada Modeladora Efeito Matte 100g", "Máscara Reconstrutora Uso Obrigatório")
+   - Categoria provável ("Cabelo", "Barba", "Unhas", "Skincare", "Estética", "Acessórios", etc.)
+   - Descrição breve do produto
+   - Tamanho / Volume e unidade (ex: size: 400, unit: "ml" ou size: 100, unit: "g")
+   - Se houver código de barras impresso e legível, informe em "barcode". Se NÃO houver código de barras visível ou legível, deixe "barcode" vazio ("") ou null.
+3. NUNCA invente dígitos aleatórios de código de barras se não estiverem na imagem.
+4. Responda SEMPRE com found: true se você conseguiu identificar o PRODUTO ou o CÓDIGO.
+5. Retorne ESTRITAMENTE em formato JSON.
 
-Formato:
+Formato JSON esperado em caso de identificação:
 {
   "found": true,
   "barcode": "7891234567890",
   "barcodeType": "EAN13",
-  "name": "Nome completo do produto",
-  "brand": "Marca",
+  "name": "Nome comercial completo do produto",
+  "brand": "Marca identificada",
   "category": "Cabelo",
-  "description": "Descrição",
+  "description": "Descrição detalhada do produto e indicação de uso",
   "size": 400,
-  "unit": "ml"
+  "unit": "ml",
+  "confidence": 0.95
 }
 
-Se não for possível identificar:
+Se a foto estiver completamente preta, ilegível ou sem nenhum produto/código reconhecível:
 {
   "found": false,
-  "message": "Código de barras não identificado"
+  "message": "Não foi possível identificar o produto ou código na imagem. Tente tirar a foto com melhor iluminação e foco no rótulo."
 }
 `;
 

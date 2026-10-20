@@ -1,0 +1,6 @@
+{
+  "summary": "Plano de implementação para a agenda dinâmica no SaaS de agendamento de salão e barbearia com suporte a duração personalizada por profissional/serviço, controle de horários reais, motor de previsão de atrasos/antecipações, concorrência atômica no Firestore e interface administrativa e pública integrada.",
+  "updatedAt": "2026-10-20T01:50:55.396993954Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

@@ -1,9 +1,11 @@
-import { TimeOffPeriod } from '../types';
+import { TimeOffPeriod, CustomHoliday } from '../types';
 
 export interface NationalHoliday {
   date: string; // YYYY-MM-DD or MM-DD
   name: string;
+  reason?: string; // Motivo histórico, cultural ou justificativa do feriado
   fixed: boolean;
+  type?: 'national' | 'municipal' | 'state' | 'custom';
 }
 
 /**
@@ -35,19 +37,73 @@ function formatDateISO(date: Date): string {
 }
 
 /**
- * Returns Brazilian national holidays for a given year (fixed + mobile)
+ * Returns Brazilian national holidays for a given year (fixed + mobile) with detailed reasons
  */
 export function getBrazilianHolidays(year: number): NationalHoliday[] {
   const fixedHolidays: NationalHoliday[] = [
-    { date: `${year}-01-01`, name: 'Confraternização Universal (Ano Novo)', fixed: true },
-    { date: `${year}-04-21`, name: 'Tiradentes', fixed: true },
-    { date: `${year}-05-01`, name: 'Dia Mundial do Trabalho', fixed: true },
-    { date: `${year}-09-07`, name: 'Independência do Brasil', fixed: true },
-    { date: `${year}-10-12`, name: 'Nossa Senhora Aparecida', fixed: true },
-    { date: `${year}-11-02`, name: 'Finados', fixed: true },
-    { date: `${year}-11-15`, name: 'Proclamação da República', fixed: true },
-    { date: `${year}-11-20`, name: 'Dia Nacional de Zumbi e da Consciência Negra', fixed: true },
-    { date: `${year}-12-25`, name: 'Natal', fixed: true },
+    {
+      date: `${year}-01-01`,
+      name: 'Confraternização Universal (Ano Novo)',
+      reason: 'Início do ano civil e celebração internacional da paz, fraternidade e união.',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-04-21`,
+      name: 'Tiradentes',
+      reason: 'Homenagem a Joaquim José da Silva Xavier (Tiradentes), mártir da Inconfidência Mineira e Patrono Cívico da Nação Brasileira.',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-05-01`,
+      name: 'Dia Mundial do Trabalho',
+      reason: 'Celebração internacional das conquistas sociais, direitos trabalhistas e dignidade dos trabalhadores.',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-09-07`,
+      name: 'Independência do Brasil',
+      reason: 'Comemoração do 7 de Setembro de 1822 (Grito do Ipiranga e proclamação da independência brasileira).',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-10-12`,
+      name: 'Nossa Senhora Aparecida',
+      reason: 'Homenagem solene à Padroeira do Brasil e tradicional comemoração do Dia das Crianças.',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-11-02`,
+      name: 'Finados',
+      reason: 'Dia de memória, respeito e oração em homenagem aos entes queridos falecidos.',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-11-15`,
+      name: 'Proclamação da República',
+      reason: 'Comemoração de 15 de Novembro de 1889, data da derrubada da monarquia e instauração da República Federativa no Brasil.',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-11-20`,
+      name: 'Dia Nacional de Zumbi e da Consciência Negra',
+      reason: 'Homenagem a Zumbi dos Palmares e valorização da luta, cultura e resistência do povo negro (Feriado Nacional - Lei nº 14.759/2023).',
+      fixed: true,
+      type: 'national'
+    },
+    {
+      date: `${year}-12-25`,
+      name: 'Natal',
+      reason: 'Celebração cristã do nascimento de Jesus Cristo e confraternização familiar e comunitária.',
+      fixed: true,
+      type: 'national'
+    },
   ];
 
   // Mobile holidays derived from Easter
@@ -63,9 +119,27 @@ export function getBrazilianHolidays(year: number): NationalHoliday[] {
   corpusChristi.setDate(easter.getDate() + 60);
 
   const mobileHolidays: NationalHoliday[] = [
-    { date: formatDateISO(carnaval), name: 'Carnaval', fixed: false },
-    { date: formatDateISO(sextaSanta), name: 'Sexta-feira Santa (Paixão de Cristo)', fixed: false },
-    { date: formatDateISO(corpusChristi), name: 'Corpus Christi', fixed: false },
+    {
+      date: formatDateISO(carnaval),
+      name: 'Carnaval',
+      reason: 'Tradicional manifestação festiva e cultural brasileira (frequentemente adotado como ponto facultativo prolongado).',
+      fixed: false,
+      type: 'national'
+    },
+    {
+      date: formatDateISO(sextaSanta),
+      name: 'Sexta-feira Santa (Paixão de Cristo)',
+      reason: 'Tradição cristã que recorda a crucificação e o sacrifício de Jesus Cristo.',
+      fixed: false,
+      type: 'national'
+    },
+    {
+      date: formatDateISO(corpusChristi),
+      name: 'Corpus Christi',
+      reason: 'Celebração litúrgica católica do sacramento da Eucaristia.',
+      fixed: false,
+      type: 'national'
+    },
   ];
 
   const all = [...fixedHolidays, ...mobileHolidays];
@@ -84,6 +158,42 @@ export function checkIsNationalHoliday(dateStr: string): NationalHoliday | null 
 
   const holidays = getBrazilianHolidays(year);
   return holidays.find((h) => h.date === dateStr) || null;
+}
+
+/**
+ * Returns comprehensive holiday info (national or custom) including name and reason/motif.
+ */
+export function getHolidayInfo(
+  dateStr: string,
+  customHolidays?: CustomHoliday[]
+): { name: string; reason?: string; isCustom: boolean; fixed: boolean } | null {
+  if (!dateStr) return null;
+
+  // 1. Check custom / municipal holidays first
+  if (customHolidays && customHolidays.length > 0) {
+    const custom = customHolidays.find((c) => c.date === dateStr);
+    if (custom) {
+      return {
+        name: custom.name,
+        reason: custom.reason || 'Feriado Municipal ou Comemoração Local cadastrada no estabelecimento.',
+        isCustom: true,
+        fixed: true
+      };
+    }
+  }
+
+  // 2. Check national holidays
+  const national = checkIsNationalHoliday(dateStr);
+  if (national) {
+    return {
+      name: national.name,
+      reason: national.reason,
+      isCustom: false,
+      fixed: national.fixed
+    };
+  }
+
+  return null;
 }
 
 /**

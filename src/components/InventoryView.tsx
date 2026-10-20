@@ -123,26 +123,28 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   };
 
   // Scanner quick scan callback
-  const handleScannedBarcode = (barcode: string) => {
+  const handleScannedBarcode = (barcode: string, directProduct?: any) => {
     setIsScannerOpen(false);
     // Find if product already exists
-    const existing = products.find((p) => p.sku === barcode);
+    const existing = products.find((p) => (barcode && p.sku === barcode) || (barcode && p.id === barcode));
     if (existing) {
       // Open stock movement for existing product
       setSelectedProductForStock(existing);
     } else {
-      // Open new product modal with scanned barcode preloaded
+      // Open new product modal with scanned barcode and data preloaded
+      const newSku = barcode || (directProduct?.barcode ? directProduct.barcode : `PRD-${Date.now().toString().slice(-6)}`);
       setEditingProduct({
-        id: `prod-${barcode}`,
-        name: '',
-        category: 'cabelo',
-        sku: barcode,
-        costPrice: 0,
-        sellingPrice: 0,
-        stock: 0,
-        minStockAlert: 0,
-        brand: '',
-        description: ''
+        id: `prod-${newSku}`,
+        name: directProduct?.name || '',
+        category: (directProduct?.category as any) || 'cabelo',
+        sku: newSku,
+        costPrice: directProduct?.costPrice || 0,
+        sellingPrice: directProduct?.sellingPrice || directProduct?.salePrice || 0,
+        stock: directProduct?.stock || 0,
+        minStockAlert: directProduct?.minStockAlert || directProduct?.minimumStock || 0,
+        brand: directProduct?.brand || '',
+        description: directProduct?.description || '',
+        imageUrl: directProduct?.imageUrl || ''
       });
       setIsProductModalOpen(true);
     }

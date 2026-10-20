@@ -23,6 +23,7 @@ import { Product, ProductCategory } from '../types';
 import { ProductCatalogDocument, ProductType } from '../lib/products/types';
 import { normalizeBarcode } from '../lib/products/barcode';
 import { lookupProductByBarcode } from '../lib/products/lookup';
+import { fetchCatalogProductFromFirestore, saveCatalogProductToFirestore } from '../utils/firebaseSync';
 import { formatCurrency } from '../utils/storage';
 import { BarcodeScanner } from './BarcodeScanner';
 
@@ -192,7 +193,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       }
 
       if (!data) {
-        data = await lookupProductByBarcode(clean);
+        data = await lookupProductByBarcode(clean, fetchCatalogProductFromFirestore, saveCatalogProductToFirestore);
       }
 
       if (data && data.found && (data.product || (data.candidates && data.candidates.length > 0))) {

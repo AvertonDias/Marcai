@@ -27,6 +27,26 @@ export interface TimeOffPeriod {
   type?: 'vacation' | 'day_off' | 'other';
 }
 
+export interface DateScheduleOverride {
+  date: string; // YYYY-MM-DD
+  isWorkingDay: boolean; // true = trabalha nesta data (mesmo que dia da semana seja folga); false = folga nesta data (mesmo que dia da semana seja trabalho)
+  workStart?: string; // "09:00"
+  workEnd?: string; // "18:00"
+  hasBreak?: boolean;
+  breakStart?: string; // "12:00"
+  breakEnd?: string; // "13:00"
+  note?: string; // ex: "Plantão semana 1", "Folga alternada"
+  suggestedBy?: 'professional' | 'admin';
+  status?: 'approved' | 'pending';
+}
+
+export interface CustomHoliday {
+  id: string;
+  date: string; // YYYY-MM-DD
+  name: string;
+  reason?: string; // Motivo ou justificativa do feriado local / municipal / comemoração
+}
+
 export interface Professional {
   id: string;
   name: string;
@@ -43,8 +63,10 @@ export interface Professional {
   breakStart?: string; // "12:00"
   breakEnd?: string; // "13:00"
   dailySchedules?: Record<number, DailySchedule>; // Custom schedule per weekday (0-6)
+  dateOverrides?: Record<string, DateScheduleOverride>; // Custom schedule/day-off per exact date "YYYY-MM-DD"
   timeOffPeriods?: TimeOffPeriod[]; // Periods when pro is on vacation/folga
   holidayRules?: Record<string, boolean>; // map of date "YYYY-MM-DD" or "MM-DD" => true (works on holiday) or false (day off)
+  customHolidays?: CustomHoliday[]; // Custom or municipal holidays added by the user/barbershop
   serviceIds: string[];
   active: boolean;
   password?: string;
@@ -88,6 +110,12 @@ export interface Appointment {
   isPaid?: boolean;
   promotionCode?: string;
   discountAmount?: number;
+  marginBeforeMinutes?: number;
+  marginAfterMinutes?: number;
+  actualStart?: string; // HH:mm
+  actualEnd?: string; // HH:mm
+  operationalEnd?: string; // HH:mm
+  origin?: 'panel' | 'public';
 }
 
 export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'outros';

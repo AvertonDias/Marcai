@@ -29,6 +29,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeStreamRef = useRef<MediaStream | null>(null);
   const zxingReaderRef = useRef<BrowserMultiFormatReader | null>(null);
+  const isMountedRef = useRef<boolean>(true);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -53,10 +54,13 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
 
   // Stop active camera tracks and clean up resources immediately
   const stopCurrentStream = useCallback(() => {
+    // 1. Stop all tracks in activeStreamRef
     if (activeStreamRef.current) {
       try {
-        activeStreamRef.current.getTracks().forEach((track) => {
+        const tracks = activeStreamRef.current.getTracks();
+        tracks.forEach((track) => {
           try {
+            track.enabled = false;
             track.stop();
           } catch {}
         });
@@ -66,6 +70,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
       activeStreamRef.current = null;
     }
 
+    // 2. Stop all tracks attached directly to the HTML video element
     if (videoRef.current) {
       try {
         if (videoRef.current.srcObject) {
@@ -73,16 +78,20 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
           if (stream && stream.getTracks) {
             stream.getTracks().forEach((t) => {
               try {
+                t.enabled = false;
                 t.stop();
               } catch {}
             });
           }
         }
+        videoRef.current.pause();
         videoRef.current.srcObject = null;
+        videoRef.current.removeAttribute('src');
         videoRef.current.load?.();
       } catch (e) {}
     }
 
+    // 3. Stop zxing decode engine
     if (zxingReaderRef.current) {
       try {
         (zxingReaderRef.current as any).reset?.();
@@ -94,6 +103,13 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
     setTorchOn(false);
     setTorchAvailable(false);
   }, []);
+
+  // Safe handler to close and stop hardware camera immediately
+  const handleClose = useCallback(() => {
+    isMountedRef.current = false;
+    stopCurrentStream();
+    onClose();
+  }, [stopCurrentStream, onClose]);
 
   // Audio Beep on Detection (using browser Web Audio API)
   const playBeep = () => {
@@ -185,10 +201,34 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
         for (const attempt of attempts) {
           try {
             stream = await attempt();
+            // If component unmounted while waiting for camera permission, stop immediately
+            if (!isMountedRef.current) {
+              if (stream) {
+                stream.getTracks().forEach((t) => {
+                  try {
+                    t.enabled = false;
+                    t.stop();
+                  } catch {}
+                });
+              }
+              return;
+            }
             if (stream) break;
           } catch {
             // Try next attempt
           }
+        }
+
+        if (!isMountedRef.current) {
+          if (stream) {
+            stream.getTracks().forEach((t) => {
+              try {
+                t.enabled = false;
+                t.stop();
+              } catch {}
+            });
+          }
+          return;
         }
 
         if (!stream) {
@@ -268,9 +308,22 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
 
   // Initialize camera on mount or device switch
   useEffect(() => {
+    isMountedRef.current = true;
     startCamera(selectedDeviceId || undefined);
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopCurrentStream();
+      }
+    };
+
+    window.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('beforeunload', stopCurrentStream);
+
     return () => {
+      isMountedRef.current = false;
+      window.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('beforeunload', stopCurrentStream);
       stopCurrentStream();
     };
   }, [selectedDeviceId, startCamera, stopCurrentStream]);
@@ -278,12 +331,12 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
   // Handler for success detection
   const handleSuccessDetection = useCallback(
     (detectedText: string, productData?: any) => {
-      const clean = normalizeBarcode(detectedText);
-      if (!clean || clean.length < 5) return;
+      const clean = normalizeBarcode(detectedText) || (productData?.barcode ? normalizeBarcode(productData.barcode) : '') || detectedText;
+      if (!clean && (!productData || !productData.name)) return;
 
       playBeep();
       setIsProcessing(true);
-      setLastScannedCode(clean);
+      setLastScannedCode(clean || productData?.name || 'Identificado');
 
       // Stop camera tracks immediately so device hardware is fully released for subsequent calls
       stopCurrentStream();
@@ -527,13 +580,13 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
         };
       }
 
-      if (data && data.found && (data.barcode || data.product?.barcode)) {
-        const detectedCode = data.barcode || data.product.barcode;
-        setAiStatusMessage(`✓ Identificado com sucesso: ${detectedCode}`);
+      if (data && data.found && (data.barcode || data.product?.barcode || data.product?.name)) {
+        const detectedCode = data.barcode || data.product?.barcode || (data.product?.name ? `PRD-${Date.now().toString().slice(-6)}` : '');
+        setAiStatusMessage(`✓ Identificado com sucesso: ${data.product?.name || detectedCode}`);
         handleSuccessDetection(detectedCode, data.product);
       } else {
         setAiStatusMessage(
-          data?.message || 'Código de barras não detectado com nitidez. Tente focar melhor ou digitar.'
+          data?.message || 'Produto ou código não detectado com nitidez. Tente focar no rótulo frontal ou digitar o código.'
         );
         setTimeout(() => setAiStatusMessage(null), 4000);
       }
@@ -673,7 +726,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" />
@@ -728,7 +781,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 <div className="mt-3 bg-slate-950/80 backdrop-blur-md px-3.5 py-1 rounded-full border border-slate-700/60 text-center">
                   <span className="text-[11px] font-medium text-amber-300 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-                    Posicione o código de barras no centro
+                    Aponte para o código ou para a frente do produto
                   </span>
                 </div>
               </div>

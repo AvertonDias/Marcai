@@ -39,6 +39,7 @@
         "breakEnd": { "type": "string", "maxLength": 10 },
         "serviceIds": { "type": "array" },
         "active": { "type": "boolean" },
+        "dateOverrides": { "type": "object" },
         "password": { "type": "string", "maxLength": 100 }
       },
       "required": ["name", "role", "email", "phone", "commissionRate", "active"]

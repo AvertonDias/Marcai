@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Smartphone
 } from 'lucide-react';
-import { Professional, Service, SalonConfig, DailySchedule, TimeOffPeriod } from '../types';
+import { Professional, Service, SalonConfig, DailySchedule, TimeOffPeriod, DateScheduleOverride, CustomHoliday } from '../types';
 import { formatCurrency, generateQrCodeDataUrl } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
 import { RoleSelector } from './RoleSelector';
@@ -74,8 +74,10 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
   const [breakEnd, setBreakEnd] = useState<string>('13:00');
   const [hasBreak, setHasBreak] = useState<boolean>(true);
   const [dailySchedules, setDailySchedules] = useState<Record<number, DailySchedule>>({});
+  const [dateOverrides, setDateOverrides] = useState<Record<string, DateScheduleOverride>>({});
   const [timeOffPeriods, setTimeOffPeriods] = useState<TimeOffPeriod[]>([]);
   const [holidayRules, setHolidayRules] = useState<Record<string, boolean>>({});
+  const [customHolidays, setCustomHolidays] = useState<CustomHoliday[]>([]);
 
   const openNewModal = () => {
     setEditingPro(null);
@@ -95,8 +97,10 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
     setBreakEnd('13:00');
     setHasBreak(true);
     setDailySchedules({});
+    setDateOverrides({});
     setTimeOffPeriods([]);
     setHolidayRules({});
+    setCustomHolidays([]);
     setIsModalOpen(true);
   };
 
@@ -117,8 +121,10 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
     setBreakEnd(pro.breakEnd || '13:00');
     setHasBreak(Boolean(pro.breakStart));
     setDailySchedules(pro.dailySchedules || {});
+    setDateOverrides(pro.dateOverrides || {});
     setTimeOffPeriods(pro.timeOffPeriods || []);
     setHolidayRules(pro.holidayRules || {});
+    setCustomHolidays(pro.customHolidays || []);
     setIsModalOpen(true);
   };
 
@@ -145,8 +151,10 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         breakStart: hasBreak ? breakStart : '',
         breakEnd: hasBreak ? breakEnd : '',
         dailySchedules,
+        dateOverrides,
         timeOffPeriods,
-        holidayRules
+        holidayRules,
+        customHolidays
       });
     } else {
       const newPro: Professional = {
@@ -165,8 +173,10 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         breakStart: hasBreak ? breakStart : '',
         breakEnd: hasBreak ? breakEnd : '',
         dailySchedules,
+        dateOverrides,
         timeOffPeriods,
         holidayRules,
+        customHolidays,
         serviceIds: services.map((s) => s.id),
         active: true
       };
@@ -445,10 +455,14 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                 onToggleHasBreak={setHasBreak}
                 dailySchedules={dailySchedules}
                 onChangeDailySchedules={setDailySchedules}
+                dateOverrides={dateOverrides}
+                onChangeDateOverrides={setDateOverrides}
                 timeOffPeriods={timeOffPeriods}
                 onChangeTimeOffPeriods={setTimeOffPeriods}
                 holidayRules={holidayRules}
                 onChangeHolidayRules={setHolidayRules}
+                customHolidays={customHolidays}
+                onChangeCustomHolidays={setCustomHolidays}
               />
 
               <div>

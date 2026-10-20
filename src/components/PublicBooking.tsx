@@ -51,7 +51,7 @@ import {
 import { formatPhone } from '../utils/phoneMask';
 import { sendWhatsAppNotification } from '../utils/whatsappUtils';
 import { AppointmentStatusBadge } from './DashboardView';
-import { checkIsTimeOff, checkIsNationalHoliday } from '../utils/holidaysUtils';
+import { checkIsTimeOff, checkIsNationalHoliday, getHolidayInfo } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
@@ -1112,10 +1112,41 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 </span>
               </div>
 
+              {/* Date Special Hours Banner if active */}
+              {currentPro?.dateOverrides?.[selectedDate]?.isWorkingDay && (
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span>
+                    <strong>Horário Especial nesta data:</strong> Atendimento das{' '}
+                    <strong>{currentPro.dateOverrides[selectedDate].workStart || '09:00'}</strong> às{' '}
+                    <strong>{currentPro.dateOverrides[selectedDate].workEnd || '18:00'}</strong>
+                    {currentPro.dateOverrides[selectedDate].note ? ` (${currentPro.dateOverrides[selectedDate].note})` : ''}.
+                  </span>
+                </div>
+              )}
+
               {availableSlots.length === 0 ? (
                 (() => {
+                  const dateOverride = currentPro?.dateOverrides?.[selectedDate];
+                  if (dateOverride && !dateOverride.isWorkingDay) {
+                    return (
+                      <div className="p-6 bg-rose-500/10 rounded-2xl border border-rose-500/30 text-center">
+                        <Info className="w-8 h-8 text-rose-500 mx-auto mb-2" />
+                        <p className="text-sm font-bold text-rose-600 dark:text-rose-300">
+                          {currentPro ? currentPro.name : 'O profissional'} não atenderá nesta data.
+                        </p>
+                        <p className={`text-xs mt-1 ${tTextSecondary}`}>
+                          Motivo: <span className="font-semibold text-rose-600 dark:text-rose-400">{dateOverride.note || 'Folga pontual / Escala alternada'}</span>
+                        </p>
+                        <p className={`text-[11px] mt-2 ${tTextMuted}`}>
+                          Por favor, selecione outro dia nos botões acima.
+                        </p>
+                      </div>
+                    );
+                  }
+
                   const timeOff = currentPro ? checkIsTimeOff(selectedDate, currentPro.timeOffPeriods) : { isTimeOff: false };
-                  const holiday = checkIsNationalHoliday(selectedDate);
+                  const holiday = getHolidayInfo(selectedDate, currentPro?.customHolidays);
 
                   if (timeOff.isTimeOff) {
                     return (
@@ -1141,7 +1172,12 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                         <p className="text-sm font-bold text-rose-600 dark:text-rose-300">
                           {holiday.name} ({formatDateBR(selectedDate)})
                         </p>
-                        <p className={`text-xs mt-1 ${tTextSecondary}`}>
+                        {holiday.reason && (
+                          <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 mt-1 max-w-sm mx-auto">
+                            Motivo do feriado: {holiday.reason}
+                          </p>
+                        )}
+                        <p className={`text-xs mt-1.5 ${tTextSecondary}`}>
                           Não haverá atendimento neste feriado para o profissional selecionado.
                         </p>
                         <p className={`text-[11px] mt-2 ${tTextMuted}`}>

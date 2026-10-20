@@ -23,7 +23,7 @@ import {
   Save,
   MessageCircle
 } from 'lucide-react';
-import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule, SalonConfig, TimeOffPeriod } from '../types';
+import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem, DailySchedule, SalonConfig, TimeOffPeriod, DateScheduleOverride, CustomHoliday } from '../types';
 import { formatCurrency, formatDateBR, formatDateLongBR, TODAY_STR, formatWhatsAppNumber, timeToMinutes } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
 import { sendWhatsAppNotification } from '../utils/whatsappUtils';
@@ -354,8 +354,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   const [profileBreakEnd, setProfileBreakEnd] = useState<string>(currentPro?.breakEnd || '13:00');
   const [profileHasBreak, setProfileHasBreak] = useState<boolean>(Boolean(currentPro?.breakStart));
   const [profileDailySchedules, setProfileDailySchedules] = useState<Record<number, DailySchedule>>(currentPro?.dailySchedules || {});
+  const [profileDateOverrides, setProfileDateOverrides] = useState<Record<string, DateScheduleOverride>>(currentPro?.dateOverrides || {});
   const [profileTimeOffPeriods, setProfileTimeOffPeriods] = useState<TimeOffPeriod[]>(currentPro?.timeOffPeriods || []);
   const [profileHolidayRules, setProfileHolidayRules] = useState<Record<string, boolean>>(currentPro?.holidayRules || {});
+  const [profileCustomHolidays, setProfileCustomHolidays] = useState<CustomHoliday[]>(currentPro?.customHolidays || []);
   const [profilePassword, setProfilePassword] = useState<string>(currentPro?.password || '');
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string>('');
 
@@ -373,8 +375,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       (profileHasBreak ? profileBreakEnd : '') !== (currentPro.breakEnd || '') ||
       JSON.stringify(profileWorkingDays) !== JSON.stringify(currentPro.workingDays || [1, 2, 3, 4, 5, 6]) ||
       JSON.stringify(profileDailySchedules) !== JSON.stringify(currentPro.dailySchedules || {}) ||
+      JSON.stringify(profileDateOverrides) !== JSON.stringify(currentPro.dateOverrides || {}) ||
       JSON.stringify(profileTimeOffPeriods) !== JSON.stringify(currentPro.timeOffPeriods || []) ||
-      JSON.stringify(profileHolidayRules) !== JSON.stringify(currentPro.holidayRules || {})
+      JSON.stringify(profileHolidayRules) !== JSON.stringify(currentPro.holidayRules || {}) ||
+      JSON.stringify(profileCustomHolidays) !== JSON.stringify(currentPro.customHolidays || [])
     )
   );
 
@@ -403,8 +407,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       setProfileBreakEnd(currentPro.breakEnd || '13:00');
       setProfileHasBreak(Boolean(currentPro.breakStart));
       setProfileDailySchedules(currentPro.dailySchedules || {});
+      setProfileDateOverrides(currentPro.dateOverrides || {});
       setProfileTimeOffPeriods(currentPro.timeOffPeriods || []);
       setProfileHolidayRules(currentPro.holidayRules || {});
+      setProfileCustomHolidays(currentPro.customHolidays || []);
       setProfilePassword(currentPro.password || '123456');
     }
   }, [currentPro]);
@@ -442,8 +448,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       breakStart: profileHasBreak ? profileBreakStart : '',
       breakEnd: profileHasBreak ? profileBreakEnd : '',
       dailySchedules: profileDailySchedules,
+      dateOverrides: profileDateOverrides,
       timeOffPeriods: profileTimeOffPeriods,
       holidayRules: profileHolidayRules,
+      customHolidays: profileCustomHolidays,
       password: profilePassword
     });
 
@@ -1296,10 +1304,14 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
               onToggleHasBreak={setProfileHasBreak}
               dailySchedules={profileDailySchedules}
               onChangeDailySchedules={setProfileDailySchedules}
+              dateOverrides={profileDateOverrides}
+              onChangeDateOverrides={setProfileDateOverrides}
               timeOffPeriods={profileTimeOffPeriods}
               onChangeTimeOffPeriods={setProfileTimeOffPeriods}
               holidayRules={profileHolidayRules}
               onChangeHolidayRules={setProfileHolidayRules}
+              customHolidays={profileCustomHolidays}
+              onChangeCustomHolidays={setProfileCustomHolidays}
             />
 
             <div>

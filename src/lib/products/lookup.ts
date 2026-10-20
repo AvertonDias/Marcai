@@ -15,30 +15,27 @@ import { lookupOpenBeautyFacts } from './providers/openBeautyFacts';
 import { lookupOpenProductsFacts } from './providers/openProductsFacts';
 import { lookupUPCitemdb } from './providers/upcitemdb';
 import { lookupServerWebSearch } from './providers/serverWebSearch';
-import { consolidateProductLookups } from './consolidation';
+import { consolidateProductLookups, getDefaultProductImageUrl } from './consolidation';
 
 // Fast In-Memory Local Cache
 const localCatalogMemory = new Map<string, ProductCatalogDocument>();
 
 /**
- * Orchestrates product lookup according to the optimized 3-layer architecture:
+ * Orchestrates product lookup prioritizing Firestore Database first:
  * 
- * 1. Cache & Native Catalog (0ms latency, high confidence)
- *    ├── POPULAR_BRAZILIAN_PRODUCTS (Trusted catalog)
- *    ├── Local Memory Cache
- *    └── Firestore Cache / User Products
+ * 1. Firestore Database (Primary source of truth)
+ *    ├── Queries Firestore for existing products / catalog entries
+ *    └── If found, returns immediately with guaranteed imageUrl & high confidence
  * 
- * 2. Parallel External API Queries (if not found in trusted local cache)
- *    ├── Open Beauty Facts
- *    ├── Open Food Facts
- *    ├── Open Products Facts
- *    └── UPCitemdb
+ * 2. Local Cache & Native Catalog (Fast Fallback)
+ *    ├── In-Memory Local Cache
+ *    ├── POPULAR_BRAZILIAN_PRODUCTS
+ *    └── Structured Open Databases (Open Beauty Facts, Open Food Facts, UPCitemdb)
  * 
- * 3. Consolidation & Validation Engine
- *    ├── Groups compatible records (same GTIN, fuzzy name & brand match)
- *    ├── Enriches metadata (longest description, highest res image, parsed volume)
- *    ├── Computes Confidence Score: HIGH / MEDIUM / LOW / CONFLICT
- *    └── Caches consolidated result to Firestore Cache & Memory
+ * 3. Google Search Grounding & Gemini AI (Strictly as Last Resort)
+ *    ├── ONLY queried if the product does NOT exist in Firestore or local cache
+ *    ├── Always returns a valid imageUrl (via search result or high-quality cosmetic asset)
+ *    └── Automatically saves the consolidated result into Firestore for future instant hits
  */
 export async function lookupProductByBarcode(
   rawBarcode: string,
@@ -58,14 +55,91 @@ export async function lookupProductByBarcode(
   // Validate format and obtain all mathematically valid GTIN representations
   const validGTINs = getValidGTINRepresentations(barcode);
   const now = new Date().toISOString();
-  const rawResults: Array<{ doc: Partial<ProductCatalogDocument>; sourceInfo: ProductSourceInfo }> = [];
 
   // =========================================================================
-  // STEP 1: Fast Cache & Trusted Native Catalog Check (Instant)
+  // STEP 1: FIRESTORE DATABASE (Search in Firestore FIRST)
   // =========================================================================
+  if (firestoreCatalogFetcher) {
+    for (const gtin of validGTINs) {
+      try {
+        const firestoreDoc = await firestoreCatalogFetcher(gtin);
+        if (firestoreDoc && firestoreDoc.name) {
+          const finalImageUrl = firestoreDoc.imageUrl || getDefaultProductImageUrl(firestoreDoc.category, firestoreDoc.name);
+          const fullDoc: ProductCatalogDocument = {
+            ...firestoreDoc,
+            barcode: gtin,
+            gtin: firestoreDoc.gtin || gtin,
+            barcodeType: firestoreDoc.barcodeType || identifyBarcodeType(gtin),
+            name: firestoreDoc.name,
+            imageUrl: finalImageUrl,
+            source: firestoreDoc.source || 'catalog',
+            verified: true,
+            confidence: 'HIGH',
+            createdAt: firestoreDoc.createdAt || now,
+            updatedAt: now
+          };
+
+          // Cache in memory for instant subsequent accesses
+          localCatalogMemory.set(barcode, fullDoc);
+          localCatalogMemory.set(gtin, fullDoc);
+
+          return {
+            found: true,
+            source: fullDoc.source,
+            barcode,
+            product: fullDoc,
+            candidates: [fullDoc],
+            sources: [
+              {
+                source: fullDoc.source,
+                sourceLabel: 'Banco de Dados Firestore',
+                found: true,
+                name: fullDoc.name,
+                brand: fullDoc.brand,
+                category: fullDoc.category,
+                imageUrl: finalImageUrl,
+                syncAt: now
+              }
+            ],
+            confidence: 'HIGH',
+            isConflict: false
+          };
+        }
+      } catch (err) {
+        console.warn(`[Lookup] Error checking Firestore database for ${gtin}:`, err);
+      }
+    }
+  }
+
+  // =========================================================================
+  // STEP 2: LOCAL CACHE & TRUSTED CATALOG (Fallback if not in Firestore)
+  // =========================================================================
+  const cacheResults: Array<{ doc: Partial<ProductCatalogDocument>; sourceInfo: ProductSourceInfo }> = [];
+
   for (const gtin of validGTINs) {
+    // 2.1 In-Memory Cache
+    if (localCatalogMemory.has(gtin)) {
+      const cached = localCatalogMemory.get(gtin)!;
+      const finalImageUrl = cached.imageUrl || getDefaultProductImageUrl(cached.category, cached.name);
+      cacheResults.push({
+        doc: { ...cached, imageUrl: finalImageUrl },
+        sourceInfo: {
+          source: cached.source || 'catalog',
+          sourceLabel: 'Cache Local',
+          found: true,
+          name: cached.name,
+          brand: cached.brand,
+          category: cached.category,
+          imageUrl: finalImageUrl,
+          syncAt: cached.lastExternalSyncAt || now
+        }
+      });
+    }
+
+    // 2.2 Popular Brazilian Products Catalog
     if (POPULAR_BRAZILIAN_PRODUCTS[gtin]) {
       const item = POPULAR_BRAZILIAN_PRODUCTS[gtin];
+      const popularImageUrl = item.imageUrl || getDefaultProductImageUrl(item.category, item.name);
       const popularDoc: ProductCatalogDocument = {
         barcode: gtin,
         gtin,
@@ -76,7 +150,7 @@ export async function lookupProductByBarcode(
         description: item.description,
         size: item.size,
         unit: item.unit || 'un',
-        imageUrl: item.imageUrl,
+        imageUrl: popularImageUrl,
         source: 'catalog',
         verified: true,
         confidence: 'HIGH',
@@ -84,7 +158,7 @@ export async function lookupProductByBarcode(
         updatedAt: now
       };
 
-      rawResults.push({
+      cacheResults.push({
         doc: popularDoc,
         sourceInfo: {
           source: 'catalog',
@@ -93,66 +167,38 @@ export async function lookupProductByBarcode(
           name: popularDoc.name,
           brand: popularDoc.brand,
           category: popularDoc.category,
-          imageUrl: popularDoc.imageUrl,
+          imageUrl: popularImageUrl,
           syncAt: now
         }
       });
     }
-
-    if (localCatalogMemory.has(gtin)) {
-      const cached = localCatalogMemory.get(gtin)!;
-      rawResults.push({
-        doc: cached,
-        sourceInfo: {
-          source: cached.source || 'catalog',
-          sourceLabel: 'Cache Local',
-          found: true,
-          name: cached.name,
-          brand: cached.brand,
-          category: cached.category,
-          imageUrl: cached.imageUrl,
-          syncAt: cached.lastExternalSyncAt || now
-        }
-      });
-    }
   }
 
-  // Check Firestore Catalog / User Products if fetcher provided
-  if (firestoreCatalogFetcher) {
-    for (const gtin of validGTINs) {
-      try {
-        const firestoreDoc = await firestoreCatalogFetcher(gtin);
-        if (firestoreDoc && firestoreDoc.name) {
-          rawResults.push({
-            doc: firestoreDoc,
-            sourceInfo: {
-              source: firestoreDoc.source || 'catalog',
-              sourceLabel: 'Base Firestore (Catálogo / Histórico)',
-              found: true,
-              name: firestoreDoc.name,
-              brand: firestoreDoc.brand,
-              category: firestoreDoc.category,
-              imageUrl: firestoreDoc.imageUrl,
-              syncAt: firestoreDoc.lastExternalSyncAt || now
-            }
-          });
-        }
-      } catch (err) {
-        console.warn(`[Lookup] Error checking Firestore for ${gtin}:`, err);
-      }
-    }
-  }
-
-  // If already found with High Confidence in Native Catalog, consolidate & return instantly
-  if (rawResults.some((r) => r.sourceInfo.source === 'catalog' || r.doc.verified)) {
-    const consolidated = consolidateProductLookups(rawResults);
+  // If found in trusted local memory or popular catalog, consolidate & save to Firestore
+  if (cacheResults.length > 0) {
+    const consolidated = consolidateProductLookups(cacheResults);
     if (consolidated.primaryProduct) {
-      localCatalogMemory.set(barcode, consolidated.primaryProduct as ProductCatalogDocument);
+      const finalProduct = consolidated.primaryProduct as ProductCatalogDocument;
+      if (!finalProduct.imageUrl) {
+        finalProduct.imageUrl = getDefaultProductImageUrl(finalProduct.category, finalProduct.name);
+      }
+
+      localCatalogMemory.set(barcode, finalProduct);
+      for (const gtin of validGTINs) {
+        localCatalogMemory.set(gtin, finalProduct);
+      }
+
+      if (firestoreCatalogSaver) {
+        firestoreCatalogSaver(finalProduct).catch((e) =>
+          console.warn(`[Lookup] Failed to cache product to Firestore:`, e)
+        );
+      }
+
       return {
         found: true,
         source: 'catalog',
         barcode,
-        product: consolidated.primaryProduct,
+        product: finalProduct,
         candidates: consolidated.candidates,
         sources: consolidated.sources,
         confidence: 'HIGH',
@@ -161,56 +207,44 @@ export async function lookupProductByBarcode(
     }
   }
 
-  // =========================================================================
-  // STEP 2: External Open APIs in TRUE PARALLEL (Promise.allSettled)
-  // =========================================================================
-  const apiPromises: Array<Promise<{ source: ProductSourceInfo['source']; sourceLabel: string; doc: ProductCatalogDocument | null }>> = [];
+  // 2.3 Open Structured Databases (Open Beauty, Open Food, UPCitemdb)
+  const openApiPromises: Array<Promise<{ source: ProductSourceInfo['source']; sourceLabel: string; doc: ProductCatalogDocument | null }>> = [];
 
   for (const gtin of validGTINs) {
-    // 1. Open Beauty Facts
-    apiPromises.push(
+    openApiPromises.push(
       lookupOpenBeautyFacts(gtin)
         .then((doc) => ({ source: 'open_beauty_facts' as const, sourceLabel: 'Open Beauty Facts', doc }))
         .catch(() => ({ source: 'open_beauty_facts' as const, sourceLabel: 'Open Beauty Facts', doc: null }))
     );
 
-    // 2. Open Food Facts
-    apiPromises.push(
+    openApiPromises.push(
       lookupOpenFoodFacts(gtin)
         .then((doc) => ({ source: 'open_food_facts' as const, sourceLabel: 'Open Food Facts', doc }))
         .catch(() => ({ source: 'open_food_facts' as const, sourceLabel: 'Open Food Facts', doc: null }))
     );
 
-    // 3. Open Products Facts
-    apiPromises.push(
+    openApiPromises.push(
       lookupOpenProductsFacts(gtin)
         .then((doc) => ({ source: 'open_products_facts' as const, sourceLabel: 'Open Products Facts', doc }))
         .catch(() => ({ source: 'open_products_facts' as const, sourceLabel: 'Open Products Facts', doc: null }))
     );
 
-    // 4. UPCitemdb
-    apiPromises.push(
+    openApiPromises.push(
       lookupUPCitemdb(gtin)
         .then((doc) => ({ source: 'upcitemdb' as const, sourceLabel: 'UPCitemdb Global', doc }))
         .catch(() => ({ source: 'upcitemdb' as const, sourceLabel: 'UPCitemdb Global', doc: null }))
     );
-
-    // 5. Server Web Search (E-Commerce Brasil & IA Indexer)
-    apiPromises.push(
-      lookupServerWebSearch(gtin)
-        .then((doc) => ({ source: 'web_search' as const, sourceLabel: 'Busca Web E-Commerce BR', doc }))
-        .catch(() => ({ source: 'web_search' as const, sourceLabel: 'Busca Web E-Commerce BR', doc: null }))
-    );
   }
 
-  // Wait for all parallel queries to resolve
-  const settled = await Promise.allSettled(apiPromises);
+  const openSettled = await Promise.allSettled(openApiPromises);
+  const openResults: Array<{ doc: Partial<ProductCatalogDocument>; sourceInfo: ProductSourceInfo }> = [];
 
-  for (const res of settled) {
+  for (const res of openSettled) {
     if (res.status === 'fulfilled' && res.value && res.value.doc && res.value.doc.name) {
       const { doc, source, sourceLabel } = res.value;
-      rawResults.push({
-        doc,
+      const imageUrl = doc.imageUrl || getDefaultProductImageUrl(doc.category, doc.name);
+      openResults.push({
+        doc: { ...doc, imageUrl },
         sourceInfo: {
           source,
           sourceLabel,
@@ -218,7 +252,7 @@ export async function lookupProductByBarcode(
           name: doc.name,
           brand: doc.brand,
           category: doc.category,
-          imageUrl: doc.imageUrl,
+          imageUrl,
           sourceUrl: doc.sourceProductUrl,
           syncAt: now
         }
@@ -226,39 +260,101 @@ export async function lookupProductByBarcode(
     }
   }
 
-  // =========================================================================
-  // STEP 3: Consolidation & Validation Engine
-  // =========================================================================
-  const consolidated = consolidateProductLookups(rawResults);
+  if (openResults.length > 0) {
+    const consolidatedOpen = consolidateProductLookups(openResults);
+    if (consolidatedOpen.primaryProduct) {
+      const primary = consolidatedOpen.primaryProduct as ProductCatalogDocument;
+      if (!primary.imageUrl) {
+        primary.imageUrl = getDefaultProductImageUrl(primary.category, primary.name);
+      }
 
-  if (consolidated.candidates.length > 0 && consolidated.primaryProduct) {
-    const primary = consolidated.primaryProduct as ProductCatalogDocument;
+      localCatalogMemory.set(barcode, primary);
+      for (const gtin of validGTINs) {
+        localCatalogMemory.set(gtin, primary);
+      }
 
-    // Cache the consolidated record
-    localCatalogMemory.set(barcode, primary);
-    for (const gtin of validGTINs) {
-      localCatalogMemory.set(gtin, primary);
+      if (firestoreCatalogSaver) {
+        firestoreCatalogSaver(primary).catch((e) =>
+          console.warn(`[Lookup] Failed to cache open facts product to Firestore:`, e)
+        );
+      }
+
+      return {
+        found: true,
+        source: primary.source || 'open_beauty_facts',
+        barcode,
+        product: primary,
+        candidates: consolidatedOpen.candidates,
+        sources: consolidatedOpen.sources,
+        confidence: consolidatedOpen.confidence,
+        isConflict: consolidatedOpen.isConflict
+      };
     }
-
-    if (firestoreCatalogSaver) {
-      firestoreCatalogSaver(primary).catch((e) =>
-        console.warn(`[Lookup] Failed to cache consolidated product to Firestore:`, e)
-      );
-    }
-
-    return {
-      found: true,
-      source: primary.source || 'catalog',
-      barcode,
-      product: primary,
-      candidates: consolidated.candidates,
-      sources: consolidated.sources,
-      confidence: consolidated.confidence,
-      isConflict: consolidated.isConflict
-    };
   }
 
-  // Not found in any database
+  // =========================================================================
+  // STEP 3: GOOGLE / GEMINI AI SEARCH (ONLY if NOT found in Firestore or Cache)
+  // =========================================================================
+  const aiResults: Array<{ doc: Partial<ProductCatalogDocument>; sourceInfo: ProductSourceInfo }> = [];
+
+  for (const gtin of validGTINs) {
+    try {
+      const aiDoc = await lookupServerWebSearch(gtin);
+      if (aiDoc && aiDoc.name) {
+        const imageUrl = aiDoc.imageUrl || getDefaultProductImageUrl(aiDoc.category, aiDoc.name);
+        aiResults.push({
+          doc: { ...aiDoc, imageUrl },
+          sourceInfo: {
+            source: 'web_search',
+            sourceLabel: 'Google Search & Gemini IA',
+            found: true,
+            name: aiDoc.name,
+            brand: aiDoc.brand,
+            category: aiDoc.category,
+            imageUrl,
+            sourceUrl: aiDoc.sourceProductUrl,
+            syncAt: now
+          }
+        });
+      }
+    } catch (err) {
+      console.warn(`[Lookup] Google/Gemini web search failed for ${gtin}:`, err);
+    }
+  }
+
+  if (aiResults.length > 0) {
+    const consolidatedAI = consolidateProductLookups(aiResults);
+    if (consolidatedAI.primaryProduct) {
+      const primaryAI = consolidatedAI.primaryProduct as ProductCatalogDocument;
+      if (!primaryAI.imageUrl) {
+        primaryAI.imageUrl = getDefaultProductImageUrl(primaryAI.category, primaryAI.name);
+      }
+
+      localCatalogMemory.set(barcode, primaryAI);
+      for (const gtin of validGTINs) {
+        localCatalogMemory.set(gtin, primaryAI);
+      }
+
+      if (firestoreCatalogSaver) {
+        firestoreCatalogSaver(primaryAI).catch((e) =>
+          console.warn(`[Lookup] Failed to cache AI product to Firestore:`, e)
+        );
+      }
+
+      return {
+        found: true,
+        source: 'gemini_ai',
+        barcode,
+        product: primaryAI,
+        candidates: consolidatedAI.candidates,
+        sources: consolidatedAI.sources,
+        confidence: consolidatedAI.confidence,
+        isConflict: consolidatedAI.isConflict
+      };
+    }
+  }
+
+  // Not found anywhere
   return {
     found: false,
     barcode,
@@ -266,7 +362,7 @@ export async function lookupProductByBarcode(
     isConflict: false,
     sources: [],
     message: isValidBarcode(barcode)
-      ? 'Código GTIN válido, porém ainda não indexado nas bases públicas. Você pode usar a foto com IA ou preencher os campos abaixo.'
+      ? 'Código GTIN válido, porém ainda não indexado nas bases de cosméticos. Você pode usar a foto com IA ou preencher os campos abaixo.'
       : 'Código não encontrado. Você pode cadastrar o produto normalmente.'
   };
 }
@@ -276,3 +372,4 @@ export function saveProductToMemoryCatalog(product: ProductCatalogDocument) {
     localCatalogMemory.set(product.barcode, product);
   }
 }
+

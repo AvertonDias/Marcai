@@ -51,6 +51,7 @@ import { PixPaymentDisplay } from './PixPaymentDisplay';
 import { checkIsNationalHoliday } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
+import { calculateProfessionalDynamicSchedule } from '../utils/dynamicScheduleUtils';
 
 interface AgendaViewProps {
   appointments: Appointment[];
@@ -106,6 +107,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
       (c) => c.name.toLowerCase().includes(term) || (c.phone || '').includes(term)
     );
   }, [clients, newClientName]);
+
+  // Dynamic duration / margins editing state
+  const [editingDurationAptId, setEditingDurationAptId] = useState<string | null>(null);
+  const [editingDurationVal, setEditingDurationVal] = useState<number>(30);
+  const [editingMarginBeforeVal, setEditingMarginBeforeVal] = useState<number>(0);
+  const [editingMarginAfterVal, setEditingMarginAfterVal] = useState<number>(0);
 
   // Checkout Modal State
   const [checkoutApt, setCheckoutApt] = useState<Appointment | null>(null);
@@ -435,6 +442,38 @@ ${gCalUrl}`;
     }
   };
 
+  const handleStartService = (apt: Appointment) => {
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    onUpdateAppointment({
+      ...apt,
+      status: 'in_progress',
+      actualStart: apt.actualStart || nowTime
+    });
+  };
+
+  const handleFinishService = (apt: Appointment) => {
+    const nowTime = new Date().toTimeString().slice(0, 5);
+    const updated: Appointment = {
+      ...apt,
+      status: 'completed',
+      actualEnd: apt.actualEnd || nowTime,
+      isPaid: true
+    };
+    onUpdateAppointment(updated);
+    setCheckoutApt(updated);
+    setSelectedProductsToAttach(updated.itemsPurchased || []);
+  };
+
+  const handleSaveAppointmentDuration = (apt: Appointment, duration: number, marginBefore: number, marginAfter: number) => {
+    onUpdateAppointment({
+      ...apt,
+      durationMinutes: Math.max(15, duration),
+      marginBeforeMinutes: Math.max(0, marginBefore),
+      marginAfterMinutes: Math.max(0, marginAfter)
+    });
+    setEditingDurationAptId(null);
+  };
+
   const handleSaveClientName = (apt: Appointment) => {
     if (!editingNameText.trim()) return;
     onUpdateAppointment({
@@ -662,6 +701,59 @@ ${gCalUrl}`;
                 <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">Feriado Nacional</p>
                 <p className="text-sm font-extrabold text-slate-900 dark:text-white">{holiday.name} ({formatDateBR(selectedDate)})</p>
               </div>
+            </div>
+          );
+        })()}
+
+        {!showAllPending && (() => {
+          const activeProsWithOverrides = professionals.filter(
+            (p) => p.active && p.dateOverrides?.[selectedDate]
+          );
+
+          if (activeProsWithOverrides.length === 0) return null;
+
+          return (
+            <div className="space-y-2">
+              {activeProsWithOverrides.map((pro) => {
+                const ov = pro.dateOverrides![selectedDate];
+                return (
+                  <div
+                    key={pro.id}
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-3 text-xs shadow-2xs ${
+                      ov.isWorkingDay
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+                      <div>
+                        <span className="font-bold">{pro.name}: </span>
+                        {ov.isWorkingDay ? (
+                          <span>
+                            Horário Especial ({ov.workStart || '09:00'} - {ov.workEnd || '18:00'})
+                            {ov.note ? ` — ${ov.note}` : ''}
+                          </span>
+                        ) : (
+                          <span>
+                            Folga Programada nesta data (Escala Flexível)
+                            {ov.note ? ` — ${ov.note}` : ''}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        ov.isWorkingDay
+                          ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                          : 'bg-rose-500/20 text-rose-800 dark:text-rose-300'
+                      }`}
+                    >
+                      {ov.isWorkingDay ? 'Plantão / Especial' : 'Folga'}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           );
         })()}

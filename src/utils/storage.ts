@@ -1,5 +1,5 @@
 import QRCode from 'qrcode';
-import { checkIsTimeOff, checkIsNationalHoliday, isProWorkingOnHoliday } from './holidaysUtils';
+import { checkIsTimeOff, checkIsNationalHoliday, isProWorkingOnHoliday, getHolidayInfo } from './holidaysUtils';
 import {
   SalonConfig,
   Professional,
@@ -146,6 +146,125 @@ export function resetToDemoData() {
 /**
  * Generates available time slots for a professional on a given date and service duration.
  */
+/**
+ * Determines whether a professional works on a specific date, factoring in:
+ * 1. Specific date overrides (highest priority: specific day off or specific working day)
+ * 2. Time-off / vacation periods
+ * 3. Holiday rules
+ * 4. Regular weekday schedule (workingDays & dailySchedules)
+ */
+export function getProDateStatus(
+  dateStr: string,
+  professional: Professional
+): {
+  isWorking: boolean;
+  type: 'override_work' | 'override_off' | 'timeoff' | 'holiday_off' | 'holiday_work' | 'regular_work' | 'regular_off';
+  label: string;
+  workStart?: string;
+  workEnd?: string;
+  hasBreak?: boolean;
+  breakStart?: string;
+  breakEnd?: string;
+  note?: string;
+} {
+  if (!dateStr || !professional || !professional.active) {
+    return { isWorking: false, type: 'regular_off', label: 'Inativo / Indisponível' };
+  }
+
+  const [year, month, day] = dateStr.split('-').map(Number);
+  if (!year || !month || !day) {
+    return { isWorking: false, type: 'regular_off', label: 'Data inválida' };
+  }
+
+  const dateObj = new Date(year, month - 1, day);
+  const dayOfWeek = dateObj.getDay();
+
+  // 1. Highest Priority: Specific Date Override (Monthly Calendar Flexible Schedule)
+  const dateOverride = professional.dateOverrides?.[dateStr];
+  if (dateOverride) {
+    if (!dateOverride.isWorkingDay) {
+      return {
+        isWorking: false,
+        type: 'override_off',
+        label: dateOverride.note || 'Folga pontual / Fechado',
+        note: dateOverride.note
+      };
+    }
+
+    const customSchedule = professional.dailySchedules?.[dayOfWeek];
+    const workStart = dateOverride.workStart || customSchedule?.workStart || professional.workStart || '08:00';
+    const workEnd = dateOverride.workEnd || customSchedule?.workEnd || professional.workEnd || '18:00';
+    const hasBreak = dateOverride.hasBreak !== undefined ? dateOverride.hasBreak : (customSchedule ? (customSchedule.hasBreak ?? true) : Boolean(professional.breakStart));
+    const breakStart = hasBreak ? (dateOverride.breakStart || customSchedule?.breakStart || professional.breakStart || '') : '';
+    const breakEnd = hasBreak ? (dateOverride.breakEnd || customSchedule?.breakEnd || professional.breakEnd || '') : '';
+
+    return {
+      isWorking: true,
+      type: 'override_work',
+      label: dateOverride.note ? `Horário Especial: ${workStart} - ${workEnd} (${dateOverride.note})` : `Horário Especial: ${workStart} - ${workEnd}`,
+      workStart,
+      workEnd,
+      hasBreak,
+      breakStart,
+      breakEnd,
+      note: dateOverride.note
+    };
+  }
+
+  // 2. Time-off / Vacation check
+  const timeOffStatus = checkIsTimeOff(dateStr, professional.timeOffPeriods);
+  if (timeOffStatus.isTimeOff) {
+    return {
+      isWorking: false,
+      type: 'timeoff',
+      label: timeOffStatus.period?.reason || 'Férias / Folga prolongada',
+      note: timeOffStatus.period?.reason
+    };
+  }
+
+  // 3. Holiday rules check (national or custom holidays)
+  const holiday = getHolidayInfo(dateStr, professional.customHolidays);
+  if (holiday) {
+    const worksOnHoliday = isProWorkingOnHoliday(dateStr, professional.holidayRules);
+    if (!worksOnHoliday) {
+      return {
+        isWorking: false,
+        type: 'holiday_off',
+        label: `Feriado: ${holiday.name}${holiday.reason ? ` - ${holiday.reason}` : ' (Fechado)'}`,
+        note: holiday.name
+      };
+    }
+  }
+
+  // 4. Regular weekday schedule check
+  const worksOnWeekday = professional.workingDays.includes(dayOfWeek);
+  if (!worksOnWeekday) {
+    return {
+      isWorking: false,
+      type: 'regular_off',
+      label: 'Folga semanal regular'
+    };
+  }
+
+  const customSchedule = professional.dailySchedules?.[dayOfWeek];
+  const workStart = customSchedule?.workStart || professional.workStart || '08:00';
+  const workEnd = customSchedule?.workEnd || professional.workEnd || '18:00';
+  const hasBreak = customSchedule ? (customSchedule.hasBreak ?? true) : Boolean(professional.breakStart);
+  const breakStart = hasBreak ? (customSchedule?.breakStart || professional.breakStart || '') : '';
+  const breakEnd = hasBreak ? (customSchedule?.breakEnd || professional.breakEnd || '') : '';
+
+  return {
+    isWorking: true,
+    type: holiday ? 'holiday_work' : 'regular_work',
+    label: holiday ? `Feriado ${holiday.name} (Atendimento: ${workStart} - ${workEnd})` : `Atendimento normal: ${workStart} - ${workEnd}`,
+    workStart,
+    workEnd,
+    hasBreak,
+    breakStart,
+    breakEnd
+  };
+}
+
 export function generateAvailableTimeSlots(
   dateStr: string, // YYYY-MM-DD
   professional: Professional,
@@ -154,30 +273,9 @@ export function generateAvailableTimeSlots(
 ): string[] {
   if (!dateStr || !professional || !professional.active) return [];
 
-  // Parse target date (YYYY-MM-DD)
-  const [year, month, day] = dateStr.split('-').map(Number);
-  if (!year || !month || !day) return [];
-
-  // Check 1: Time off / Vacation period check
-  const timeOffStatus = checkIsTimeOff(dateStr, professional.timeOffPeriods);
-  if (timeOffStatus.isTimeOff) {
-    return [];
-  }
-
-  // Check 2: Brazilian National Holiday or Custom Holiday check
-  const holiday = checkIsNationalHoliday(dateStr);
-  if (holiday) {
-    const worksOnHoliday = isProWorkingOnHoliday(dateStr, professional.holidayRules);
-    if (!worksOnHoliday) {
-      return [];
-    }
-  }
-
-  const dateObj = new Date(year, month - 1, day);
-  const dayOfWeek = dateObj.getDay();
-
-  // Check if professional works on this day
-  if (!professional.workingDays.includes(dayOfWeek)) {
+  // Determine working status for this exact date
+  const status = getProDateStatus(dateStr, professional);
+  if (!status.isWorking || !status.workStart || !status.workEnd) {
     return [];
   }
 
@@ -208,18 +306,10 @@ export function generateAvailableTimeSlots(
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
   };
 
-  // Check if there is a custom schedule for this day
-  const customSchedule = professional.dailySchedules?.[dayOfWeek];
-  const effectiveStart = customSchedule?.workStart || professional.workStart || '08:00';
-  const effectiveEnd = customSchedule?.workEnd || professional.workEnd || '18:00';
-  const effectiveHasBreak = customSchedule ? (customSchedule.hasBreak ?? true) : Boolean(professional.breakStart);
-  const effectiveBreakStart = effectiveHasBreak ? (customSchedule?.breakStart || professional.breakStart || '') : '';
-  const effectiveBreakEnd = effectiveHasBreak ? (customSchedule?.breakEnd || professional.breakEnd || '') : '';
-
-  const workStartMin = parseTimeMin(effectiveStart);
-  const workEndMin = parseTimeMin(effectiveEnd);
-  const breakStartMin = effectiveBreakStart ? parseTimeMin(effectiveBreakStart) : null;
-  const breakEndMin = effectiveBreakEnd ? parseTimeMin(effectiveBreakEnd) : null;
+  const workStartMin = parseTimeMin(status.workStart);
+  const workEndMin = parseTimeMin(status.workEnd);
+  const breakStartMin = status.hasBreak && status.breakStart ? parseTimeMin(status.breakStart) : null;
+  const breakEndMin = status.hasBreak && status.breakEnd ? parseTimeMin(status.breakEnd) : null;
 
   // Duration must be at least 15 min
   const effectiveServiceDuration = Math.max(15, serviceDurationMin || 30);
@@ -245,21 +335,23 @@ export function generateAvailableTimeSlots(
 
     // Check lunch / break overlap
     if (breakStartMin !== null && breakEndMin !== null && breakEndMin > breakStartMin) {
-      // If slot starts or ends during break or overlaps break
       if (current < breakEndMin && slotEnd > breakStartMin) {
         continue;
       }
     }
 
-    // Check overlap with existing appointments
+    // Check overlap with existing appointments including safety margins
     let hasConflict = false;
     for (const apt of proAppointments) {
       const aptStart = parseTimeMin(apt.time);
       const aptDuration = Math.max(15, Number(apt.durationMinutes) || 30);
-      const aptEnd = aptStart + aptDuration;
+      const marginBefore = Number(apt.marginBeforeMinutes) || 0;
+      const marginAfter = Number(apt.marginAfterMinutes) || 0;
+      const blockStart = aptStart - marginBefore;
+      const blockEnd = aptStart + aptDuration + marginAfter;
 
-      // Overlap condition: slot starts before apt ends AND slot ends after apt starts
-      if (current < aptEnd && slotEnd > aptStart) {
+      // Overlap condition: slot starts before blockEnd AND slot ends after blockStart
+      if (current < blockEnd && slotEnd > blockStart) {
         hasConflict = true;
         break;
       }

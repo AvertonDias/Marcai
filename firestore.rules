@@ -1,11 +1,165 @@
 rules_version = '2';
 
+// Marcai — regras fechadas por salão.
+//
+// Modelo:
+// - Salão = UID do dono (salons/{salonId}/...).
+// - Dono acessa o próprio salão.
+// - Profissional acessa o salão somente se existir vínculo em
+//   professional_accounts/{email} apontando para esse salão E o
+//   profissional cadastrado (proId do vínculo) tiver o mesmo e-mail
+//   da conta logada. O vínculo é criado pelo dono ao cadastrar o
+//   profissional com e-mail; auto-cadastro não concede acesso.
+// - Visitante sem login: lê SOMENTE salons/{id}/public_data/profile
+//   (documento público enxuto, sem custo/comissão/telefone de
+//   cliente/token) e cria pedido 'pending' validado em appointments.
+//   Não lê clientes, financeiro, estoque, produtos ou notificações,
+//   e não altera nem apaga nada.
+// - Todo o resto é negado por padrão (sem match = sem acesso).
+//
+// ATENÇÃO NA PUBLICAÇÃO: publicar estas regras junto/depois do código
+// que lê public_data/profile e republica esse documento. Antes disso,
+// conferir no console qual regra está publicada hoje e testar com
+// salão fictício. Ver SECURITY.md.
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+
+    function signedIn() {
+      return request.auth != null;
     }
+
+    function authEmail() {
+      return signedIn() && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isOwner(salonId) {
+      return signedIn() && request.auth.uid == salonId;
+    }
+
+    function linkPath() {
+      return /databases/$(database)/documents/professional_accounts/$(authEmail());
+    }
+
+    function isLinkedProfessional(salonId) {
+      return signedIn()
+        && authEmail() != ''
+        && exists(linkPath())
+        && get(linkPath()).data.salonId == salonId
+        && get(linkPath()).data.proId is string
+        && exists(/databases/$(database)/documents/salons/$(salonId)/professionals/$(get(linkPath()).data.proId))
+        && get(/databases/$(database)/documents/salons/$(salonId)/professionals/$(get(linkPath()).data.proId)).data.email is string
+        && get(/databases/$(database)/documents/salons/$(salonId)/professionals/$(get(linkPath()).data.proId)).data.email.lower() == authEmail();
+    }
+
+    function canAccessSalon(salonId) {
+      return isOwner(salonId) || isLinkedProfessional(salonId);
+    }
+
+    function isShortString(value, maxLen) {
+      return value is string && value.size() > 0 && value.size() <= maxLen;
+    }
+
+    // Pedido público: só os campos abaixo, status sempre 'pending'.
+    function isValidPublicRequest() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'id', 'clientName', 'clientPhone', 'clientEmail', 'serviceId',
+          'professionalId', 'date', 'time', 'durationMinutes', 'price',
+          'originalPrice', 'discountAmount', 'promotionCode',
+          'paymentMethod', 'notes', 'status', 'origin', 'createdAt'
+        ])
+        && d.keys().hasAll([
+          'id', 'clientName', 'clientPhone', 'serviceId', 'professionalId',
+          'date', 'time', 'durationMinutes', 'price', 'status', 'origin',
+          'createdAt'
+        ])
+        && d.status == 'pending'
+        && d.origin == 'public'
+        && isShortString(d.id, 128)
+        && isShortString(d.clientName, 120)
+        && isShortString(d.clientPhone, 25)
+        && isShortString(d.serviceId, 128)
+        && isShortString(d.professionalId, 128)
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.time is string && d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.durationMinutes is int && d.durationMinutes >= 5 && d.durationMinutes <= 480
+        && d.price is number && d.price >= 0 && d.price <= 100000
+        && isShortString(d.createdAt, 40)
+        && (!('clientEmail' in d) || isShortString(d.clientEmail, 160))
+        && (!('notes' in d) || (d.notes is string && d.notes.size() <= 500))
+        && (!('promotionCode' in d) || isShortString(d.promotionCode, 80))
+        && (!('originalPrice' in d) || (d.originalPrice is number && d.originalPrice >= 0 && d.originalPrice <= 100000))
+        && (!('discountAmount' in d) || (d.discountAmount is number && d.discountAmount >= 0 && d.discountAmount <= 100000))
+        && (!('paymentMethod' in d) || d.paymentMethod in ['pix', 'cash', 'credit', 'debit']);
+    }
+
+    // ---- Salão ----
+    match /salons/{salonId} {
+
+      // Único documento legível sem login.
+      match /public_data/profile {
+        allow get: if true;
+        allow list: if false;
+        allow create, update: if canAccessSalon(salonId);
+        allow delete: if isOwner(salonId);
+      }
+
+      // Pedidos/agendamentos: dono e profissional vinculado leem e
+      // mexem; visitante só cria pedido pendente validado.
+      match /appointments/{appointmentId} {
+        allow get, list, update, delete: if canAccessSalon(salonId);
+        allow create: if canAccessSalon(salonId) || isValidPublicRequest();
+      }
+
+      // Coleções internas conhecidas: só dono/profissional vinculado.
+      match /{collection}/{docId} {
+        allow read, write: if canAccessSalon(salonId)
+          && collection in [
+            'config', 'professionals', 'services', 'products',
+            'financial', 'clients', 'stockTransactions', 'promotions',
+            'notifications', 'notification_settings'
+          ];
+      }
+    }
+
+    // ---- Vínculo profissional <-> salão ----
+    // Lê o próprio vínculo; cria/altera somente o dono do salão de
+    // destino (ao cadastrar profissional com e-mail). Ninguém se
+    // auto-vincula a um salão alheio.
+    match /professional_accounts/{email} {
+      allow get: if signedIn()
+        && (authEmail() == email.lower()
+            || (resource != null && isOwner(resource.data.salonId)));
+      allow list: if false;
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['salonId', 'proId', 'email'])
+        && request.resource.data.email == email
+        && isShortString(request.resource.data.salonId, 128)
+        && isShortString(request.resource.data.proId, 128)
+        && isOwner(request.resource.data.salonId);
+      allow delete: if signedIn()
+        && resource != null
+        && (authEmail() == email.lower() || isOwner(resource.data.salonId));
+    }
+
+    // ---- Catálogo global de produtos (código de barras) ----
+    // Sem dado de salão/cliente; exige login para ler e escrever.
+    match /catalog/{barcode} {
+      allow read, write: if signedIn();
+    }
+    match /productCatalog/{barcode} {
+      allow read, write: if signedIn();
+    }
+
+    // ---- Estoque por estabelecimento (mesmo id do salão) ----
+    match /establishments/{establishmentId}/{collection}/{docId} {
+      allow read, write: if canAccessSalon(establishmentId)
+        && collection in ['products', 'stockMovements'];
+    }
+
+    // demo_data e qualquer outro caminho: negado (sem match).
   }
 }
-
-

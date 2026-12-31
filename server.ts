@@ -1,4 +1,5 @@
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import { timingSafeEqual } from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
@@ -39,6 +40,33 @@ const HOST = '0.0.0.0';
 app.disable('x-powered-by');
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+// Rotas do WhatsApp exigem token do servidor (variável de ambiente
+// MARCAI_WHATSAPP_SERVER_TOKEN, nunca no código). Sem token configurado
+// no servidor, as rotas ficam fechadas (503) em vez de abertas.
+function requireWhatsAppServerToken(req: Request, res: Response, next: NextFunction) {
+  const expected = process.env.MARCAI_WHATSAPP_SERVER_TOKEN || '';
+  if (!expected) {
+    return res.status(503).json({
+      error: 'Servidor WhatsApp sem token configurado (MARCAI_WHATSAPP_SERVER_TOKEN). Rotas fechadas por segurança.'
+    });
+  }
+  const provided = String(
+    req.header('x-marcai-server-token') ||
+    (req.header('authorization') || '').replace(/^Bearer\s+/i, '') ||
+    ''
+  );
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Token do servidor inválido ou ausente.' });
+  }
+  return next();
+}
+app.use(
+  ['/api/whatsapp/send', '/api/whatsapp/status', '/api/whatsapp/qr', '/api/whatsapp/pair-code', '/api/whatsapp/logout'],
+  requireWhatsAppServerToken
+);
 
 // ============================================================
 // CONFIGURAÇÕES

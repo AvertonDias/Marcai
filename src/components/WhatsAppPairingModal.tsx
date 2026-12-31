@@ -13,6 +13,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { formatPhone } from '../utils/phoneMask';
+import { getStoredServerToken, storeServerToken, serverTokenHeaders } from '../utils/serverToken';
 
 interface WhatsAppPairingModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
   const [copied, setCopied] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isRealConnected, setIsRealConnected] = useState<boolean>(false);
+  const [serverToken, setServerToken] = useState<string>(() => getStoredServerToken());
 
   const getEndpoint = (path: string) => {
     return `/api/whatsapp${path.startsWith('/') ? path : `/${path}`}`;
@@ -48,7 +50,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
 
     const checkStatus = async () => {
       try {
-        const res = await fetch(getEndpoint('/status'));
+        const res = await fetch(getEndpoint('/status'), { headers: serverTokenHeaders() });
         if (res.ok) {
           const data = await res.json();
           if (data.connected || data.whatsapp) {
@@ -86,7 +88,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
       const rawDigits = phoneNumber.replace(/\D/g, '');
       const response = await fetch(getEndpoint('/pair-code'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...serverTokenHeaders() },
         body: JSON.stringify({ phone: rawDigits })
       });
 
@@ -114,7 +116,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
     setIsCheckingStatus(true);
     setStatusMessage(null);
     try {
-      const res = await fetch(getEndpoint('/status'));
+      const res = await fetch(getEndpoint('/status'), { headers: serverTokenHeaders() });
       if (res.ok) {
         const data = await res.json();
         if (data.connected || data.whatsapp) {
@@ -138,7 +140,7 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
 
   const handleLogout = async () => {
     try {
-      await fetch(getEndpoint('/logout'), { method: 'POST' });
+      await fetch(getEndpoint('/logout'), { method: 'POST', headers: serverTokenHeaders() });
       setIsRealConnected(false);
       setStep('input');
       setStatusMessage('Dispositivo desconectado.');
@@ -218,6 +220,22 @@ export const WhatsAppPairingModal: React.FC<WhatsAppPairingModalProps> = ({
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">
                   Exemplo: (38) 99121-0466 (com DDD do Brasil)
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                  Token do servidor WhatsApp:
+                </label>
+                <input
+                  type="password"
+                  value={serverToken}
+                  onChange={(e) => { setServerToken(e.target.value); storeServerToken(e.target.value); }}
+                  placeholder="Token configurado no servidor (fica só neste aparelho)"
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-2xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none transition-colors"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">
+                  Sem o token, o servidor recusa parear, enviar e desparear.
                 </p>
               </div>
 

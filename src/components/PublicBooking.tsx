@@ -49,7 +49,6 @@ import {
   formatWhatsAppNumber
 } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
-import { sendWhatsAppNotification } from '../utils/whatsappUtils';
 import { AppointmentStatusBadge } from './DashboardView';
 import { checkIsTimeOff, checkIsNationalHoliday, getHolidayInfo } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
@@ -97,7 +96,6 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const currentPro = professionals.find((p) => p.id === selectedProId);
 
   const [useLoyaltyReward, setUseLoyaltyReward] = useState<boolean>(false);
-  const [cancelApt, setCancelApt] = useState<Appointment | null>(null);
 
   // Client Info State
   const [clientName, setClientName] = useState<string>('');
@@ -324,8 +322,6 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   // PWA & MyAppointments State
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallModal, setShowInstallModal] = useState<boolean>(false);
-  const [showMyAppointmentsModal, setShowMyAppointmentsModal] = useState<boolean>(false);
-  const [searchPhone, setSearchPhone] = useState<string>(() => localStorage.getItem('marcat_client_phone') || '');
   const [isStandalone, setIsStandalone] = useState<boolean>(false);
 
   useEffect(() => {
@@ -379,16 +375,6 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
       setShowInstallModal(true);
     }
   };
-
-  const myAppointments = useMemo(() => {
-    if (!searchPhone.trim()) return [];
-    const cleanSearch = searchPhone.replace(/\D/g, '');
-    if (cleanSearch.length < 4) return [];
-    return existingAppointments.filter((apt) => {
-      const cleanAptPhone = (apt.clientPhone || '').replace(/\D/g, '');
-      return cleanAptPhone.includes(cleanSearch) || cleanSearch.includes(cleanAptPhone);
-    }).sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
-  }, [existingAppointments, searchPhone]);
 
   // Active professionals filter
   const activeProfessionals = professionals.filter((p) => p.active);
@@ -563,25 +549,17 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
           ? (appliedPromo.code || appliedPromo.title) 
           : (appliedHappyHour ? (appliedHappyHour.code || appliedHappyHour.title) : undefined)),
       discountAmount: discountAmount > 0 ? discountAmount : undefined,
-      status: 'scheduled',
+      status: 'pending', // aguardando confirmação do dono
+      origin: 'public',
       paymentMethod: selectedPaymentMethod === 'pix' ? 'pix' : 'cash',
       notes: cleanClientNotes,
       createdAt: new Date().toISOString()
     };
 
-    // Save
+    // Save: pedido nasce 'pending'. NENHUM WhatsApp de confirmado aqui;
+    // o aviso ao cliente sai quando o dono confirmar na agenda.
     onAddAppointment(newApt);
     setCreatedApt(newApt);
-
-    // Automatic WhatsApp API Dispatch if Z-API or Webhook configured
-    sendWhatsAppNotification({
-      appointment: newApt,
-      service: currentService,
-      professional: finalPro,
-      salonConfig,
-      type: 'confirmation',
-      customNote: clientNotes
-    }).catch((err) => console.warn('Auto notification attempt finished:', err));
 
     // Generate QR Code data URL for the appointment
     const bookingSummaryUrl = `${window.location.origin}?view=public&aptId=${newApt.id}`;
@@ -681,29 +659,16 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
           </div>
         </div>
 
-        {/* Quick Actions for Clients: Meus Agendamentos & Install PWA */}
-        <div className={`grid ${!isStandalone ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-3`}>
+        {/* Install PWA (sem 'meus agendamentos': visitante não lê agendamento de ninguém) */}
+        {!isStandalone && (
           <button
-            onClick={() => setShowMyAppointmentsModal(true)}
-            className={`flex items-center justify-center gap-2 p-3.5 rounded-2xl font-bold text-xs shadow-xl transition-all ${
-              isLight 
-                ? 'bg-white hover:bg-slate-50 text-amber-600 border border-amber-500/30 shadow' 
-                : 'bg-slate-800 hover:bg-slate-750 text-amber-300 border border-amber-500/30'
-            }`}
+            onClick={handleInstallClick}
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-400 hover:brightness-110 text-slate-950 p-3.5 rounded-2xl font-bold text-xs shadow-xl transition-all"
           >
-            <Calendar className="w-4 h-4 text-amber-500" />
-            Ver Meus Agendamentos
+            <Download className="w-4 h-4" />
+            Instalar App do Salão (PWA)
           </button>
-          {!isStandalone && (
-            <button
-              onClick={handleInstallClick}
-              className="flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-amber-400 hover:brightness-110 text-slate-950 p-3.5 rounded-2xl font-bold text-xs shadow-xl transition-all"
-            >
-              <Download className="w-4 h-4" />
-              Instalar App do Salão (PWA)
-            </button>
-          )}
-        </div>
+        )}
 
         {/* Progress Step Bar */}
         {step < 5 && (
@@ -1658,7 +1623,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               className="w-full bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-bold py-3.5 rounded-2xl shadow-xl hover:brightness-110 transition-all text-sm flex items-center justify-center gap-2"
             >
               <Check className="w-5 h-5" />
-              Confirmar Agendamento Agora
+              Enviar Pedido de Agendamento
             </button>
           </form>
         )}
@@ -1676,13 +1641,13 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               <span className={`text-xs px-3 py-1 rounded-full border font-semibold ${
                 isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
               }`}>
-                Agendamento Concluído!
+                Pedido Recebido!
               </span>
               <h2 className={`text-2xl font-bold mt-3 ${tTextPrimary}`}>
                 Obrigado, {createdApt.clientName}!
               </h2>
               <p className={`text-xs mt-1 ${tTextSecondary}`}>
-                Seu horário está reservado e aguardando você no salão.
+                Seu pedido foi enviado e está aguardando a confirmação do salão. Você recebe o aviso quando confirmarem.
               </p>
             </div>
 
@@ -1739,10 +1704,10 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
             }`}>
               <div className={`flex items-center gap-2 font-bold text-xs ${isLight ? 'text-emerald-700' : 'text-emerald-400'}`}>
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>Agendamento Salvo com Sucesso!</span>
+                <span>Pedido aguardando confirmação</span>
               </div>
               <p className={`text-xs leading-relaxed ${isLight ? 'text-emerald-800' : 'text-slate-300'}`}>
-                Seu horário está garantido em nosso sistema. Para sua maior tranquilidade e segurança, programamos lembretes automáticos do seu compromisso para <strong>24 horas</strong> e <strong>1 hora</strong> antes do atendimento.
+                O salão ainda vai confirmar seu horário. Assim que confirmar, você recebe a confirmação no WhatsApp, com lembretes <strong>24 horas</strong> e <strong>1 hora</strong> antes do atendimento.
               </p>
               <div className={`flex items-center gap-2 pt-1 text-[11px] font-semibold ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>
                 <Bell className="w-3.5 h-3.5 shrink-0 animate-bounce text-amber-500" />
@@ -1810,7 +1775,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm"
               >
                 <MessageCircle className="w-5 h-5" />
-                Enviar Confirmação via WhatsApp
+                Avisar o salão no WhatsApp
               </a>
 
               <button
@@ -1829,247 +1794,6 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
         )}
       </div>
 
-      {/* MEUS AGENDAMENTOS MODAL */}
-      {showMyAppointmentsModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className={`border rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[calc(100vh-2rem)] sm:max-h-[90vh] overflow-y-auto my-auto flex flex-col ${tCard}`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-amber-500" />
-                <h3 className={`text-lg font-bold ${tTextPrimary}`}>Meus Agendamentos</h3>
-              </div>
-              <button
-                onClick={() => setShowMyAppointmentsModal(false)}
-                className={`p-1 rounded-xl transition-colors ${
-                  isLight ? 'text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200' : 'text-slate-400 hover:text-white bg-slate-800'
-                }`}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className={`text-xs ${tTextSecondary}`}>
-              Digite o número do seu celular para consultar todos os seus agendamentos neste salão.
-            </p>
-
-            <div>
-              <label className={`block text-xs font-semibold mb-1 ${tTextSecondary}`}>
-                Celular / WhatsApp
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={searchPhone}
-                  onChange={(e) => {
-                    const masked = formatPhone(e.target.value);
-                    setSearchPhone(masked);
-                    localStorage.setItem('marcat_client_phone', masked);
-                  }}
-                  placeholder="(00) 00000-0000"
-                  className={`w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 ${tInput}`}
-                />
-                <Search className={`w-4 h-4 absolute right-3.5 top-3.5 pointer-events-none ${tTextMuted}`} />
-              </div>
-            </div>
-
-            {/* Loyalty Card display in Search Modal */}
-            {searchPhone.replace(/\D/g, '').length >= 10 && (
-              <div className="pt-1">
-                <LoyaltyCard
-                  clientName={(() => {
-                    const cleanPhone = searchPhone.replace(/\D/g, '');
-                    const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
-                    return matchedClient?.name || myAppointments[0]?.clientName || 'Cliente Conectado';
-                  })()}
-                  clientPhone={searchPhone}
-                  totalVisits={(() => {
-                    const cleanPhone = searchPhone.replace(/\D/g, '');
-                    const matchedClient = clients.find(c => (c.phone || '').replace(/\D/g, '') === cleanPhone);
-                    const databaseVisits = matchedClient ? matchedClient.totalVisits : 0;
-                    const apptCount = existingAppointments.filter(
-                      (apt) =>
-                        apt.status === 'completed' &&
-                        (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone
-                    ).length;
-                    return Math.max(databaseVisits, apptCount);
-                  })()}
-                  loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
-                  theme={isLight ? 'light' : 'dark'}
-                />
-              </div>
-            )}
-
-            <div className="space-y-3 pt-2">
-              {searchPhone.replace(/\D/g, '').length < 4 ? (
-                <div className={`text-center py-8 text-xs ${tTextMuted}`}>
-                  Digite seu número de telefone para buscar os agendamentos.
-                </div>
-              ) : myAppointments.length === 0 ? (
-                <div className={`text-center py-8 text-xs rounded-2xl border ${
-                  isLight ? 'bg-slate-50 border-slate-205 text-slate-500' : 'bg-slate-800/50 border-slate-800 text-slate-400'
-                }`}>
-                  Nenhum agendamento encontrado para este número.
-                </div>
-              ) : (
-                myAppointments.map((apt) => {
-                  const srv = services.find((s) => s.id === apt.serviceId);
-                  const pro = professionals.find((p) => p.id === apt.professionalId);
-                  const canCancel = apt.status === 'scheduled' || apt.status === 'confirmed';
-
-                  return (
-                    <div
-                      key={apt.id}
-                      className={`p-4 rounded-2xl border space-y-2 text-xs ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-800 border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className={`font-bold text-sm ${tTextPrimary}`}>{srv?.name || 'Serviço'}</span>
-                        <AppointmentStatusBadge status={apt.status} />
-                      </div>
-
-                      <div className={`space-y-1 ${tTextSecondary}`}>
-                        <p className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-amber-500" />
-                          Data: <strong className={tTextPrimary}>{formatDateBR(apt.date)}</strong> às <strong className={tTextPrimary}>{apt.time}</strong>
-                        </p>
-                        {pro && (
-                          <p className="flex items-center gap-1.5">
-                            <User className="w-3.5 h-3.5 text-amber-500" />
-                            Profissional: <strong className={tTextPrimary}>{pro.name}</strong>
-                          </p>
-                        )}
-                        <div className="flex items-center justify-between pt-1">
-                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">{formatCurrency(apt.price)}</span>
-                          {apt.promotionCode && apt.promotionCode.toUpperCase().includes('FIDELIDADE') && (
-                            <span className="bg-amber-500/20 text-amber-600 dark:text-amber-350 px-2 py-0.5 rounded-md font-bold text-[10px] flex items-center gap-1">
-                              <Gift className="w-3 h-3 text-amber-500 animate-pulse" />
-                              Recompensa Fidelidade!
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {canCancel && onUpdateAppointment && (
-                        <div className="pt-2 flex justify-end">
-                          <button
-                            onClick={() => setCancelApt(apt)}
-                            className="bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 px-3 py-1.5 rounded-xl font-semibold transition-colors flex items-center gap-1"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            Cancelar Agendamento
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="pt-2">
-              <button
-                onClick={() => setShowMyAppointmentsModal(false)}
-                className={`w-full py-3 rounded-xl font-bold transition-all ${
-                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                }`}
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* INSTALL PWA MODAL */}
-      {showInstallModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className={`border rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto ${tCard}`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-5 h-5 text-amber-500" />
-                <h3 className={`text-lg font-bold ${tTextPrimary}`}>Instalar App do {salonConfig?.name || 'Salão'}</h3>
-              </div>
-              <button
-                onClick={() => setShowInstallModal(false)}
-                className={`p-1 rounded-xl transition-colors ${
-                  isLight ? 'text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200' : 'text-slate-400 hover:text-white bg-slate-800'
-                }`}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className={`text-xs ${tTextSecondary}`}>
-              Facilite seus próximos agendamentos no <strong className="text-amber-600 dark:text-amber-400 font-extrabold">{salonConfig?.name || 'Salão'}</strong>! Instale nosso aplicativo e tenha acesso rápido diretamente na tela inicial do seu celular ou computador, sem precisar abrir o navegador.
-            </p>
-
-            <div className={`p-4 rounded-2xl border space-y-3 text-xs ${
-              isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-slate-800 border-slate-700 text-slate-300'
-            }`}>
-              <p className="font-bold text-amber-600 dark:text-amber-300">Como instalar:</p>
-              <ul className="space-y-2 list-disc pl-4">
-                <li>
-                  <strong>No Android / Chrome:</strong> Toque no menu do navegador (três pontos no canto superior direito) e selecione <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>"Adicionar à tela inicial"</strong> ou <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>"Instalar aplicativo"</strong>.
-                </li>
-                <li>
-                  <strong>No iPhone / iPad (Safari):</strong> Toque no ícone de <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>Compartilhar</strong> (quadrado com seta para cima) na barra inferior e selecione <strong className={isLight ? 'text-slate-850 font-bold' : 'text-white'}>"Adicionar à Tela de Início"</strong>.
-                </li>
-                <li>
-                  <strong>No Computador:</strong> Clique no ícone de instalação na barra de endereços do navegador (Chrome/Edge).
-                </li>
-              </ul>
-            </div>
-
-            <button
-              onClick={() => setShowInstallModal(false)}
-              className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 py-3 rounded-xl font-bold transition-all text-xs"
-            >
-              Entendido
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* CUSTOM CANCEL CONFIRMATION MODAL */}
-      {cancelApt && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[100] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className={`border rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto ${tCard}`}>
-            <div className="space-y-2">
-              <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
-                <XCircle className="w-6 h-6 text-rose-500 animate-pulse" />
-              </div>
-              <h3 className={`text-base font-black ${tTextPrimary}`}>Cancelar Agendamento?</h3>
-              <p className={`text-xs leading-relaxed ${tTextSecondary}`}>
-                Deseja realmente cancelar seu agendamento de <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white'}>{services.find(s => s.id === cancelApt.serviceId)?.name || 'serviço'}</strong> no dia <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white'}>{formatDateBR(cancelApt.date)}</strong> às <strong className={isLight ? 'text-slate-900 font-bold' : 'text-white'}>{cancelApt.time}</strong>?
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCancelApt(null)}
-                className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all border ${
-                  isLight ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200' : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                }`}
-              >
-                Não, voltar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onUpdateAppointment) {
-                    onUpdateAppointment({ ...cancelApt, status: 'cancelled' });
-                  }
-                  setCancelApt(null);
-                }}
-                className="flex-1 bg-rose-600 hover:bg-rose-700 text-white py-2.5 rounded-xl text-xs font-bold transition-all"
-              >
-                Sim, cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

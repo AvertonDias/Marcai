@@ -27,6 +27,7 @@ import { Professional, Service, Appointment, PaymentMethod, PurchasedProductItem
 import { formatCurrency, formatDateBR, formatDateLongBR, TODAY_STR, formatWhatsAppNumber, timeToMinutes } from '../utils/storage';
 import { formatPhone } from '../utils/phoneMask';
 import { sendWhatsAppNotification } from '../utils/whatsappUtils';
+import { isTerminalAppointmentStatus } from '../utils/appointmentStatus';
 import { WorkScheduleSelector } from './WorkScheduleSelector';
 import { RoleSelector } from './RoleSelector';
 import { ImageUploadInput } from './ImageUploadInput';
@@ -925,7 +926,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                           confirmed: 'bg-amber-100 text-amber-800',
                           in_progress: 'bg-blue-100 text-blue-800',
                           completed: 'bg-emerald-100 text-emerald-800',
-                          cancelled: 'bg-rose-100 text-rose-800'
+                          cancelled: 'bg-rose-100 text-rose-800',
+                          pending: 'bg-amber-100 text-amber-800',
+                          rejected: 'bg-rose-100 text-rose-800',
+                          no_show: 'bg-slate-200 text-slate-600'
                         };
 
                         const statusNames: Record<string, string> = {
@@ -933,7 +937,10 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                           confirmed: 'Confirmado',
                           in_progress: 'Em Andamento',
                           completed: 'Concluído',
-                          cancelled: 'Cancelado'
+                          cancelled: 'Cancelado',
+                          pending: 'Aguardando confirmação',
+                          rejected: 'Recusado',
+                          no_show: 'Não Compareceu'
                         };
 
                         return (
@@ -1010,7 +1017,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                                   </button>
                                 )}
 
-                                {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                                {!isTerminalAppointmentStatus(apt.status) && apt.status !== 'pending' && (
                                   <button
                                     onClick={() => handleStatusChange(apt, 'cancelled')}
                                     className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"

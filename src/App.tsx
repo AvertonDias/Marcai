@@ -68,6 +68,11 @@ import {
   linkProfessionalAccount
 } from './utils/firebaseSync';
 import { getDefaultProductImageUrl } from './lib/products/consolidation';
+import {
+  APPOINTMENT_STATUS_LABELS,
+  canTransitionAppointmentStatus,
+  isTerminalAppointmentStatus
+} from './utils/appointmentStatus';
 import { Navbar } from './components/Navbar';
 import { DashboardPage } from './app/DashboardPage';
 import { AgendaPage } from './app/AgendaPage';
@@ -738,36 +743,62 @@ export default function App() {
       clientEmail: rawApt.clientEmail ? rawApt.clientEmail.trim() : undefined,
     };
     const originalApt = appointments.find((a) => a.id === updatedApt.id);
+
+    // Trava de decisão: confirmar/recusar só uma vez e nunca mexer
+    // em agendamento finalizado (concluído/cancelado/recusado).
+    // Vale aqui no app e também nas regras do Firestore.
+    if (
+      originalApt &&
+      !canTransitionAppointmentStatus(originalApt.status, updatedApt.status)
+    ) {
+      showToast(
+        `Este agendamento já está "${APPOINTMENT_STATUS_LABELS[originalApt.status] || originalApt.status}" e não pode mudar para "${APPOINTMENT_STATUS_LABELS[updatedApt.status] || updatedApt.status}".`,
+        'warning'
+      );
+      return;
+    }
+
     const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
     updateAppointments(updated);
     saveAppointmentToFirestore(updatedApt, activeSalonId);
 
     if (originalApt && originalApt.status !== updatedApt.status) {
       const srvName = services.find((s) => s.id === updatedApt.serviceId)?.name || 'Serviço';
-      const statusLabels: Record<string, string> = {
-        pending: 'Aguardando confirmação',
-        scheduled: 'Agendado',
-        confirmed: 'Confirmado',
-        in_progress: 'Em Atendimento',
-        completed: 'Concluído',
-        cancelled: 'Cancelado',
-        no_show: 'Não Compareceu'
-      };
-      const statusLabel = statusLabels[updatedApt.status] || updatedApt.status;
+      const statusLabel = APPOINTMENT_STATUS_LABELS[updatedApt.status] || updatedApt.status;
+      const isDecision =
+        updatedApt.status === 'confirmed' || updatedApt.status === 'rejected';
+      const notifType =
+        updatedApt.status === 'cancelled' || updatedApt.status === 'rejected'
+          ? 'appointment_cancel'
+          : 'appointment_status';
 
       dispatchPushNotification(
         'client',
-        '✨ Atualização do Agendamento',
-        `Seu agendamento de ${srvName} foi atualizado para "${statusLabel}".`,
-        updatedApt.status === 'cancelled' ? 'appointment_cancel' : 'appointment_status',
+        updatedApt.status === 'confirmed'
+          ? '✅ Agendamento Confirmado!'
+          : updatedApt.status === 'rejected'
+            ? '🙏 Pedido Não Confirmado'
+            : '✨ Atualização do Agendamento',
+        updatedApt.status === 'confirmed'
+          ? `Seu agendamento de ${srvName} para ${formatDateBR(updatedApt.date)} às ${updatedApt.time} foi confirmado.`
+          : updatedApt.status === 'rejected'
+            ? `Não conseguimos confirmar seu pedido de ${srvName} para ${formatDateBR(updatedApt.date)} às ${updatedApt.time}. Escolha outro horário, por favor.`
+            : `Seu agendamento de ${srvName} foi atualizado para "${statusLabel}".`,
+        notifType,
         { clientId: updatedApt.clientPhone }
       );
 
       dispatchPushNotification(
         'professional',
-        '📌 Status Alterado',
-        `Agendamento de ${updatedApt.clientName} alterado para "${statusLabel}".`,
-        updatedApt.status === 'cancelled' ? 'appointment_cancel' : 'appointment_status',
+        isDecision
+          ? updatedApt.status === 'confirmed'
+            ? '✅ Pedido Confirmado'
+            : '🚫 Pedido Recusado'
+          : '📌 Status Alterado',
+        isDecision
+          ? `Pedido de ${updatedApt.clientName} (${srvName}, ${formatDateBR(updatedApt.date)} às ${updatedApt.time}) foi ${updatedApt.status === 'confirmed' ? 'confirmado' : 'recusado'}.`
+          : `Agendamento de ${updatedApt.clientName} alterado para "${statusLabel}".`,
+        notifType,
         { professionalId: updatedApt.professionalId }
       );
     }
@@ -795,6 +826,14 @@ export default function App() {
     paymentMethod: PaymentMethod,
     itemsPurchased: PurchasedProductItem[]
   ) => {
+    const currentApt = appointments.find((a) => a.id === appointment.id);
+    if (currentApt && isTerminalAppointmentStatus(currentApt.status)) {
+      showToast(
+        `Este agendamento já está "${APPOINTMENT_STATUS_LABELS[currentApt.status] || currentApt.status}" e não pode ser finalizado de novo.`,
+        'warning'
+      );
+      return;
+    }
     const pro = professionals.find((p) => p.id === appointment.professionalId);
     const serviceFee = appointment.price;
     const commissionPct = pro ? pro.commissionRate : 50;

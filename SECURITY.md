@@ -12,8 +12,14 @@
   profissional, telefone de cliente ou token de WhatsApp. Horários
   ocupados vão sem nome/telefone (`busySlots`).
 - **Pedido público nasce aguardando confirmação** (`pending`), sem
-  WhatsApp de confirmado. O aviso ao cliente sai quando o dono
-  confirma na agenda (botão Confirmar).
+  WhatsApp de confirmado. Na agenda o dono **confirma** ou **recusa**
+  (com motivo opcional); nos dois casos o cliente é avisado no
+  WhatsApp (servidor/API quando configurado, senão link `wa.me` com a
+  mensagem pronta) e fica notificação interna. Recusado vira
+  `rejected` (≠ `cancelled`), libera o horário na página pública e,
+  como todo finalizado, não muda mais de status — trava no app
+  (`src/utils/appointmentStatus.ts`) e nas regras
+  (`isValidAppointmentTransition`).
 - **Vínculo de profissional criado pelo dono**: ao cadastrar/atualizar
   profissional com e-mail, o dono grava `professional_accounts/{email}`.
   Ninguém se auto-vincula a um salão alheio; o auto-cadastro pela tela
@@ -23,6 +29,9 @@
   exigem `MARCAI_WHATSAPP_SERVER_TOKEN` (variável de ambiente do
   servidor). Sem a variável, as rotas respondem 503 (fechadas). O dono
   informa o token na tela de pareamento; fica só no aparelho dele.
+  A rota da Vercel `api/whatsapp/send.ts` exige o mesmo token — definir
+  a variável também na Vercel, senão ela responde 503 e o app cai no
+  link `wa.me`.
 
 ## Antes de publicar (conferir, sem pressa)
 
@@ -44,7 +53,9 @@
       conteúdo de `firestore.rules` e Publicar).
    4. Testar na hora com salão fictício: abrir o link público sem
       login, fazer um pedido, conferir que ele nasce "Aguardando
-      confirmação" na agenda e que confirmar dispara o WhatsApp.
+      confirmação" na agenda, que confirmar dispara o WhatsApp de
+      confirmado e que recusar outro pedido dispara o de recusa e
+      libera o horário.
    - Publicar as regras **antes** do código quebra a página pública
      antiga (ela lia o salão inteiro). Código primeiro, regras depois,
      na mesma janela.

@@ -1,8 +1,38 @@
 import type { Request, Response } from 'express';
+import { timingSafeEqual } from 'crypto';
+
+// Mesma trava do server.ts: esta rota (Vercel) também exige o token do
+// servidor (MARCAI_WHATSAPP_SERVER_TOKEN, variável de ambiente). Sem a
+// variável, responde 503 (fechada) em vez de virar proxy aberto para
+// qualquer URL. O app já manda o token do dono no cabeçalho
+// x-marcai-server-token (serverTokenHeaders, só no aparelho dele);
+// sem token válido, o app cai no link wa.me, sem inventar envio.
+function hasValidServerToken(req: Request, res: Response): boolean {
+  const expected = process.env.MARCAI_WHATSAPP_SERVER_TOKEN || '';
+  if (!expected) {
+    res.status(503).json({
+      error: 'Servidor WhatsApp sem token configurado (MARCAI_WHATSAPP_SERVER_TOKEN). Rotas fechadas por segurança.'
+    });
+    return false;
+  }
+  const header = (name: string) =>
+    String((req.headers?.[name] as string) || (typeof req.header === 'function' ? req.header(name) : '') || '');
+  const provided = header('x-marcai-server-token') || header('authorization').replace(/^Bearer\s+/i, '');
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    res.status(401).json({ error: 'Token do servidor inválido ou ausente.' });
+    return false;
+  }
+  return true;
+}
 
 export default async function handler(req: Request, res: Response) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  if (!hasValidServerToken(req, res)) {
+    return;
   }
 
   try {

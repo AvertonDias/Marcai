@@ -107,6 +107,10 @@ test('visitante não cria confirmed nem campo sensível extra', async () => {
     validRequest({ id: 'apt-pedido-2', status: 'confirmed' })
   ));
   await assertFails(setDoc(
+    doc(db, 'salons', SALON, 'appointments', 'apt-pedido-rejected'),
+    validRequest({ id: 'apt-pedido-rejected', status: 'rejected' })
+  ));
+  await assertFails(setDoc(
     doc(db, 'salons', SALON, 'appointments', 'apt-pedido-3'),
     validRequest({ id: 'apt-pedido-3', commissionAmount: 999, isPaid: true })
   ));
@@ -153,6 +157,45 @@ test('ninguém se auto-vincula a salão alheio', async () => {
   await assertSucceeds(setDoc(doc(ownerDb(), 'professional_accounts', 'nova@ficticio.example'), {
     salonId: SALON, proId: 'pro-2', email: 'nova@ficticio.example'
   }));
+});
+
+test('dono confirma pedido pending uma vez só', async () => {
+  const db = ownerDb();
+  const ref = doc(db, 'salons', SALON, 'appointments', 'apt-decidir-confirmar');
+  await assertSucceeds(setDoc(ref, validRequest({ id: 'apt-decidir-confirmar' })));
+  await assertSucceeds(updateDoc(ref, { status: 'confirmed', decidedAt: '2027-01-01T13:00:00.000Z' }));
+  // Confirmado não vira recusado nem volta para pending.
+  await assertFails(updateDoc(ref, { status: 'rejected' }));
+  await assertFails(updateDoc(ref, { status: 'pending' }));
+});
+
+test('dono recusa pedido pending uma vez só; recusado não muda mais', async () => {
+  const db = ownerDb();
+  const ref = doc(db, 'salons', SALON, 'appointments', 'apt-decidir-recusar');
+  await assertSucceeds(setDoc(ref, validRequest({ id: 'apt-decidir-recusar' })));
+  await assertSucceeds(updateDoc(ref, {
+    status: 'rejected',
+    decidedAt: '2027-01-01T13:00:00.000Z',
+    rejectionReason: 'motivo fictício'
+  }));
+  await assertFails(updateDoc(ref, { status: 'confirmed' }));
+  await assertFails(updateDoc(ref, { status: 'scheduled' }));
+  await assertFails(updateDoc(ref, { status: 'cancelled' }));
+  // Editar campo sem mudar o status continua permitido.
+  await assertSucceeds(updateDoc(ref, { notes: 'obs fictícia' }));
+});
+
+test('finalizado não muda de status nem é criado como rejected', async () => {
+  const db = ownerDb();
+  const ref = doc(db, 'salons', SALON, 'appointments', 'apt-finalizado');
+  await assertSucceeds(setDoc(ref, validRequest({ id: 'apt-finalizado', status: 'scheduled' })));
+  await assertSucceeds(updateDoc(ref, { status: 'completed' }));
+  await assertFails(updateDoc(ref, { status: 'confirmed' }));
+  await assertFails(updateDoc(ref, { status: 'rejected' }));
+  await assertFails(setDoc(
+    doc(db, 'salons', SALON, 'appointments', 'apt-criado-recusado'),
+    validRequest({ id: 'apt-criado-recusado', status: 'rejected' })
+  ));
 });
 
 test('demo_data e caminhos desconhecidos ficam fechados', async () => {

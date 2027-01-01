@@ -33,6 +33,7 @@ import {
   SalonConfig
 } from '../types';
 import { formatCurrency, formatDateBR, TODAY_STR } from '../utils/storage';
+import { isTerminalAppointmentStatus } from '../utils/appointmentStatus';
 
 interface DashboardViewProps {
   appointments: Appointment[];
@@ -447,7 +448,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="flex items-center gap-2 self-end sm:self-center">
                         <AppointmentStatusBadge status={apt.status} />
 
-                        {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                        {!isTerminalAppointmentStatus(apt.status) && (
                           <button
                             onClick={() => onOpenCheckout(apt)}
                             className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors shadow-sm"
@@ -598,6 +599,18 @@ export const AppointmentStatusBadge: React.FC<{ status: string }> = ({ status })
       return (
         <span className="text-[11px] font-semibold bg-rose-50 text-rose-700 px-2.5 py-1 rounded-full border border-rose-200">
           Cancelado
+        </span>
+      );
+    case 'rejected':
+      return (
+        <span className="text-[11px] font-semibold bg-rose-50 text-rose-700 px-2.5 py-1 rounded-full border border-rose-300">
+          Recusado
+        </span>
+      );
+    case 'no_show':
+      return (
+        <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full border border-slate-300">
+          Não Compareceu
         </span>
       );
     default:

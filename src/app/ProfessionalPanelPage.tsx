@@ -16,8 +16,8 @@ interface ProfessionalPanelPageProps {
     appointment: Appointment,
     paymentMethod: PaymentMethod,
     itemsPurchased: PurchasedProductItem[]
-  ) => void;
-  onUpdateAppointment?: (apt: Appointment) => void;
+  ) => Promise<void>;
+  onUpdateAppointment?: (apt: Appointment) => Promise<void>;
   isTeamMember?: boolean;
   teamMemberProId?: string | null;
 }

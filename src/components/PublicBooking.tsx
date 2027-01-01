@@ -53,6 +53,7 @@ import { AppointmentStatusBadge } from './DashboardView';
 import { checkIsTimeOff, checkIsNationalHoliday, getHolidayInfo } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
+import { isSlotTakenError } from '../utils/slotLock';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
 
 interface PublicBookingProps {
@@ -62,8 +63,8 @@ interface PublicBookingProps {
   existingAppointments: Appointment[];
   promotions: Promotion[];
   clients?: Client[];
-  onAddAppointment: (newApt: Appointment) => void;
-  onUpdateAppointment?: (updatedApt: Appointment) => void;
+  onAddAppointment: (newApt: Appointment) => Promise<void>;
+  onUpdateAppointment?: (updatedApt: Appointment) => Promise<void>;
   preSelectedProId?: string;
   onBackToAdmin?: () => void;
   onOpenAuthModal?: () => void;
@@ -90,6 +91,8 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
   const [serviceSearch, setServiceSearch] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>(TODAY_STR);
   const [selectedTime, setSelectedTime] = useState<string>('');
+  const [bookingError, setBookingError] = useState<string>('');
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState<boolean>(false);
 
   // Selected Service & Pro objects
   const currentService = services.find((s) => s.id === selectedServiceId);
@@ -479,13 +482,35 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     return days;
   }, []);
 
+  // Grade completa do dia (sem olhar agendamentos) para mostrar o
+  // horário OCUPADO riscado, não só sumir com ele. Ocupado = está na
+  // grade mas não está livre (busySlots do documento público).
+  const candidateSlots = useMemo(() => {
+    if (!currentService || !selectedDate) return [];
+    if (selectedProId !== 'any') {
+      if (!currentPro) return [];
+      return generateAvailableTimeSlots(selectedDate, currentPro, currentService.durationMinutes, []);
+    }
+    const all = new Set<string>();
+    eligibleProfessionals.forEach((pro) => {
+      generateAvailableTimeSlots(selectedDate, pro, currentService.durationMinutes, [])
+        .forEach((slot) => all.add(slot));
+    });
+    return Array.from(all).sort((a, b) => a.localeCompare(b));
+  }, [selectedDate, selectedProId, currentPro, eligibleProfessionals, currentService]);
+
+  const occupiedSlots = useMemo(() => {
+    const free = new Set(availableSlots);
+    return new Set(candidateSlots.filter((slot) => !free.has(slot)));
+  }, [candidateSlots, availableSlots]);
+
   // Time slot periods: Manhã, Tarde, Noite
   const categorizedSlots = useMemo(() => {
     const morning: string[] = [];
     const afternoon: string[] = [];
     const evening: string[] = [];
 
-    availableSlots.forEach((slot) => {
+    candidateSlots.forEach((slot) => {
       const [h] = slot.split(':').map(Number);
       if (h < 12) morning.push(slot);
       else if (h < 18) afternoon.push(slot);
@@ -493,7 +518,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     });
 
     return { morning, afternoon, evening };
-  }, [availableSlots]);
+  }, [candidateSlots]);
 
     // Handle final submission
   const handleConfirmBooking = async (e: React.FormEvent) => {
@@ -515,6 +540,8 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
       }
     }
 
+    setBookingError('');
+
     // Determine pro (if 'any', pick the first eligible professional who is actually available at selectedTime)
     let finalProId = selectedProId;
     if (selectedProId === 'any') {
@@ -527,7 +554,18 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
         );
         return slots.includes(selectedTime);
       });
-      finalProId = availablePro ? availablePro.id : (eligibleProfessionals[0]?.id || activeProfessionals[0]?.id);
+      finalProId = availablePro ? availablePro.id : '';
+    } else if (!availableSlots.includes(selectedTime)) {
+      finalProId = '';
+    }
+
+    // Horário pode ter sido reservado enquanto preenchia os dados
+    // (busySlots atualiza ao vivo): volta para escolher outro.
+    if (!finalProId) {
+      setBookingError('Esse horário acabou de ser reservado. Escolha outro horário.');
+      setSelectedTime('');
+      setStep(3);
+      return;
     }
     const finalPro = professionals.find((p) => p.id === finalProId);
 
@@ -556,9 +594,25 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
       createdAt: new Date().toISOString()
     };
 
-    // Save: pedido nasce 'pending'. NENHUM WhatsApp de confirmado aqui;
-    // o aviso ao cliente sai quando o dono confirmar na agenda.
-    onAddAppointment(newApt);
+    // Save: pedido nasce 'pending' com trava de horário na mesma
+    // transação. NENHUM WhatsApp de confirmado aqui; o aviso ao
+    // cliente sai quando o dono confirmar na agenda. Só mostra a
+    // tela de recebido depois de gravar de verdade.
+    setIsSubmittingBooking(true);
+    try {
+      await onAddAppointment(newApt);
+    } catch (err) {
+      if (isSlotTakenError(err)) {
+        setBookingError('Esse horário acabou de ser reservado. Escolha outro horário.');
+        setSelectedTime('');
+        setStep(3);
+      } else {
+        setBookingError('Não foi possível enviar o pedido. Confira a conexão e tente de novo, ou chame o salão no WhatsApp.');
+      }
+      return;
+    } finally {
+      setIsSubmittingBooking(false);
+    }
     setCreatedApt(newApt);
 
     // Generate QR Code data URL for the appointment
@@ -589,6 +643,40 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
   };
 
   const isLight = salonConfig?.theme?.mode === 'light';
+
+  const renderSlotButton = (slot: string) => {
+    const isOccupied = occupiedSlots.has(slot);
+    return (
+      <button
+        key={slot}
+        type="button"
+        disabled={isOccupied}
+        title={isOccupied ? 'Horário ocupado' : undefined}
+        onClick={() => {
+          if (isOccupied) return;
+          setBookingError('');
+          setSelectedTime(slot);
+          setStep(4);
+        }}
+        className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
+          isOccupied
+            ? isLight
+              ? 'bg-slate-100 border-slate-200 text-slate-400 line-through cursor-not-allowed'
+              : 'bg-slate-800/50 border-slate-700/60 text-slate-500 line-through cursor-not-allowed'
+            : selectedTime === slot
+              ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
+              : isLight
+                ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40'
+                : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
+        }`}
+      >
+        {slot}
+        {isOccupied && <span className="block text-[9px] font-semibold no-underline">ocupado</span>}
+      </button>
+    );
+  };
+
+
 
   // Dynamic theme-aware classes
   const tCard = isLight ? 'bg-white border-slate-200/80 shadow-md text-slate-900' : 'bg-slate-800/90 border-slate-700/80 shadow-2xl text-slate-100';
@@ -1065,6 +1153,12 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
             </div>
 
+            {bookingError && (
+              <p className="bg-rose-500/10 border border-rose-500/40 text-rose-600 dark:text-rose-300 text-xs font-bold rounded-2xl px-4 py-3">
+                {bookingError}
+              </p>
+            )}
+
             {/* Available Time Slot Grid grouped by Period */}
             <div className="space-y-4 pt-1">
               <div className="flex items-center justify-between">
@@ -1090,7 +1184,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                 </div>
               )}
 
-              {availableSlots.length === 0 ? (
+              {candidateSlots.length === 0 ? (
                 (() => {
                   const dateOverride = currentPro?.dateOverrides?.[selectedDate];
                   if (dateOverride && !dateOverride.isWorkingDay) {
@@ -1170,28 +1264,10 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   {categorizedSlots.morning.length > 0 && (
                     <div className="space-y-2">
                       <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${tTextMuted}`}>
-                        ☀️ Manhã ({categorizedSlots.morning.length})
+                        ☀️ Manhã ({categorizedSlots.morning.filter((slot) => !occupiedSlots.has(slot)).length} livres)
                       </span>
                       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                        {categorizedSlots.morning.map((slot) => (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => {
-                              setSelectedTime(slot);
-                              setStep(4);
-                            }}
-                            className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
-                              selectedTime === slot
-                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
-                                : isLight 
-                                  ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40' 
-                                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
-                            }`}
-                          >
-                            {slot}
-                          </button>
-                        ))}
+                        {categorizedSlots.morning.map(renderSlotButton)}
                       </div>
                     </div>
                   )}
@@ -1200,28 +1276,10 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   {categorizedSlots.afternoon.length > 0 && (
                     <div className="space-y-2">
                       <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${tTextMuted}`}>
-                        🌤️ Tarde ({categorizedSlots.afternoon.length})
+                        🌤️ Tarde ({categorizedSlots.afternoon.filter((slot) => !occupiedSlots.has(slot)).length} livres)
                       </span>
                       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                        {categorizedSlots.afternoon.map((slot) => (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => {
-                              setSelectedTime(slot);
-                              setStep(4);
-                            }}
-                            className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
-                              selectedTime === slot
-                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
-                                : isLight 
-                                  ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40' 
-                                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
-                            }`}
-                          >
-                            {slot}
-                          </button>
-                        ))}
+                        {categorizedSlots.afternoon.map(renderSlotButton)}
                       </div>
                     </div>
                   )}
@@ -1230,28 +1288,10 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   {categorizedSlots.evening.length > 0 && (
                     <div className="space-y-2">
                       <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${tTextMuted}`}>
-                        🌙 Noite ({categorizedSlots.evening.length})
+                        🌙 Noite ({categorizedSlots.evening.filter((slot) => !occupiedSlots.has(slot)).length} livres)
                       </span>
                       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                        {categorizedSlots.evening.map((slot) => (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => {
-                              setSelectedTime(slot);
-                              setStep(4);
-                            }}
-                            className={`py-3 px-2 rounded-xl text-xs font-bold transition-all border ${
-                              selectedTime === slot
-                                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-md scale-105 font-black'
-                                : isLight 
-                                  ? 'bg-white text-slate-800 border-slate-200 hover:border-amber-500 hover:bg-amber-50/40' 
-                                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-amber-400 hover:bg-slate-750'
-                            }`}
-                          >
-                            {slot}
-                          </button>
-                        ))}
+                        {categorizedSlots.evening.map(renderSlotButton)}
                       </div>
                     </div>
                   )}
@@ -1618,12 +1658,19 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
               </div>
             </div>
 
+            {bookingError && (
+              <p className="bg-rose-500/10 border border-rose-500/40 text-rose-600 dark:text-rose-300 text-xs font-bold rounded-2xl px-4 py-3">
+                {bookingError}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="w-full bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-bold py-3.5 rounded-2xl shadow-xl hover:brightness-110 transition-all text-sm flex items-center justify-center gap-2"
+              disabled={isSubmittingBooking}
+              className="w-full bg-gradient-to-r from-amber-500 to-amber-400 disabled:opacity-60 text-slate-950 font-bold py-3.5 rounded-2xl shadow-xl hover:brightness-110 transition-all text-sm flex items-center justify-center gap-2"
             >
               <Check className="w-5 h-5" />
-              Enviar Pedido de Agendamento
+              {isSubmittingBooking ? 'Reservando horário...' : 'Enviar Pedido de Agendamento'}
             </button>
           </form>
         )}

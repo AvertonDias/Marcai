@@ -12,7 +12,7 @@ interface DashboardPageProps {
   salonConfig: any;
   salonId?: string;
   onNavigateTab: (tab: string) => void;
-  onUpdateAppointment: (apt: Appointment) => void;
+  onUpdateAppointment: (apt: Appointment) => Promise<void>;
   onOpenNewAppointment: () => void;
   onOpenQuickSale: () => void;
 }

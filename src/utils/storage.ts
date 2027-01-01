@@ -14,6 +14,7 @@ import {
   NotificationSettings
 } from '../types';
 import { DEFAULT_NOTIFICATION_SETTINGS } from './notificationService';
+import { isOccupyingStatus } from './slotLock';
 import {
   INITIAL_SALON_CONFIG,
   INITIAL_PROFESSIONALS,
@@ -315,11 +316,13 @@ export function generateAvailableTimeSlots(
   const effectiveServiceDuration = Math.max(15, serviceDurationMin || 30);
 
   // Filter existing active appointments for this pro on this date
+  // Só status que ocupam bloqueiam horário: cancelled/rejected/
+  // completed/no_show liberam (mesma regra da trava no Firestore).
   const proAppointments = existingAppointments.filter(
     (apt) =>
       apt.professionalId === professional.id &&
       apt.date === dateStr &&
-      apt.status !== 'cancelled'
+      isOccupyingStatus(apt.status)
   );
 
   const availableSlots: string[] = [];

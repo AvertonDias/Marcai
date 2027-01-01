@@ -11,20 +11,19 @@ interface AgendaPageProps {
   promotions: Promotion[];
   salonId?: string;
   salonConfig?: any;
-  onAddAppointment: (apt: Appointment) => void;
-  onUpdateAppointment: (apt: Appointment) => void;
+  onAddAppointment: (apt: Appointment) => Promise<void>;
+  onUpdateAppointment: (apt: Appointment) => Promise<void>;
   onDeleteAppointment: (id: string) => void;
-  onCompleteAppointment: (appointment: Appointment, paymentMethod: any, soldProducts?: PurchasedProductItem[]) => void;
+  onCompleteAppointment: (appointment: Appointment, paymentMethod: any, soldProducts?: PurchasedProductItem[]) => Promise<void>;
 }
 
 export const AgendaPage: React.FC<AgendaPageProps> = (props) => {
   return (
     <AgendaView
       {...props}
-      onCheckoutAppointment={(apt, paymentMethod, items) => {
-        // Here we call the original complete function
-        props.onCompleteAppointment(apt, paymentMethod, items);
-      }}
+      onCheckoutAppointment={(apt, paymentMethod, items) =>
+        props.onCompleteAppointment(apt, paymentMethod, items)
+      }
     />
   );
 };

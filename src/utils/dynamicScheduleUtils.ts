@@ -63,7 +63,7 @@ export function calculateProfessionalDynamicSchedule(
   services: Service[]
 ): AppointmentDynamicInfo[] {
   const proApts = appointments
-    .filter((apt) => apt.professionalId === proId && apt.date === dateStr && apt.status !== 'cancelled')
+    .filter((apt) => apt.professionalId === proId && apt.date === dateStr && apt.status !== 'cancelled' && apt.status !== 'rejected' && apt.status !== 'no_show')
     .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
   let runningExpectedEndMin = -1;

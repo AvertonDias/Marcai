@@ -80,17 +80,24 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   // Close when clicking outside
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: MouseEvent | TouchEvent) {
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleClickOutside);
+      // Trava a rolagem da página atrás do painel (celular): sem isso o
+      // painel fixo fica sobre os cartões enquanto a tela rola por baixo.
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.removeEventListener('mousedown', handleClickOutside);
+        document.removeEventListener('touchstart', handleClickOutside);
+        document.body.style.overflow = prevOverflow;
+      };
     }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
   }, [isOpen]);
 
   const handleEnablePush = async () => {
@@ -164,7 +171,14 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
       {/* Popover Dropdown */}
       {isOpen && (
-        <div className="fixed sm:absolute top-[60px] sm:top-auto left-4 right-4 sm:left-auto sm:right-0 mt-2 w-auto sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150">
+        <>
+        <button
+          type="button"
+          aria-label="Fechar notificações"
+          onClick={() => setIsOpen(false)}
+          className="fixed inset-0 bg-slate-950/50 z-40 sm:hidden"
+        />
+        <div className="fixed sm:absolute top-[60px] sm:top-auto left-4 right-4 sm:left-auto sm:right-0 mt-2 w-auto sm:w-96 max-h-[calc(100dvh-84px)] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 duration-150">
           
           {/* Header */}
           <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-3">
@@ -183,6 +197,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 </div>
               </div>
 
+              <div className="flex items-center gap-1">
               {/* Sound Toggle */}
               <button
                 type="button"
@@ -192,6 +207,16 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               >
                 {currentSettings.soundEnabled ? <Volume2 className="w-4 h-4 text-amber-500" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
               </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-all"
+                title="Fechar"
+                aria-label="Fechar notificações"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              </div>
             </div>
 
             {/* Browser Push Status Banner */}
@@ -388,6 +413,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             )}
           </div>
         </div>
+        </>
       )}
 
       {/* Test Modal */}

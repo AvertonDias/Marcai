@@ -10,15 +10,8 @@ import makeWASocket, {
   Browsers,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
-import { initializeApp, getApps } from 'firebase/app';
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  getDocs,
-  getDoc,
-  collection,
-} from 'firebase/firestore';
+import { initializeApp as initializeAdminApp, cert, applicationDefault, getApps as getAdminApps } from 'firebase-admin/app';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 
 import { lookupProductByBarcode } from './src/lib/products/lookup';
 import {
@@ -866,37 +859,58 @@ app.post('/api/whatsapp/logout', async (_req, res) => {
 
 let firestoreDb: any = null;
 
+// Acesso ao Firestore SOMENTE via Admin SDK com conta de serviço.
+// Credencial vem de variável de ambiente do servidor, nunca do código:
+// - FIREBASE_SERVICE_ACCOUNT_JSON: JSON da conta de serviço (conteúdo), ou
+// - GOOGLE_APPLICATION_CREDENTIALS: caminho do arquivo JSON no servidor.
+// Sem credencial, a persistência fica DESLIGADA (fail-closed): o servidor
+// e as rotas do WhatsApp continuam de pé, mas nada é gravado/lido no
+// Firestore. Não há retorno ao SDK de cliente sem login.
 try {
-  const firebaseConfigPath = path.join(process.cwd(), 'firebase-applet-config.json');
-  if (fs.existsSync(firebaseConfigPath)) {
-    const firebaseConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8'));
-    const currentApps = getApps();
-    const fbApp = currentApps.length > 0 ? currentApps[0] : initializeApp(firebaseConfig, 'marcai-server');
-    firestoreDb = firebaseConfig.firestoreDatabaseId
-      ? getFirestore(fbApp, firebaseConfig.firestoreDatabaseId)
-      : getFirestore(fbApp);
-    console.log('[Firestore Server] Conectado ao banco com sucesso.');
+  const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
+  const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS || '';
+  if (serviceAccountJson || credentialsPath) {
+    const credential = serviceAccountJson
+      ? cert(JSON.parse(serviceAccountJson))
+      : applicationDefault();
+    const adminApp = getAdminApps().length > 0
+      ? getAdminApps()[0]
+      : initializeAdminApp({ credential }, 'marcai-server');
+    // Banco nomeado opcional (mesmo id usado pelo app, se configurado).
+    const databaseId = process.env.FIRESTORE_DATABASE_ID || '';
+    firestoreDb = databaseId
+      ? getAdminFirestore(adminApp, databaseId)
+      : getAdminFirestore(adminApp);
+    console.log('[Firestore Server] Admin SDK conectado (conta de serviço).');
+  } else {
+    console.warn(
+      '[Firestore Server] Sem credencial de conta de serviço ' +
+      '(FIREBASE_SERVICE_ACCOUNT_JSON ou GOOGLE_APPLICATION_CREDENTIALS): ' +
+      'persistência de produtos/estoque/catálogo DESLIGADA. ' +
+      'Servidor e WhatsApp seguem funcionando.'
+    );
   }
 } catch (error: any) {
-  console.warn('[Firestore Server] Inicialização pendente ou erro:', error?.message);
+  firestoreDb = null;
+  console.warn('[Firestore Server] Falha ao inicializar Admin SDK; persistência desligada:', error?.message);
 }
 
 function getFirestoreCollection(establishmentId: string, colName: string) {
   if (!firestoreDb) return null;
   const isDemo = !establishmentId || establishmentId === 'demo' || establishmentId === 'default';
   if (isDemo) {
-    return collection(firestoreDb, 'demo_data', 'demo', colName);
+    return firestoreDb.collection('demo_data').doc('demo').collection(colName);
   }
-  return collection(firestoreDb, 'salons', establishmentId, colName);
+  return firestoreDb.collection('salons').doc(establishmentId).collection(colName);
 }
 
 function getFirestoreDoc(establishmentId: string, colName: string, docId: string) {
   if (!firestoreDb) return null;
   const isDemo = !establishmentId || establishmentId === 'demo' || establishmentId === 'default';
   if (isDemo) {
-    return doc(firestoreDb, 'demo_data', 'demo', colName, docId);
+    return firestoreDb.collection('demo_data').doc('demo').collection(colName).doc(docId);
   }
-  return doc(firestoreDb, 'salons', establishmentId, colName, docId);
+  return firestoreDb.collection('salons').doc(establishmentId).collection(colName).doc(docId);
 }
 
 async function persistProductToFirestore(establishmentId: string, product: any) {
@@ -904,7 +918,7 @@ async function persistProductToFirestore(establishmentId: string, product: any) 
   try {
     const docRef = getFirestoreDoc(establishmentId, 'products', product.barcode || product.id);
     if (docRef) {
-      await setDoc(docRef, JSON.parse(JSON.stringify(product)), { merge: true });
+      await docRef.set(JSON.parse(JSON.stringify(product)), { merge: true });
     }
   } catch (error: any) {
     console.error(`[Firestore Server] Erro ao persistir produto ${product.barcode}:`, error?.message);
@@ -916,7 +930,7 @@ async function persistStockMovementToFirestore(establishmentId: string, movement
   try {
     const docRef = getFirestoreDoc(establishmentId, 'stockTransactions', movement.id);
     if (docRef) {
-      await setDoc(docRef, JSON.parse(JSON.stringify(movement)), { merge: true });
+      await docRef.set(JSON.parse(JSON.stringify(movement)), { merge: true });
     }
   } catch (error: any) {
     console.error(`[Firestore Server] Erro ao persistir movimentação ${movement.id}:`, error?.message);
@@ -928,7 +942,7 @@ async function loadProductsFromFirestore(establishmentId: string): Promise<any[]
   try {
     const colRef = getFirestoreCollection(establishmentId, 'products');
     if (!colRef) return [];
-    const snap = await getDocs(colRef);
+    const snap = await colRef.get();
     const products: any[] = [];
     snap.forEach((d) => {
       products.push(d.data());
@@ -945,7 +959,7 @@ async function loadStockMovementsFromFirestore(establishmentId: string): Promise
   try {
     const colRef = getFirestoreCollection(establishmentId, 'stockTransactions');
     if (!colRef) return [];
-    const snap = await getDocs(colRef);
+    const snap = await colRef.get();
     const movements: any[] = [];
     snap.forEach((d) => {
       movements.push(d.data());
@@ -969,17 +983,17 @@ async function serverFirestoreCatalogFetcher(barcode: string): Promise<any | nul
     if (!clean) return null;
 
     // 1. Direct document check in catalog
-    const catalogDocRef = doc(firestoreDb, 'catalog', clean);
-    const snap = await getDoc(catalogDocRef);
-    if (snap.exists()) {
+    const catalogDocRef = firestoreDb.collection('catalog').doc(clean);
+    const snap = await catalogDocRef.get();
+    if (snap.exists) {
       return snap.data();
     }
 
     // 2. Direct document check in demo/default products
     const prodDocRef = getFirestoreDoc('default', 'products', clean);
     if (prodDocRef) {
-      const prodSnap = await getDoc(prodDocRef);
-      if (prodSnap.exists()) {
+      const prodSnap = await prodDocRef.get();
+      if (prodSnap.exists) {
         const p = prodSnap.data() as any;
         return {
           barcode: clean,
@@ -1007,8 +1021,8 @@ async function serverFirestoreCatalogFetcher(barcode: string): Promise<any | nul
 async function serverFirestoreCatalogSaver(docData: any): Promise<void> {
   if (!firestoreDb || !docData?.barcode) return;
   try {
-    const docRef = doc(firestoreDb, 'catalog', String(docData.barcode).trim());
-    await setDoc(docRef, JSON.parse(JSON.stringify(docData)), { merge: true });
+    const docRef = firestoreDb.collection('catalog').doc(String(docData.barcode).trim());
+    await docRef.set(JSON.parse(JSON.stringify(docData)), { merge: true });
   } catch (error: any) {
     console.warn('[Firestore Server] Error in catalog saver:', error?.message);
   }

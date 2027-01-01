@@ -57,7 +57,7 @@ function requireWhatsAppServerToken(req: Request, res: Response, next: NextFunct
   return next();
 }
 app.use(
-  ['/api/whatsapp/send', '/api/whatsapp/status', '/api/whatsapp/qr', '/api/whatsapp/pair-code', '/api/whatsapp/logout'],
+  ['/api/whatsapp/send', '/api/whatsapp/status', '/api/whatsapp/qr', '/api/whatsapp/pair-code', '/api/whatsapp/logout', '/api/push/send'],
   requireWhatsAppServerToken
 );
 
@@ -583,6 +583,34 @@ app.post('/api/whatsapp/webhook', async (req, res) => {
         error?.message ||
         'Erro interno no webhook do WhatsApp.',
     });
+  }
+});
+
+// ============================================================
+// WEB PUSH (app fechado) — VAPID só por ambiente
+// ============================================================
+app.post('/api/push/send', async (req, res) => {
+  const publicKey = process.env.VITE_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY || '';
+  const privateKey = process.env.VAPID_PRIVATE_KEY || '';
+  const subject = process.env.VAPID_SUBJECT || '';
+  if (!publicKey || !privateKey || !subject) {
+    return res.status(503).json({ error: 'Push não configurado no servidor (VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY/VAPID_SUBJECT).' });
+  }
+  const { subscriptions, title, body, url } = req.body || {};
+  if (!Array.isArray(subscriptions) || subscriptions.length === 0 || !title) {
+    return res.status(400).json({ error: 'subscriptions e title são obrigatórios.' });
+  }
+  try {
+    const webpush = (await import('web-push')).default;
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    const payload = JSON.stringify({ title, body: body || '', data: { url: url || '/' } });
+    const results = await Promise.allSettled(
+      subscriptions.slice(0, 50).map((sub: any) => webpush.sendNotification(sub, payload))
+    );
+    const sent = results.filter((r) => r.status === 'fulfilled').length;
+    return res.json({ ok: true, sent, failed: results.length - sent });
+  } catch (error: any) {
+    return res.status(500).json({ error: error?.message || 'Erro ao enviar push.' });
   }
 });
 

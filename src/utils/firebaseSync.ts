@@ -48,6 +48,7 @@ const PATHS = {
   STOCK_TX: 'stockTransactions',
   PROMOTIONS: 'promotions',
   NOTIFICATIONS: 'notifications',
+  PUSH_SUBSCRIPTIONS: 'push_subscriptions',
   NOTIFICATION_SETTINGS: 'notification_settings',
   PUBLIC_DATA: 'public_data'
 };
@@ -909,4 +910,21 @@ export async function saveNotificationSettingsToFirestore(settings: Notification
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.NOTIFICATION_SETTINGS}/general`);
   }
+}
+
+export async function savePushSubscriptionToFirestore(subscription: PushSubscriptionJSON, salonId: string = 'default') {
+  if (!subscription.endpoint) return;
+  // ID determinístico pelo endpoint: assinar de novo no mesmo aparelho não duplica.
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(subscription.endpoint));
+  const id = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  await setDoc(getDocRef(salonId, PATHS.PUSH_SUBSCRIPTIONS, id), {
+    endpoint: subscription.endpoint,
+    keys: subscription.keys || {},
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function listPushSubscriptionsFromFirestore(salonId: string = 'default') {
+  const snap = await getDocs(getCol(salonId, PATHS.PUSH_SUBSCRIPTIONS));
+  return snap.docs.map((d) => d.data());
 }

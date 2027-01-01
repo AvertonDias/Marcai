@@ -120,7 +120,7 @@ service cloud.firestore {
           && collection in [
             'config', 'professionals', 'services', 'products',
             'financial', 'clients', 'stockTransactions', 'promotions',
-            'notifications', 'notification_settings'
+            'notifications', 'notification_settings', 'push_subscriptions'
           ];
       }
     }

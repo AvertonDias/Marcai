@@ -11,9 +11,9 @@ interface PublicBookingPageProps {
   promotions: Promotion[];
   preSelectedProId?: string;
   salonId?: string;
-  onAddAppointment: (apt: Appointment) => void;
+  onAddAppointment: (apt: Appointment) => Promise<void>;
   onAddClient: (cli: Client) => void;
-  onUpdateAppointment?: (apt: Appointment) => void;
+  onUpdateAppointment?: (apt: Appointment) => Promise<void>;
   onBackToAdmin?: () => void;
   onOpenAuthModal?: () => void;
 }

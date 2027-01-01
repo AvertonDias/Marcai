@@ -15,7 +15,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs,
-  writeBatch, query, where, Timestamp, serverTimestamp
+  writeBatch, query, where, Timestamp, serverTimestamp, runTransaction
 } from 'firebase/firestore';
 
 const OWNER = 'dono-ficticio';
@@ -141,6 +141,40 @@ const validRequest = (overrides = {}) => ({
   ...overrides
 });
 
+// Trava de horário: pedido do visitante nasce junto com a entrada
+// dele em slot_locks/{professionalId}__{date}, na mesma transação
+// (mesmo desenho de createPublicAppointmentRequest no app).
+const LOCK_ID = 'pro-1__2027-01-10';
+const lockRef = (db) => doc(db, 'salons', SALON, 'slot_locks', LOCK_ID);
+const entryFor = (apt) => ({
+  appointmentId: apt.id,
+  time: apt.time,
+  durationMinutes: apt.durationMinutes,
+  marginBeforeMinutes: 0,
+  marginAfterMinutes: 0
+});
+const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+async function bookAsVisitor(apt) {
+  const db = visitorDb();
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(lockRef(db));
+    const entries = snap.exists() ? snap.data().entries : [];
+    const overlaps = entries.some(
+      (e) =>
+        toMin(e.time) < toMin(apt.time) + apt.durationMinutes &&
+        toMin(apt.time) < toMin(e.time) + e.durationMinutes
+    );
+    if (overlaps) throw new Error('slot-taken');
+    tx.set(lockRef(db), {
+      professionalId: 'pro-1',
+      date: '2027-01-10',
+      entries: [...entries, entryFor(apt)]
+    });
+    tx.set(doc(db, 'salons', SALON, 'appointments', apt.id), apt);
+  });
+}
+
 test('visitante lê só o documento público', async () => {
   await assertSucceeds(getDoc(doc(visitorDb(), 'salons', SALON, 'public_data', 'profile')));
 });
@@ -155,10 +189,8 @@ test('visitante não lê financeiro, clientes, custo nem notificações', async 
   await assertFails(getDoc(doc(db, 'salons', SALON, 'config', 'salon')));
 });
 
-test('visitante cria pedido pending válido', async () => {
-  await assertSucceeds(
-    setDoc(doc(visitorDb(), 'salons', SALON, 'appointments', 'apt-pedido-1'), validRequest())
-  );
+test('visitante cria pedido pending válido com trava de horário', async () => {
+  await assertSucceeds(bookAsVisitor(validRequest()));
 });
 
 test('visitante não cria confirmed nem campo sensível extra', async () => {
@@ -185,6 +217,102 @@ test('visitante não altera nem apaga pedido existente', async () => {
   const db = visitorDb();
   await assertFails(updateDoc(doc(db, 'salons', SALON, 'appointments', 'apt-existente'), { status: 'cancelled' }));
   await assertFails(deleteDoc(doc(db, 'salons', SALON, 'appointments', 'apt-existente')));
+});
+
+test('segundo pedido no mesmo horário (sobreposto) não nasce', async () => {
+  // 10:30 sobrepõe o pedido das 10:00–11:00: a transação lê a trava,
+  // vê o conflito e nada é gravado.
+  await assert.rejects(
+    bookAsVisitor(validRequest({ id: 'apt-pedido-5', time: '10:30' })),
+    /slot-taken/
+  );
+  const snap = await getDoc(doc(ownerDb(), 'salons', SALON, 'appointments', 'apt-pedido-5'));
+  assert.equal(snap.exists(), false);
+});
+
+test('visitante não fura a trava nem apaga entrada alheia', async () => {
+  const db = visitorDb();
+  // Pedido sem entrada na trava: recusado.
+  await assertFails(setDoc(
+    doc(db, 'salons', SALON, 'appointments', 'apt-sem-trava'),
+    validRequest({ id: 'apt-sem-trava', time: '12:00' })
+  ));
+  // Trocar a entrada do outro pela própria: recusado.
+  const apt = validRequest({ id: 'apt-ladrao', time: '10:00' });
+  const batch = writeBatch(db);
+  batch.set(lockRef(db), {
+    professionalId: 'pro-1', date: '2027-01-10', entries: [entryFor(apt)]
+  });
+  batch.set(doc(db, 'salons', SALON, 'appointments', apt.id), apt);
+  await assertFails(batch.commit());
+  // Entrada órfã, sem pedido correspondente: recusada.
+  const orphan = writeBatch(db);
+  orphan.set(lockRef(db), {
+    professionalId: 'pro-1',
+    date: '2027-01-10',
+    entries: [
+      entryFor(validRequest()),
+      { appointmentId: 'apt-fantasma', time: '14:00', durationMinutes: 60, marginBeforeMinutes: 0, marginAfterMinutes: 0 }
+    ]
+  });
+  await assertFails(orphan.commit());
+  // Entrada com duração diferente do pedido: recusada.
+  const mismatch = writeBatch(db);
+  const apt2 = validRequest({ id: 'apt-divergente', time: '15:00', durationMinutes: 60 });
+  mismatch.set(lockRef(db), {
+    professionalId: 'pro-1',
+    date: '2027-01-10',
+    entries: [entryFor(validRequest()), { ...entryFor(apt2), durationMinutes: 30 }]
+  });
+  mismatch.set(doc(db, 'salons', SALON, 'appointments', apt2.id), apt2);
+  await assertFails(mismatch.commit());
+});
+
+test('horário diferente (encostado no fim do outro) pode reservar', async () => {
+  await assertSucceeds(bookAsVisitor(validRequest({ id: 'apt-pedido-6', time: '11:00' })));
+});
+
+test('visitante lê a trava (só horário) mas não lista nem apaga', async () => {
+  const db = visitorDb();
+  await assertSucceeds(getDoc(lockRef(db)));
+  await assertFails(getDocs(collection(db, 'salons', SALON, 'slot_locks')));
+  await assertFails(deleteDoc(lockRef(db)));
+  await assertFails(updateDoc(lockRef(db), { entries: [] }));
+});
+
+test('cancelar libera a trava e o horário pode ser reservado de novo', async () => {
+  // Dono cancela o pedido das 10:00 removendo a entrada na mesma
+  // transação (desenho de saveAppointmentToFirestore).
+  const db = ownerDb();
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(lockRef(db));
+    const entries = snap.data().entries.filter((e) => e.appointmentId !== 'apt-pedido-1');
+    tx.set(lockRef(db), { professionalId: 'pro-1', date: '2027-01-10', entries });
+    tx.update(doc(db, 'salons', SALON, 'appointments', 'apt-pedido-1'), { status: 'cancelled' });
+  });
+  await assertSucceeds(bookAsVisitor(validRequest({ id: 'apt-pedido-7', time: '10:00' })));
+});
+
+test('recusar libera a trava e o horário pode ser reservado de novo', async () => {
+  // Visitante pede 14:00; dono recusa removendo a entrada na mesma
+  // transação (desenho de saveAppointmentToFirestore com 'rejected').
+  await assertSucceeds(bookAsVisitor(validRequest({ id: 'apt-pedido-8', time: '14:00' })));
+  const db = ownerDb();
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(lockRef(db));
+    const entries = snap.data().entries.filter((e) => e.appointmentId !== 'apt-pedido-8');
+    tx.set(lockRef(db), { professionalId: 'pro-1', date: '2027-01-10', entries });
+    tx.update(doc(db, 'salons', SALON, 'appointments', 'apt-pedido-8'), {
+      status: 'rejected',
+      decidedAt: '2027-01-01T13:00:00.000Z',
+      rejectionReason: 'motivo fictício'
+    });
+  });
+  // Recusado não volta atrás e o horário livre aceita novo pedido.
+  await assertFails(updateDoc(
+    doc(db, 'salons', SALON, 'appointments', 'apt-pedido-8'), { status: 'confirmed' }
+  ));
+  await assertSucceeds(bookAsVisitor(validRequest({ id: 'apt-pedido-9', time: '14:00' })));
 });
 
 test('dono acessa o próprio salão inteiro', async () => {

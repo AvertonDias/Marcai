@@ -57,6 +57,7 @@ import {
   canRejectAppointment,
   isTerminalAppointmentStatus
 } from '../utils/appointmentStatus';
+import { isSlotTakenError } from '../utils/slotLock';
 
 interface AgendaViewProps {
   appointments: Appointment[];
@@ -66,13 +67,13 @@ interface AgendaViewProps {
   promotions: Promotion[];
   clients?: Client[];
   salonConfig?: SalonConfig;
-  onAddAppointment: (apt: Appointment) => void;
-  onUpdateAppointment: (apt: Appointment) => void;
+  onAddAppointment: (apt: Appointment) => Promise<void>;
+  onUpdateAppointment: (apt: Appointment) => Promise<void>;
   onCheckoutAppointment: (
     appointment: Appointment,
     paymentMethod: PaymentMethod,
     itemsPurchased: PurchasedProductItem[]
-  ) => void;
+  ) => Promise<void>;
 }
 
 export const AgendaView: React.FC<AgendaViewProps> = ({
@@ -102,6 +103,10 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [newProId, setNewProId] = useState<string>(professionals[0]?.id || '');
   const [newTime, setNewTime] = useState<string>('09:00');
   const [newNotes, setNewNotes] = useState<string>('');
+  const [manualError, setManualError] = useState<string>('');
+  const [isSavingManual, setIsSavingManual] = useState<boolean>(false);
+  const [rescheduleError, setRescheduleError] = useState<string>('');
+  const [isSavingReschedule, setIsSavingReschedule] = useState<boolean>(false);
 
   // Autocomplete Clients for Manual Appointment
   const autocompleteClients = React.useMemo(() => {
@@ -367,13 +372,27 @@ ${gCalUrl}`;
       )
     : [];
 
+  const manualSlotsKey = manualAvailableSlots.join(',');
+  React.useEffect(() => {
+    if (manualAvailableSlots.length > 0 && !manualAvailableSlots.includes(newTime)) {
+      setNewTime(manualAvailableSlots[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualSlotsKey]);
+
   const manualMatchedHappyHour = selectedServiceObj
     ? findMatchingHappyHour(promotions, selectedServiceObj, selectedDate, newTime)
     : null;
 
-  const handleCreateManualAppointment = (e: React.FormEvent) => {
+  const handleCreateManualAppointment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClientName || !newClientPhone || !selectedServiceObj || !selectedProObj) return;
+    setManualError('');
+    // Sem horário livre não cria: nada de horário "padrão" furando a trava.
+    if (!manualAvailableSlots.includes(newTime)) {
+      setManualError('Esse horário não está livre. Escolha um horário disponível.');
+      return;
+    }
 
     let finalPrice = selectedServiceObj.price;
     let discountAmount: number | undefined = undefined;
@@ -404,7 +423,19 @@ ${gCalUrl}`;
       createdAt: new Date().toISOString()
     };
 
-    onAddAppointment(newApt);
+    setIsSavingManual(true);
+    try {
+      await onAddAppointment(newApt);
+    } catch (err) {
+      setManualError(
+        isSlotTakenError(err)
+          ? 'Esse horário acabou de ser reservado. Escolha outro horário.'
+          : 'Não foi possível salvar. Confira a conexão e tente de novo.'
+      );
+      return;
+    } finally {
+      setIsSavingManual(false);
+    }
     setIsNewModalOpen(false);
     setNewClientName('');
     setNewClientPhone('');
@@ -432,9 +463,10 @@ ${gCalUrl}`;
       )
     : [];
 
-  const handleConfirmReschedule = (e: React.FormEvent) => {
+  const handleConfirmReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rescheduleApt || !rescheduleDate || !rescheduleTime) return;
+    setRescheduleError('');
 
     const updatedApt: Appointment = {
       ...rescheduleApt,
@@ -444,7 +476,19 @@ ${gCalUrl}`;
       status: 'scheduled'
     };
 
-    onUpdateAppointment(updatedApt);
+    setIsSavingReschedule(true);
+    try {
+      await onUpdateAppointment(updatedApt);
+    } catch (err) {
+      setRescheduleError(
+        isSlotTakenError(err)
+          ? 'Esse horário acabou de ser reservado. Escolha outro horário.'
+          : 'Não foi possível salvar. Confira a conexão e tente de novo.'
+      );
+      return;
+    } finally {
+      setIsSavingReschedule(false);
+    }
     setRescheduleApt(null);
 
     // If notify checked, trigger WhatsApp dispatch modal with 'rescheduled' template
@@ -460,7 +504,7 @@ ${gCalUrl}`;
       ...apt,
       status: 'in_progress',
       actualStart: apt.actualStart || nowTime
-    });
+    }).catch(() => {});
   };
 
   const handleFinishService = (apt: Appointment) => {
@@ -471,7 +515,7 @@ ${gCalUrl}`;
       actualEnd: apt.actualEnd || nowTime,
       isPaid: true
     };
-    onUpdateAppointment(updated);
+    onUpdateAppointment(updated).catch(() => {});
     setCheckoutApt(updated);
     setSelectedProductsToAttach(updated.itemsPurchased || []);
   };
@@ -482,7 +526,7 @@ ${gCalUrl}`;
       durationMinutes: Math.max(15, duration),
       marginBeforeMinutes: Math.max(0, marginBefore),
       marginAfterMinutes: Math.max(0, marginAfter)
-    });
+    }).catch(() => {});
     setEditingDurationAptId(null);
   };
 
@@ -491,7 +535,7 @@ ${gCalUrl}`;
     onUpdateAppointment({
       ...apt,
       clientName: editingNameText.trim()
-    });
+    }).catch(() => {});
     setEditingNameAptId(null);
   };
 
@@ -545,7 +589,14 @@ ${gCalUrl}`;
         status: 'confirmed',
         decidedAt: new Date().toISOString()
       };
-      onUpdateAppointment(updated);
+      // Salva pela função central (trava de horário na mesma
+      // transação) ANTES de avisar: se a trava recusar duplicado,
+      // nenhum WhatsApp de confirmado sai.
+      try {
+        await onUpdateAppointment(updated);
+      } catch {
+        return; // aviso já mostrado no App
+      }
       await notifyClientDecision(updated, 'confirmation');
     } finally {
       endDecision(apt.id);
@@ -553,7 +604,8 @@ ${gCalUrl}`;
   };
 
   // Recusar pedido pendente (uma vez só) + WhatsApp ao cliente.
-  // Recusado libera o horário na página pública (busySlots).
+  // Recusado libera o horário: a entrada sai da trava na mesma
+  // transação do salvamento central e some do busySlots público.
   const handleRejectAppointment = async () => {
     const apt = rejectApt;
     if (!apt || !canRejectAppointment(apt.status) || decidingAptIds.has(apt.id)) return;
@@ -566,7 +618,11 @@ ${gCalUrl}`;
         decidedAt: new Date().toISOString(),
         rejectionReason: reason || undefined
       };
-      onUpdateAppointment(updated);
+      try {
+        await onUpdateAppointment(updated);
+      } catch {
+        return; // aviso já mostrado no App; modal fica aberto
+      }
       setRejectApt(null);
       setRejectReason('');
       await notifyClientDecision(updated, 'rejected', reason);
@@ -604,9 +660,13 @@ ${gCalUrl}`;
   };
 
   // Complete Checkout
-  const handleFinalizeCheckout = () => {
+  const handleFinalizeCheckout = async () => {
     if (!checkoutApt) return;
-    onCheckoutAppointment(checkoutApt, checkoutPaymentMethod, selectedProductsToAttach);
+    try {
+      await onCheckoutAppointment(checkoutApt, checkoutPaymentMethod, selectedProductsToAttach);
+    } catch {
+      return; // aviso no App; modal continua aberto para tentar de novo
+    }
     setCheckoutApt(null);
     setSelectedProductsToAttach([]);
   };
@@ -990,7 +1050,7 @@ ${gCalUrl}`;
 
                           {(apt.status === 'scheduled' || apt.status === 'confirmed') && (
                             <button
-                              onClick={() => onUpdateAppointment({ ...apt, status: 'in_progress' })}
+                              onClick={() => { onUpdateAppointment({ ...apt, status: 'in_progress' }).catch(() => {}); }}
                               className="text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 transition-colors"
                             >
                               Iniciar Atendimento
@@ -1011,7 +1071,7 @@ ${gCalUrl}`;
 
                           {!isTerminalAppointmentStatus(apt.status) && apt.status !== 'pending' && (
                             <button
-                              onClick={() => onUpdateAppointment({ ...apt, status: 'cancelled' })}
+                              onClick={() => { onUpdateAppointment({ ...apt, status: 'cancelled' }).catch(() => {}); }}
                               title="Cancelar Agendamento"
                               className="text-xs text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg border border-transparent hover:border-rose-200"
                             >
@@ -1150,7 +1210,7 @@ ${gCalUrl}`;
 
                       {(apt.status === 'scheduled' || apt.status === 'confirmed') && (
                         <button
-                          onClick={() => onUpdateAppointment({ ...apt, status: 'in_progress' })}
+                          onClick={() => { onUpdateAppointment({ ...apt, status: 'in_progress' }).catch(() => {}); }}
                           className="text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 transition-colors"
                         >
                           Iniciar Atendimento
@@ -1171,7 +1231,7 @@ ${gCalUrl}`;
 
                       {!isTerminalAppointmentStatus(apt.status) && apt.status !== 'pending' && (
                         <button
-                          onClick={() => onUpdateAppointment({ ...apt, status: 'cancelled' })}
+                          onClick={() => { onUpdateAppointment({ ...apt, status: 'cancelled' }).catch(() => {}); }}
                           title="Cancelar Agendamento"
                           className="text-xs text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg border border-transparent hover:border-rose-200"
                         >
@@ -1343,7 +1403,7 @@ ${gCalUrl}`;
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
                   >
                     {manualAvailableSlots.length === 0 ? (
-                      <option value="09:00">09:00 (Padrão)</option>
+                      <option value="">Sem horários livres nesta data</option>
                     ) : (
                       manualAvailableSlots.map((slot) => (
                         <option key={slot} value={slot}>
@@ -1386,6 +1446,12 @@ ${gCalUrl}`;
                 </div>
               )}
 
+              {manualError && (
+                <p className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-xl px-3 py-2">
+                  {manualError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1396,9 +1462,10 @@ ${gCalUrl}`;
                 </button>
                 <button
                   type="submit"
-                  className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all"
+                  disabled={isSavingManual || manualAvailableSlots.length === 0}
+                  className="bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all"
                 >
-                  Confirmar Agendamento
+                  {isSavingManual ? 'Reservando...' : 'Confirmar Agendamento'}
                 </button>
               </div>
             </form>
@@ -1990,6 +2057,12 @@ ${gCalUrl}`;
                 />
               </div>
 
+              {rescheduleError && (
+                <p className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-xl px-3 py-2">
+                  {rescheduleError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -2000,10 +2073,11 @@ ${gCalUrl}`;
                 </button>
                 <button
                   type="submit"
-                  className="bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+                  disabled={isSavingReschedule}
+                  className="bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <CalendarDays className="w-4 h-4" />
-                  Salvar Reagendamento
+                  {isSavingReschedule ? 'Reservando...' : 'Salvar Reagendamento'}
                 </button>
               </div>
             </form>

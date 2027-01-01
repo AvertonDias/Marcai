@@ -72,14 +72,14 @@ export interface Professional {
   password?: string;
 }
 
-export type AppointmentStatus = 
+export type AppointmentStatus =
   | 'pending' // pedido público aguardando confirmação do dono
-  | 'scheduled' 
-  | 'confirmed' 
-  | 'in_progress' 
-  | 'completed' 
-  | 'cancelled' 
-  | 'rejected' // pedido pendente recusado pelo dono (≠ cancelado)
+  | 'scheduled'
+  | 'confirmed'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled'
+  | 'rejected' // pedido recusado pelo dono: libera o horário
   | 'no_show';
 
 export type PaymentMethod = 'pix' | 'credit' | 'debit' | 'cash';

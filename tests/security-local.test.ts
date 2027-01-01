@@ -2,11 +2,21 @@
 // 1. documento público não vaza custo/comissão/telefone/token;
 // 2. pedido público nasce 'pending' sem WhatsApp de confirmado;
 // 3. regras não têm mais "allow read, write: if true";
-// 4. servidor exige token nas rotas do WhatsApp.
+// 4. servidor exige token nas rotas do WhatsApp;
+// 5. convite de profissional: token forte, só hash no banco, link
+//    com token no fragmento, sem auto-cadastro liberando acesso.
 // Rodar: npm run test:security
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPublicSalonProfile } from '../src/utils/firebaseSync';
+import {
+  generateInviteToken,
+  hashInviteToken,
+  buildInviteUrl,
+  parseInviteTokenFromHash,
+  inviteExpiryDate,
+  INVITE_TTL_DAYS
+} from '../src/utils/proInvite';
 import {
   appointmentFreesSlot,
   canConfirmAppointment,
@@ -95,6 +105,46 @@ for (const route of ['send', 'status', 'qr', 'pair-code', 'logout']) {
 }
 console.log('ok - rotas do WhatsApp exigem token do servidor');
 
+
+// --- Convite de profissional ---
+const token1 = generateInviteToken();
+const token2 = generateInviteToken();
+assert.equal(token1.length, 43, 'token de 32 bytes em base64url tem 43 caracteres');
+assert.match(token1, /^[A-Za-z0-9_-]+$/, 'token só com caracteres seguros de URL');
+assert.notEqual(token1, token2, 'tokens gerados não se repetem');
+const hash1 = await hashInviteToken(token1);
+assert.match(hash1, /^[0-9a-f]{64}$/, 'hash SHA-256 em hex');
+assert.equal(hash1, await hashInviteToken(token1), 'hash é determinístico');
+assert.notEqual(hash1, token1, 'o que vai ao banco não é o token');
+assert.equal(INVITE_TTL_DAYS, 7);
+assert.equal(
+  inviteExpiryDate(new Date('2027-01-01T00:00:00Z')).toISOString(),
+  '2027-01-08T00:00:00.000Z',
+  'convite expira em 7 dias'
+);
+const inviteUrl = buildInviteUrl('https://exemplo.invalid', 'salao-ficticio', token1);
+assert.ok(inviteUrl.includes('#convite=' + token1), 'token vai no fragmento');
+assert.ok(!inviteUrl.split('#')[0].includes(token1), 'token fora da query');
+assert.equal(parseInviteTokenFromHash('#convite=' + token1), token1);
+assert.equal(parseInviteTokenFromHash('#convite=curto'), null);
+assert.equal(parseInviteTokenFromHash(''), null);
+assert.equal(parseInviteTokenFromHash('#agendamento'), null);
+console.log('ok - convite: token forte, só hash, 7 dias, token no fragmento');
+
+assert.ok(rules.includes('professional_invites'), 'regras sem coleção de convites');
+assert.ok(rules.includes('getAfter'), 'aceite não é atômico nas regras');
+assert.ok(rules.includes('email_verified'), 'aceite não exige e-mail verificado');
+assert.ok(rules.includes("resource.data.expiresAt > request.time"), 'regras não conferem expiração');
+assert.ok(rules.includes("status == 'pending'"), 'regras não conferem uso único');
+const proJoin = readFileSync(new URL('../src/components/ProJoinView.tsx', import.meta.url), 'utf8');
+assert.ok(proJoin.includes('acceptProfessionalInvite'), 'tela de convite não usa o aceite seguro');
+assert.ok(!proJoin.includes('marcat_pro_invite'), 'tela de convite ainda confia em localStorage');
+const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+assert.ok(!app.includes('marcat_pro_invite'), 'App ainda confia em convite no localStorage');
+assert.ok(!/(?<!un)linkProfessionalAccount\(/.test(app), 'App ainda vincula profissional sem aceite');
+const settings = readFileSync(new URL('../src/components/SalonSettingsModal.tsx', import.meta.url), 'utf8');
+assert.ok(!settings.includes('view=pro-join'), 'configurações ainda geram link genérico de convite');
+console.log('ok - sem auto-cadastro: vínculo só no aceite do convite');
 const vercelSend = readFileSync(new URL('../api/whatsapp/send.ts', import.meta.url), 'utf8');
 assert.ok(vercelSend.includes('MARCAI_WHATSAPP_SERVER_TOKEN'), 'rota Vercel send sem token de ambiente');
 assert.ok(vercelSend.includes('x-marcai-server-token'), 'rota Vercel send sem conferir cabeçalho do dono');

@@ -20,11 +20,23 @@
   como todo finalizado, não muda mais de status — trava no app
   (`src/utils/appointmentStatus.ts`) e nas regras
   (`isValidAppointmentTransition`).
-- **Vínculo de profissional criado pelo dono**: ao cadastrar/atualizar
-  profissional com e-mail, o dono grava `professional_accounts/{email}`.
-  Ninguém se auto-vincula a um salão alheio; o auto-cadastro pela tela
-  de convite não concede mais acesso sozinho (convite seguro é etapa
-  seguinte).
+- **Convite de profissional com link expirável**: cadastrar o
+  profissional (com e-mail) **não** libera acesso. Na tela Equipe, o
+  dono toca **Convidar** e gera um link com token aleatório forte,
+  válido por **7 dias**, de **uso único** e vinculado a
+  salão+profissional+e-mail. No Firestore fica só o **hash SHA-256**
+  do token (`professional_invites/{hash}`); o token puro vai apenas no
+  link (no fragmento `#convite=...`) e não fica salvo. O profissional
+  abre o link, entra/cria conta **com o e-mail convidado** (precisa
+  estar verificado; conta Google já vem verificada) e aceita — só
+  então o vínculo `professional_accounts/{email}` é criado, no mesmo
+  lote que marca o convite como usado. As regras recusam convite
+  expirado, já usado, revogado ou aceito por outro e-mail, e visitante
+  não lê convites. Gerar um convite novo cancela o pendente anterior
+  do mesmo profissional; o dono também pode cancelar na hora. Não
+  existe mais link genérico do salão nem auto-cadastro que libere
+  acesso. Trocar o e-mail ou excluir o profissional remove o vínculo
+  do e-mail antigo.
 - **Servidor WhatsApp com token**: rotas `send|status|qr|pair-code|logout`
   exigem `MARCAI_WHATSAPP_SERVER_TOKEN` (variável de ambiente do
   servidor). Sem a variável, as rotas respondem 503 (fechadas). O dono
@@ -43,7 +55,9 @@
    `npm run test:rules` roda as regras no emulador local com salão
    fictício — visitante não lê financeiro/clientes/custo, cria pedido
    `pending` válido, não cria `confirmed` nem campo extra, dono acessa
-   o próprio salão e outro usuário não acessa salão alheio.
+   o próprio salão e outro usuário não acessa salão alheio. Inclui o
+   convite: válido aceita uma vez, expirado/usado/revogado/e-mail
+   diferente/não verificado recusa, visitante não lê convites.
 3. **Ordem segura de publicação**:
    1. Mesclar este PR e publicar o **código** (site/servidor) com a
       variável `MARCAI_WHATSAPP_SERVER_TOKEN` definida no servidor.
@@ -56,6 +70,16 @@
       confirmação" na agenda, que confirmar dispara o WhatsApp de
       confirmado e que recusar outro pedido dispara o de recusa e
       libera o horário.
+      Testar também o convite: cadastrar profissional fictício com
+      e-mail, gerar o link em Equipe → Convidar, abrir em outro
+      navegador/aparelho, entrar com esse e-mail, aceitar e conferir
+      que a área do profissional abre; abrir o mesmo link de novo e
+      conferir que ele já foi usado.
+   - Profissional que já tinha vínculo antigo continua acessando.
+     Quem ainda não tinha vínculo agora precisa do convite — cadastrar
+     sozinho não libera mais. Convite só funciona com as regras novas
+     publicadas (antes disso a coleção de convites não existe nas
+     regras antigas).
    - Publicar as regras **antes** do código quebra a página pública
      antiga (ela lia o salão inteiro). Código primeiro, regras depois,
      na mesma janela.
@@ -65,8 +89,6 @@
 
 ## Pendências conhecidas (próximas etapas)
 
-- Convite de profissional com link assinado/expirável (hoje o acesso
-  nasce do cadastro feito pelo dono).
 - Push de verdade com o app fechado (hoje o aviso é interno/WhatsApp).
 - Trava de horário com transação (dois pedidos no mesmo horário ainda
   podem nascer `pending`; o dono confirma um e recusa o outro).

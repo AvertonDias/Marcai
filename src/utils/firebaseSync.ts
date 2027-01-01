@@ -10,18 +10,21 @@ import {
   where,
   writeBatch,
   serverTimestamp,
-  Timestamp
+  Timestamp,
+  runTransaction
 } from 'firebase/firestore';
+import {
+  isOccupyingStatus,
+  slotLockDocId,
+  slotLockEntryFor,
+  findSlotConflict,
+  withoutAppointmentEntry,
+  SlotTakenError,
+  SlotLockDoc,
+  SlotLockEntry
+} from './slotLock';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { EMPTY_SALON_CONFIG } from './storage';
-import { appointmentFreesSlot } from './appointmentStatus';
-import {
-  generateInviteToken,
-  hashInviteToken,
-  inviteExpiryDate,
-  buildInviteUrl,
-  ProfessionalInvite
-} from './proInvite';
 import {
   generateInviteToken,
   hashInviteToken,
@@ -69,8 +72,11 @@ const PATHS = {
   PROMOTIONS: 'promotions',
   NOTIFICATIONS: 'notifications',
   NOTIFICATION_SETTINGS: 'notification_settings',
-  PUBLIC_DATA: 'public_data'
+  PUBLIC_DATA: 'public_data',
+  SLOT_LOCKS: 'slot_locks'
 };
+
+const isDemoSalon = (salonId: string) => !salonId || salonId === 'demo' || salonId === 'default';
 
 const getCol = (salonId: string, pathName: string) => {
   const isDemo = !salonId || salonId === 'demo' || salonId === 'default';
@@ -182,8 +188,10 @@ export function buildPublicSalonProfile(input: {
   appointments: Appointment[];
   promotions: Promotion[];
 }): PublicSalonProfile {
+  // Só status que ocupam horário aparecem como ocupado na página
+  // pública: cancelled/rejected/completed/no_show liberam o horário.
   const busySlots: PublicBusySlot[] = input.appointments
-    .filter((a) => !appointmentFreesSlot(a.status))
+    .filter((a) => isOccupyingStatus(a.status))
     .map((a) => ({
       professionalId: a.professionalId,
       date: a.date,
@@ -246,8 +254,15 @@ export function subscribeToPublicSalonProfile(
  * Pedido do visitante: nasce 'pending' (aguardando confirmação do dono),
  * só com os campos que a regra do Firestore aceita. Sem WhatsApp de
  * confirmado aqui — o aviso sai quando o dono confirmar na agenda.
+ *
+ * Trava de horário: transação que lê o documento de trava do
+ * profissional+data, confere sobreposição e grava pedido + entrada
+ * na trava juntos. Se outra pessoa reservou antes, lança
+ * SlotTakenError para a página pública pedir outro horário. A trava
+ * só tem horário/duração/id do agendamento (sem dado do cliente).
  */
 export async function createPublicAppointmentRequest(apt: Appointment, salonId: string) {
+  const durationMinutes = Math.max(5, Math.round(Number(apt.durationMinutes) || 30));
   const request: Record<string, unknown> = {
     id: apt.id,
     clientName: (apt.clientName || '').trim().slice(0, 120),
@@ -256,7 +271,7 @@ export async function createPublicAppointmentRequest(apt: Appointment, salonId: 
     professionalId: apt.professionalId,
     date: apt.date,
     time: apt.time,
-    durationMinutes: apt.durationMinutes,
+    durationMinutes,
     price: apt.price,
     status: 'pending',
     origin: 'public',
@@ -268,7 +283,29 @@ export async function createPublicAppointmentRequest(apt: Appointment, salonId: 
   if (apt.promotionCode) request.promotionCode = String(apt.promotionCode).slice(0, 80);
   if (typeof apt.originalPrice === 'number') request.originalPrice = apt.originalPrice;
   if (typeof apt.discountAmount === 'number') request.discountAmount = apt.discountAmount;
-  await setDoc(doc(db, 'salons', salonId, PATHS.APPOINTMENTS, apt.id), request);
+
+  // Pedido público não tem margem: entrada da trava bate com o pedido.
+  const entry = slotLockEntryFor({
+    ...apt, status: 'pending', durationMinutes,
+    marginBeforeMinutes: 0, marginAfterMinutes: 0
+  })!;
+  const aptRef = doc(db, 'salons', salonId, PATHS.APPOINTMENTS, apt.id);
+  const lockRef = doc(db, 'salons', salonId, PATHS.SLOT_LOCKS, slotLockDocId(apt.professionalId, apt.date));
+  await runTransaction(db, async (tx) => {
+    const lockSnap = await tx.get(lockRef);
+    const entries: SlotLockEntry[] = lockSnap.exists()
+      ? ((lockSnap.data() as SlotLockDoc).entries || [])
+      : [];
+    if (findSlotConflict(entries, entry)) {
+      throw new SlotTakenError();
+    }
+    tx.set(lockRef, {
+      professionalId: apt.professionalId,
+      date: apt.date,
+      entries: [...withoutAppointmentEntry(entries, apt.id), entry]
+    });
+    tx.set(aptRef, request);
+  });
 }
 
 /**
@@ -377,6 +414,7 @@ export async function clearSalonDemoDataInFirestore(salonId: string) {
   try {
     const collectionsToClear = [
       PATHS.APPOINTMENTS,
+      PATHS.SLOT_LOCKS,
       PATHS.FINANCIAL,
       PATHS.CLIENTS,
       PATHS.STOCK_TX
@@ -749,12 +787,164 @@ export async function saveCatalogProductToFirestore(docData: any): Promise<void>
   }
 }
 
+/**
+ * Salva agendamento do dono/profissional RESPEITANDO a trava de
+ * horário, numa transação sobre o(s) documento(s) de trava:
+ * - status que ocupa (pending/scheduled/confirmed/in_progress): a
+ *   entrada deste agendamento entra na trava do profissional+data;
+ *   se sobrepõe entrada de OUTRO agendamento, lança SlotTakenError
+ *   e nada é gravado (vale para criação manual, reagendamento e
+ *   confirmação de duplicado antigo);
+ * - status que libera (cancelled/rejected/completed/no_show):
+ *   remove a entrada na mesma transação;
+ * - reagendar para outro profissional/data move a entrada de trava.
+ * Entrada de outro agendamento nunca é removida aqui.
+ *
+ * Quem chama precisa tratar o erro (SlotTakenError = horário
+ * reservado); antes esta função engolia o erro e a tela mostrava um
+ * agendamento que não existia no banco.
+ */
 export async function saveAppointmentToFirestore(apt: Appointment, salonId: string = 'default') {
-  try {
-    const clean = JSON.parse(JSON.stringify(apt));
+  const clean = JSON.parse(JSON.stringify(apt));
+  if (isDemoSalon(salonId)) {
     await setDoc(getDocRef(salonId, PATHS.APPOINTMENTS, apt.id), clean);
+    return;
+  }
+  const aptRef = doc(db, 'salons', salonId, PATHS.APPOINTMENTS, apt.id);
+  const newEntry = slotLockEntryFor(apt);
+  try {
+    await runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(aptRef);
+      const existing = existingSnap.exists() ? (existingSnap.data() as Appointment) : null;
+
+      const lockIds = new Set<string>();
+      if (existing?.professionalId && existing?.date) {
+        lockIds.add(slotLockDocId(existing.professionalId, existing.date));
+      }
+      if (apt.professionalId && apt.date) {
+        lockIds.add(slotLockDocId(apt.professionalId, apt.date));
+      }
+      const locks = new Map<string, { ref: ReturnType<typeof doc>; data: SlotLockDoc | null }>();
+      for (const lockId of lockIds) {
+        const ref = doc(db, 'salons', salonId, PATHS.SLOT_LOCKS, lockId);
+        const snap = await tx.get(ref);
+        locks.set(lockId, { ref, data: snap.exists() ? (snap.data() as SlotLockDoc) : null });
+      }
+
+      const newLockId = slotLockDocId(apt.professionalId, apt.date);
+      if (newEntry) {
+        const entries = locks.get(newLockId)?.data?.entries || [];
+        if (findSlotConflict(entries, newEntry)) {
+          throw new SlotTakenError();
+        }
+      }
+
+      // Remove a entrada antiga de onde ela estiver e grava a nova.
+      for (const [lockId, lock] of locks) {
+        const others = withoutAppointmentEntry(lock.data?.entries || [], apt.id);
+        const entries = lockId === newLockId && newEntry ? [...others, newEntry] : others;
+        const [professionalId, date] = lockId === newLockId
+          ? [apt.professionalId, apt.date]
+          : [lock.data?.professionalId || existing!.professionalId, lock.data?.date || existing!.date];
+        tx.set(lock.ref, { professionalId, date, entries });
+      }
+
+      tx.set(aptRef, clean);
+    });
   } catch (e) {
-    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.APPOINTMENTS}/${apt.id}`);
+    if (!(e instanceof SlotTakenError)) {
+      handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.APPOINTMENTS}/${apt.id}`);
+    }
+    throw e;
+  }
+}
+
+/** Exclui o agendamento e libera a entrada dele na trava, juntos. */
+export async function deleteAppointmentFromFirestore(apt: Appointment, salonId: string = 'default') {
+  if (isDemoSalon(salonId)) {
+    await deleteDoc(getDocRef(salonId, PATHS.APPOINTMENTS, apt.id));
+    return;
+  }
+  const aptRef = doc(db, 'salons', salonId, PATHS.APPOINTMENTS, apt.id);
+  await runTransaction(db, async (tx) => {
+    const existingSnap = await tx.get(aptRef);
+    const existing = existingSnap.exists() ? (existingSnap.data() as Appointment) : apt;
+    if (existing.professionalId && existing.date) {
+      const lockRef = doc(
+        db, 'salons', salonId, PATHS.SLOT_LOCKS,
+        slotLockDocId(existing.professionalId, existing.date)
+      );
+      const lockSnap = await tx.get(lockRef);
+      if (lockSnap.exists()) {
+        const lock = lockSnap.data() as SlotLockDoc;
+        tx.set(lockRef, {
+          professionalId: lock.professionalId || existing.professionalId,
+          date: lock.date || existing.date,
+          entries: withoutAppointmentEntry(lock.entries || [], apt.id)
+        });
+      }
+    }
+    tx.delete(aptRef);
+  });
+}
+
+// Assinaturas já conferidas nesta sessão, para o backfill abaixo não
+// reler a mesma trava a cada mudança da agenda.
+const ensuredSlotLocks = new Set<string>();
+
+/**
+ * Migração/backfill: agendamentos criados antes da trava (ou por
+ * caminho que não gravou a entrada) ganham a entrada quando o dono
+ * abre o app. Só futuros/hoje e status que ocupa. Se dois antigos se
+ * sobrepõem, o primeiro trava e o outro fica sem entrada até o dono
+ * cancelar/recusar um deles (confirmar o segundo recusa com
+ * SlotTakenError, que é o comportamento desejado).
+ */
+export async function ensureAppointmentSlotLocks(appointments: Appointment[], salonId: string) {
+  if (isDemoSalon(salonId)) return;
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  for (const apt of appointments) {
+    if (!isOccupyingStatus(apt.status) || !apt.date || apt.date < todayStr) continue;
+    const signature = [
+      salonId, apt.id, apt.professionalId, apt.date, apt.time,
+      apt.durationMinutes, apt.marginBeforeMinutes || 0, apt.marginAfterMinutes || 0
+    ].join('|');
+    if (ensuredSlotLocks.has(signature)) continue;
+    ensuredSlotLocks.add(signature);
+    const entry = slotLockEntryFor(apt);
+    if (!entry) continue;
+    try {
+      const lockRef = doc(
+        db, 'salons', salonId, PATHS.SLOT_LOCKS,
+        slotLockDocId(apt.professionalId, apt.date)
+      );
+      await runTransaction(db, async (tx) => {
+        const lockSnap = await tx.get(lockRef);
+        const entries: SlotLockEntry[] = lockSnap.exists()
+          ? ((lockSnap.data() as SlotLockDoc).entries || [])
+          : [];
+        const current = entries.find((e) => e.appointmentId === apt.id);
+        if (current && JSON.stringify(current) === JSON.stringify(entry)) return;
+        if (findSlotConflict(entries, entry)) {
+          console.warn(
+            `[slot-lock] agendamento ${apt.id} sobrepõe outro já travado em ${apt.date} ${apt.time}; ` +
+            'cancele/recuse um dos dois para liberar.'
+          );
+          return;
+        }
+        tx.set(lockRef, {
+          professionalId: apt.professionalId,
+          date: apt.date,
+          entries: [...withoutAppointmentEntry(entries, apt.id), entry]
+        });
+      });
+    } catch (e) {
+      // Sem travar a tela por causa do backfill; tenta de novo na
+      // próxima abertura (assinatura sai do cache em erro de rede).
+      ensuredSlotLocks.delete(signature);
+      console.warn('[slot-lock] backfill falhou, tentará de novo:', e);
+    }
   }
 }
 

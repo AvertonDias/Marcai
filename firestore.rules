@@ -14,13 +14,17 @@ rules_version = '2';
 //   Auto-cadastro sem convite não concede acesso.
 // - Visitante sem login: lê SOMENTE salons/{id}/public_data/profile
 //   (documento público enxuto, sem custo/comissão/telefone de
-//   cliente/token) e cria pedido 'pending' validado em appointments.
-//   Não lê clientes, financeiro, estoque, produtos ou notificações,
-//   e não altera nem apaga nada.
+//   cliente/token), lê a trava de horário do profissional+data
+//   (slot_locks: só horário/duração/id do agendamento, sem dado de
+//   cliente) e cria pedido 'pending' validado em appointments junto
+//   com a entrada dele na trava, na mesma transação. Não lê
+//   clientes, financeiro, estoque, produtos ou notificações, não
+//   apaga/altera entrada de trava alheia e não altera nem apaga
+//   agendamento.
 // - Decisão do pedido: confirmar só de 'pending'/'scheduled', recusar
 //   ('rejected') só de 'pending'; finalizado (completed/cancelled/
-//   rejected/no_show) não muda mais de status. Mesmas travas do app
-//   (src/utils/appointmentStatus.ts).
+//   rejected/no_show) não muda mais de status e libera a trava.
+//   Mesmas travas do app (src/utils/appointmentStatus.ts).
 // - Todo o resto é negado por padrão (sem match = sem acesso).
 //
 // ATENÇÃO NA PUBLICAÇÃO: publicar estas regras junto/depois do código
@@ -158,6 +162,101 @@ service cloud.firestore {
             && to != 'pending'));
     }
 
+    // ---- Trava de horário (slot_locks/{professionalId}__{date}) ----
+    // entries: intervalos ocupados {appointmentId, time,
+    // durationMinutes, marginBeforeMinutes, marginAfterMinutes}.
+    // A transação do app confere sobreposição; as regras garantem que
+    // o visitante só anexa a entrada do próprio pedido pending, sem
+    // apagar/alterar entrada alheia, e que pedido público sem entrada
+    // na trava não nasce.
+    function slotLockPath(salonId, professionalId, date) {
+      return /databases/$(database)/documents/salons/$(salonId)/slot_locks/$(professionalId + '__' + date);
+    }
+
+    function isValidSlotLockEntry(entry) {
+      return entry is map
+        && entry.keys().hasOnly([
+          'appointmentId', 'time', 'durationMinutes',
+          'marginBeforeMinutes', 'marginAfterMinutes'
+        ])
+        && entry.keys().hasAll([
+          'appointmentId', 'time', 'durationMinutes',
+          'marginBeforeMinutes', 'marginAfterMinutes'
+        ])
+        && isShortString(entry.appointmentId, 128)
+        && entry.time is string && entry.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && entry.durationMinutes is int
+        && entry.durationMinutes >= 5 && entry.durationMinutes <= 480
+        && entry.marginBeforeMinutes is int
+        && entry.marginBeforeMinutes >= 0 && entry.marginBeforeMinutes <= 240
+        && entry.marginAfterMinutes is int
+        && entry.marginAfterMinutes >= 0 && entry.marginAfterMinutes <= 240;
+    }
+
+    function isValidSlotLockDoc(lockId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['professionalId', 'date', 'entries'])
+        && d.keys().hasAll(['professionalId', 'date', 'entries'])
+        && isShortString(d.professionalId, 128)
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && lockId == d.professionalId + '__' + d.date
+        && d.entries is list && d.entries.size() <= 200;
+    }
+
+    // Entrada do visitante tem que ser do pedido pending que nasce na
+    // mesma transação, com mesmo profissional/data/horário/duração e
+    // sem margem (pedido público não tem margem).
+    function entryMatchesPublicRequest(salonId, entry) {
+      let apt = getAfter(
+        /databases/$(database)/documents/salons/$(salonId)/appointments/$(entry.appointmentId)
+      ).data;
+      return apt.status == 'pending'
+        && apt.origin == 'public'
+        && apt.id == entry.appointmentId
+        && apt.professionalId == request.resource.data.professionalId
+        && apt.date == request.resource.data.date
+        && apt.time == entry.time
+        && apt.durationMinutes == entry.durationMinutes
+        && entry.marginBeforeMinutes == 0
+        && entry.marginAfterMinutes == 0;
+    }
+
+    function isValidVisitorSlotLockCreate(salonId, lockId) {
+      let d = request.resource.data;
+      return isValidSlotLockDoc(lockId)
+        && d.entries.size() == 1
+        && isValidSlotLockEntry(d.entries[0])
+        && entryMatchesPublicRequest(salonId, d.entries[0]);
+    }
+
+    function isValidVisitorSlotLockUpdate(salonId, lockId) {
+      let d = request.resource.data;
+      let newEntries = d.entries.removeAll(resource.data.entries);
+      return isValidSlotLockDoc(lockId)
+        && d.professionalId == resource.data.professionalId
+        && d.date == resource.data.date
+        && resource.data.entries is list
+        && d.entries.size() == resource.data.entries.size() + 1
+        && d.entries.hasAll(resource.data.entries)
+        && newEntries.size() == 1
+        && isValidSlotLockEntry(newEntries[0])
+        && entryMatchesPublicRequest(salonId, newEntries[0]);
+    }
+
+    // Pedido público só nasce com a entrada dele já na trava (mesma
+    // transação). Sem trava, sem pedido: não dá para furar a fila.
+    function hasPublicSlotLock(salonId, appointmentId) {
+      let d = request.resource.data;
+      return d.id == appointmentId
+        && getAfter(slotLockPath(salonId, d.professionalId, d.date)).data.entries.hasAny([{
+          'appointmentId': d.id,
+          'time': d.time,
+          'durationMinutes': d.durationMinutes,
+          'marginBeforeMinutes': 0,
+          'marginAfterMinutes': 0
+        }]);
+    }
+
     // ---- Salão ----
     match /salons/{salonId} {
 
@@ -176,13 +275,28 @@ service cloud.firestore {
         allow update: if canAccessSalon(salonId)
           && isValidAppointmentTransition();
         // 'rejected' só nasce recusando um 'pending' (update acima),
-        // nunca direto na criação; visitante só cria 'pending'.
+        // nunca direto na criação; visitante só cria 'pending' e só
+        // com a entrada dele já na trava (mesma transação).
         allow create: if (canAccessSalon(salonId)
             && request.resource.data.status in [
               'pending', 'scheduled', 'confirmed', 'in_progress',
               'completed', 'cancelled', 'no_show'
             ])
-          || isValidPublicRequest();
+          || (isValidPublicRequest() && hasPublicSlotLock(salonId, appointmentId));
+      }
+
+      // Trava de horário por profissional+data. Leitura liberada
+      // porque só tem horário/duração/id (busySlots público já mostra
+      // o mesmo) e a transação do visitante precisa ler para conferir
+      // sobreposição. Listar, só dono/profissional vinculado.
+      match /slot_locks/{lockId} {
+        allow get: if true;
+        allow list: if canAccessSalon(salonId);
+        allow create: if canAccessSalon(salonId)
+          || isValidVisitorSlotLockCreate(salonId, lockId);
+        allow update: if canAccessSalon(salonId)
+          || isValidVisitorSlotLockUpdate(salonId, lockId);
+        allow delete: if isOwner(salonId);
       }
 
       // Coleções internas conhecidas: só dono/profissional vinculado.

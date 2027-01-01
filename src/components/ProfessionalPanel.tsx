@@ -46,8 +46,8 @@ interface ProfessionalPanelProps {
     appointment: Appointment,
     paymentMethod: PaymentMethod,
     itemsPurchased: PurchasedProductItem[]
-  ) => void;
-  onUpdateAppointment?: (updatedApt: Appointment) => void;
+  ) => Promise<void>;
+  onUpdateAppointment?: (updatedApt: Appointment) => Promise<void>;
   isTeamMember?: boolean;
   teamMemberProId?: string | null;
 }
@@ -311,7 +311,13 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
   // Appointment Actions
   const handleStatusChange = async (apt: Appointment, newStatus: typeof apt.status) => {
     const updated = { ...apt, status: newStatus };
-    onUpdateAppointment?.(updated);
+    try {
+      // Trava de horário: confirmar duplicado recusa aqui e o
+      // WhatsApp de confirmado não sai.
+      await onUpdateAppointment?.(updated);
+    } catch {
+      return; // aviso já mostrado pelo App
+    }
 
     if (newStatus === 'confirmed') {
       const serviceObj = services.find(s => s.id === apt.serviceId);

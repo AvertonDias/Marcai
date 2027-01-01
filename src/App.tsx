@@ -65,8 +65,11 @@ import {
   publishPublicSalonProfile,
   buildPublicSalonProfile,
   createPublicAppointmentRequest,
+  deleteAppointmentFromFirestore,
+  ensureAppointmentSlotLocks,
   unlinkProfessionalAccount
 } from './utils/firebaseSync';
+import { appointmentsOverlap, isSlotTakenError, SlotTakenError } from './utils/slotLock';
 import { getDefaultProductImageUrl } from './lib/products/consolidation';
 import {
   APPOINTMENT_STATUS_LABELS,
@@ -498,6 +501,9 @@ export default function App() {
   useEffect(() => {
     if (!canAccessFullSalon || !salonConfig?.name) return;
     const timer = setTimeout(() => {
+      // Migração: agendamento antigo sem entrada na trava ganha a
+      // entrada agora (só futuros que ocupam horário).
+      ensureAppointmentSlotLocks(appointments, activeSalonId);
       publishPublicSalonProfile(activeSalonId, {
         config: salonConfig,
         professionals,
@@ -637,16 +643,29 @@ export default function App() {
   };
 
   // HANDLERS: Appointments
-  const handleAddAppointment = (rawApt: Appointment) => {
+  // Criação manual do dono respeita a trava: salva primeiro (transação
+  // confere sobreposição); em conflito, avisa e relança para a tela
+  // manter o formulário aberto. Notificação/cliente só depois de gravar.
+  const handleAddAppointment = async (rawApt: Appointment) => {
     const newApt = {
       ...rawApt,
       clientName: (rawApt.clientName || '').trim(),
       clientPhone: (rawApt.clientPhone || '').trim(),
       clientEmail: rawApt.clientEmail ? rawApt.clientEmail.trim() : undefined,
     };
+    try {
+      await saveAppointmentToFirestore(newApt, activeSalonId);
+    } catch (err) {
+      showToast(
+        isSlotTakenError(err)
+          ? 'Esse horário acabou de ser reservado. Escolha outro horário.'
+          : 'Não foi possível salvar o agendamento. Confira a conexão e tente de novo.',
+        'warning'
+      );
+      throw err;
+    }
     const updated = [newApt, ...appointments];
     updateAppointments(updated);
-    saveAppointmentToFirestore(newApt, activeSalonId);
 
     // Push notifications for BOTH Professional and Client
     const srvName = services.find((s) => s.id === newApt.serviceId)?.name || 'Serviço';
@@ -702,21 +721,29 @@ export default function App() {
     }
   };
 
-  // Pedido do visitante: grava só o pedido 'pending' validado.
-  // Não cria cliente, não notifica como confirmado e não lê nada interno.
-  const handlePublicAddAppointment = (rawApt: Appointment) => {
+  // Pedido do visitante: grava só o pedido 'pending' validado, com a
+  // trava de horário na mesma transação. Não cria cliente, não
+  // notifica como confirmado e não lê nada interno. Erro (inclusive
+  // SlotTakenError) sobe para a página pública mostrar e pedir outro
+  // horário — nada de tela de "confirmado" sem ter gravado.
+  const handlePublicAddAppointment = async (rawApt: Appointment) => {
     const pendingApt: Appointment = { ...rawApt, status: 'pending', origin: 'public' };
     if (activeSalonId === 'demo' || activeSalonId === 'default') {
+      if (appointments.some((a) => a.id !== pendingApt.id && appointmentsOverlap(a, pendingApt))) {
+        throw new SlotTakenError();
+      }
       setAppointments((prev) => [pendingApt, ...prev]);
       return;
     }
-    createPublicAppointmentRequest(pendingApt, activeSalonId).catch((err) => {
-      console.error('Erro ao enviar pedido público:', err);
-      showToast('Não foi possível enviar o pedido. Tente de novo ou chame o salão no WhatsApp.', 'warning');
-    });
+    await createPublicAppointmentRequest(pendingApt, activeSalonId);
   };
 
-  const handleUpdateAppointment = (rawApt: Appointment) => {
+  // Atualizar (confirmar/cancelar/recusar/reagendar/concluir) passa
+  // pela trava: confirmar duplicado sobreposto recusa; cancelar,
+  // recusar e concluir liberam a entrada na mesma transação. Em erro,
+  // a tela continua mostrando o estado anterior e quem chamou recebe
+  // a exceção (ex.: não mandar WhatsApp de confirmado).
+  const handleUpdateAppointment = async (rawApt: Appointment) => {
     const updatedApt = {
       ...rawApt,
       clientName: (rawApt.clientName || '').trim(),
@@ -736,12 +763,24 @@ export default function App() {
         `Este agendamento já está "${APPOINTMENT_STATUS_LABELS[originalApt.status] || originalApt.status}" e não pode mudar para "${APPOINTMENT_STATUS_LABELS[updatedApt.status] || updatedApt.status}".`,
         'warning'
       );
-      return;
+      // Lança para quem chamou não avisar o cliente (WhatsApp) de
+      // uma decisão que não foi salva.
+      throw new Error('invalid-appointment-transition');
     }
 
+    try {
+      await saveAppointmentToFirestore(updatedApt, activeSalonId);
+    } catch (err) {
+      showToast(
+        isSlotTakenError(err)
+          ? 'Esse horário acabou de ser reservado por outro agendamento. Cancele ou recuse um dos dois.'
+          : 'Não foi possível salvar a alteração. Confira a conexão e tente de novo.',
+        'warning'
+      );
+      throw err;
+    }
     const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
     updateAppointments(updated);
-    saveAppointmentToFirestore(updatedApt, activeSalonId);
 
     if (originalApt && originalApt.status !== updatedApt.status) {
       const srvName = services.find((s) => s.id === updatedApt.serviceId)?.name || 'Serviço';
@@ -802,7 +841,9 @@ export default function App() {
   };
 
   // Checkout Appointment (Complete & Pay)
-  const handleCheckoutAppointment = (
+  // Concluir libera a trava; grava o agendamento antes de financeiro/
+  // estoque para não lançar receita de checkout que não salvou.
+  const handleCheckoutAppointment = async (
     appointment: Appointment,
     paymentMethod: PaymentMethod,
     itemsPurchased: PurchasedProductItem[]
@@ -836,9 +877,14 @@ export default function App() {
       commissionAmount
     };
 
+    try {
+      await saveAppointmentToFirestore(completedApt, activeSalonId);
+    } catch (err) {
+      showToast('Não foi possível concluir o atendimento. Confira a conexão e tente de novo.', 'warning');
+      throw err;
+    }
     const updatedApts = appointments.map((a) => (a.id === appointment.id ? completedApt : a));
     updateAppointments(updatedApts);
-    saveAppointmentToFirestore(completedApt, activeSalonId);
 
     dispatchPushNotification(
       'client',
@@ -1796,9 +1842,17 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const id = appointmentIdToDelete;
+                  const aptToDelete = appointments.find((a) => a.id === id);
                   setAppointmentIdToDelete(null);
+                  if (!aptToDelete) return;
+                  try {
+                    await deleteAppointmentFromFirestore(aptToDelete, activeSalonId);
+                  } catch {
+                    showToast('Não foi possível excluir o agendamento. Confira a conexão e tente de novo.', 'warning');
+                    return;
+                  }
                   const updated = appointments.filter((a) => a.id !== id);
                   setAppointments(updated);
                   saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);

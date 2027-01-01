@@ -14,7 +14,8 @@ import {
   NotificationItem,
   NotificationTarget,
   NotificationType,
-  NotificationSettings
+  NotificationSettings,
+  PublicSalonProfile
 } from './types';
 import {
   loadStorageData,
@@ -59,7 +60,12 @@ import {
   markNotificationAsReadInFirestore,
   markAllNotificationsAsReadInFirestore,
   saveNotificationSettingsToFirestore,
-  getLinkedProfessionalAccount
+  getLinkedProfessionalAccount,
+  subscribeToPublicSalonProfile,
+  publishPublicSalonProfile,
+  buildPublicSalonProfile,
+  createPublicAppointmentRequest,
+  linkProfessionalAccount
 } from './utils/firebaseSync';
 import { getDefaultProductImageUrl } from './lib/products/consolidation';
 import { Navbar } from './components/Navbar';
@@ -204,6 +210,8 @@ export default function App() {
   const [promotions, setPromotions] = useState<Promotion[]>(initialData.promotions);
   const [notifications, setNotifications] = useState<NotificationItem[]>(initialData.notifications || []);
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(initialData.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS);
+  // Documento público enxuto (única leitura do visitante sem login)
+  const [publicProfile, setPublicProfile] = useState<PublicSalonProfile | null>(null);
 
   // Dispatch Push Notification
   const dispatchPushNotification = (
@@ -233,9 +241,10 @@ export default function App() {
   };
 
   // Computed Theme Palette from SalonConfig Theme Engine
+  const paletteConfig = viewMode === 'public' ? publicProfile?.config : salonConfig;
   const appPalette = getThemePalette(
-    salonConfig?.theme,
-    salonConfig?.primaryColor
+    paletteConfig?.theme,
+    paletteConfig?.primaryColor
   );
 
   // Sync document dark mode class automatically with active theme mode
@@ -460,7 +469,7 @@ export default function App() {
 
   // Reload local state when activeSalonId changes
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || viewMode === 'public') return;
     const data = loadStorageData(activeSalonId);
     setSalonConfig(data.config);
     setProfessionals(data.professionals);
@@ -475,9 +484,50 @@ export default function App() {
     if (data.notificationSettings) setNotificationSettings(data.notificationSettings);
   }, [activeSalonId, authLoading]);
 
-  // Seed & Subscribe to Firestore real-time updates for activeSalonId
+  const isPublicView = viewMode === 'public';
+  const canAccessFullSalon = Boolean(currentUser) && !isPublicView && (
+    isTeamMember ? teamMemberSalonId === activeSalonId : currentUser!.uid === activeSalonId
+  );
+
+  // Visitante: assina SOMENTE o documento público enxuto.
+  // Sem financeiro/clientes/custo/token e sem gravar o salão no aparelho.
   useEffect(() => {
-    if (authLoading) return;
+    if (!isPublicView) return;
+    if (activeSalonId === 'demo' || activeSalonId === 'default') {
+      const demo = loadStorageData('demo');
+      setPublicProfile(buildPublicSalonProfile({
+        config: demo.config,
+        professionals: demo.professionals,
+        services: demo.services,
+        appointments: demo.appointments,
+        promotions: demo.promotions
+      }));
+      return;
+    }
+    return subscribeToPublicSalonProfile(activeSalonId, setPublicProfile);
+  }, [isPublicView, activeSalonId]);
+
+  // Dono/profissional vinculado republica o documento público
+  // sempre que os dados internos mudam.
+  useEffect(() => {
+    if (!canAccessFullSalon || !salonConfig?.name) return;
+    const timer = setTimeout(() => {
+      publishPublicSalonProfile(activeSalonId, {
+        config: salonConfig,
+        professionals,
+        services,
+        appointments,
+        promotions
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [canAccessFullSalon, activeSalonId, salonConfig, professionals, services, appointments, promotions]);
+
+  // Seed & Subscribe to Firestore real-time updates for activeSalonId
+  // Só para dono/profissional vinculado logado. Visitante e demo
+  // não assinam as coleções internas.
+  useEffect(() => {
+    if (authLoading || !canAccessFullSalon) return;
     let unsubscribe: (() => void) | null = null;
 
     seedInitialFirestoreDataIfEmpty(activeSalonId, {
@@ -537,7 +587,7 @@ export default function App() {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [activeSalonId, currentUser, authLoading]);
+  }, [activeSalonId, currentUser, authLoading, canAccessFullSalon]);
 
   // Check URL parameters on mount for public link or QR Code navigation
   useEffect(() => {
@@ -553,8 +603,9 @@ export default function App() {
 
   // Dynamically update document title based on salon name
   useEffect(() => {
-    document.title = `Marcaí - ${salonConfig?.name || 'Agendamento Online'}`;
-  }, [salonConfig?.name]);
+    const titleName = viewMode === 'public' ? publicProfile?.config?.name : salonConfig?.name;
+    document.title = `Marcaí - ${titleName || 'Agendamento Online'}`;
+  }, [salonConfig?.name, publicProfile?.config?.name, viewMode]);
 
   // Sync state to LocalStorage and Firestore scoped to activeSalonId
   const updateConfig = (newConfig: SalonConfig) => {
@@ -665,6 +716,20 @@ export default function App() {
     }
   };
 
+  // Pedido do visitante: grava só o pedido 'pending' validado.
+  // Não cria cliente, não notifica como confirmado e não lê nada interno.
+  const handlePublicAddAppointment = (rawApt: Appointment) => {
+    const pendingApt: Appointment = { ...rawApt, status: 'pending', origin: 'public' };
+    if (activeSalonId === 'demo' || activeSalonId === 'default') {
+      setAppointments((prev) => [pendingApt, ...prev]);
+      return;
+    }
+    createPublicAppointmentRequest(pendingApt, activeSalonId).catch((err) => {
+      console.error('Erro ao enviar pedido público:', err);
+      showToast('Não foi possível enviar o pedido. Tente de novo ou chame o salão no WhatsApp.', 'warning');
+    });
+  };
+
   const handleUpdateAppointment = (rawApt: Appointment) => {
     const updatedApt = {
       ...rawApt,
@@ -680,6 +745,7 @@ export default function App() {
     if (originalApt && originalApt.status !== updatedApt.status) {
       const srvName = services.find((s) => s.id === updatedApt.serviceId)?.name || 'Serviço';
       const statusLabels: Record<string, string> = {
+        pending: 'Aguardando confirmação',
         scheduled: 'Agendado',
         confirmed: 'Confirmado',
         in_progress: 'Em Atendimento',
@@ -994,12 +1060,19 @@ export default function App() {
   const handleAddProfessional = (pro: Professional) => {
     updateProfessionals([...professionals, pro]);
     saveProfessionalToFirestore(pro, activeSalonId);
+    // Vínculo de acesso é criado pelo dono; profissional não se auto-vincula.
+    if (pro.email && currentUser && currentUser.uid === activeSalonId) {
+      linkProfessionalAccount(pro.email, activeSalonId, pro.id);
+    }
     showToast('Profissional cadastrado com sucesso!', 'success');
   };
 
   const handleUpdateProfessional = (pro: Professional) => {
     updateProfessionals(professionals.map((p) => (p.id === pro.id ? pro : p)));
     saveProfessionalToFirestore(pro, activeSalonId);
+    if (pro.email && currentUser && currentUser.uid === activeSalonId) {
+      linkProfessionalAccount(pro.email, activeSalonId, pro.id);
+    }
     showToast('Profissional atualizado com sucesso!', 'success');
   };
 
@@ -1298,15 +1371,29 @@ export default function App() {
       {/* Main Container View */}
       {viewMode === 'public' ? (
         <PublicBookingPage
-          salonConfig={salonConfig}
-          professionals={professionals}
-          services={services}
-          appointments={appointments}
-          clients={clients}
-          promotions={promotions}
-          onAddAppointment={handleAddAppointment}
-          onAddClient={handleAddClient}
-          onUpdateAppointment={handleUpdateAppointment}
+          salonConfig={publicProfile?.config || EMPTY_SALON_CONFIG}
+          professionals={publicProfile?.professionals || []}
+          services={publicProfile?.services || []}
+          appointments={(publicProfile?.busySlots || []).map((slot, i) => ({
+            id: `busy-${i}`,
+            clientName: '',
+            clientPhone: '',
+            serviceId: '',
+            professionalId: slot.professionalId,
+            date: slot.date,
+            time: slot.time,
+            durationMinutes: slot.durationMinutes,
+            price: 0,
+            status: 'scheduled' as const,
+            createdAt: '',
+            marginBeforeMinutes: slot.marginBeforeMinutes,
+            marginAfterMinutes: slot.marginAfterMinutes
+          }))}
+          clients={[]}
+          promotions={publicProfile?.promotions || []}
+          onAddAppointment={handlePublicAddAppointment}
+          onAddClient={() => {}}
+          onUpdateAppointment={undefined}
           preSelectedProId={preSelectedProId}
           salonId={activeSalonId}
           onBackToAdmin={currentUser ? () => setViewMode('admin') : undefined}

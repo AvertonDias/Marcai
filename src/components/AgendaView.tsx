@@ -270,7 +270,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const [editingNameAptId, setEditingNameAptId] = useState<string | null>(null);
   const [editingNameText, setEditingNameText] = useState<string>('');
 
-  const allPendingCount = appointments.filter((a) => a.status === 'scheduled').length;
+  const allPendingCount = appointments.filter((a) => a.status === 'pending' || a.status === 'scheduled').length;
 
   // Filtered Appointments
   const filteredAppointments = appointments.filter((apt) => {
@@ -283,7 +283,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   const displayedAppointments = showAllPending
     ? appointments
         .filter((apt) => {
-          if (apt.status !== 'scheduled') return false;
+          if (apt.status !== 'pending' && apt.status !== 'scheduled') return false;
           if (selectedProFilter !== 'all' && apt.professionalId !== selectedProFilter) return false;
           return true;
         })
@@ -896,7 +896,7 @@ ${gCalUrl}`;
                             </button>
                           )}
 
-                          {apt.status === 'scheduled' && (
+                          {(apt.status === 'pending' || apt.status === 'scheduled') && (
                             <button
                               onClick={() => handleConfirmAppointment(apt)}
                               className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
@@ -1044,7 +1044,7 @@ ${gCalUrl}`;
                       )}
 
                       {/* Status Action Buttons */}
-                      {apt.status === 'scheduled' && (
+                      {(apt.status === 'pending' || apt.status === 'scheduled') && (
                         <button
                           onClick={() => handleConfirmAppointment(apt)}
                           className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"

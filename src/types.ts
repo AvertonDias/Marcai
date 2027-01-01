@@ -73,6 +73,7 @@ export interface Professional {
 }
 
 export type AppointmentStatus = 
+  | 'pending' // pedido público aguardando confirmação do dono
   | 'scheduled' 
   | 'confirmed' 
   | 'in_progress' 
@@ -294,4 +295,28 @@ export interface NotificationSettings {
   notifyClientPromotions: boolean;
   vapidKey: string;
   soundEnabled: boolean;
+}
+
+/** Horário ocupado exposto na página pública: sem nome, telefone ou serviço do cliente. */
+export interface PublicBusySlot {
+  professionalId: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  durationMinutes: number;
+  marginBeforeMinutes?: number;
+  marginAfterMinutes?: number;
+}
+
+/**
+ * Documento público enxuto do salão (salons/{id}/public_data/profile).
+ * É a ÚNICA coisa que o visitante sem login lê: sem custo, comissão,
+ * telefone de profissional/cliente, financeiro ou token de WhatsApp.
+ */
+export interface PublicSalonProfile {
+  config: SalonConfig;
+  professionals: Professional[];
+  services: Service[];
+  promotions: Promotion[];
+  busySlots: PublicBusySlot[];
+  updatedAt: string;
 }

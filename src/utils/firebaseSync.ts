@@ -20,7 +20,9 @@ import {
   StockTransaction,
   Promotion,
   NotificationItem,
-  NotificationSettings
+  NotificationSettings,
+  PublicSalonProfile,
+  PublicBusySlot
 } from '../types';
 import {
   INITIAL_SALON_CONFIG,
@@ -46,7 +48,8 @@ const PATHS = {
   STOCK_TX: 'stockTransactions',
   PROMOTIONS: 'promotions',
   NOTIFICATIONS: 'notifications',
-  NOTIFICATION_SETTINGS: 'notification_settings'
+  NOTIFICATION_SETTINGS: 'notification_settings',
+  PUBLIC_DATA: 'public_data'
 };
 
 const getCol = (salonId: string, pathName: string) => {
@@ -64,6 +67,189 @@ const getDocRef = (salonId: string, pathName: string, docId: string) => {
   }
   return doc(db, 'salons', salonId, pathName, docId);
 };
+
+
+// ============================================================
+// PÁGINA PÚBLICA (visitante sem login)
+// O visitante lê SOMENTE salons/{id}/public_data/profile e só
+// cria pedido 'pending' validado em appointments. Nada de
+// financeiro, clientes, custo, comissão ou token no aparelho dele.
+// ============================================================
+
+function sanitizePublicConfig(config: SalonConfig): SalonConfig {
+  const pixEnabled = config.pixEnabledForBooking !== false && Boolean(config.pixKey?.trim());
+  return {
+    name: config.name || '',
+    slogan: config.slogan || '',
+    phone: config.phone || '',
+    whatsapp: config.whatsapp || '',
+    address: config.address || '',
+    logoUrl: config.logoUrl || '',
+    allowMultiPro: config.allowMultiPro !== false,
+    theme: config.theme,
+    primaryColor: config.primaryColor,
+    primaryColorHover: config.primaryColorHover,
+    secondaryColor: config.secondaryColor,
+    secondaryColorHover: config.secondaryColorHover,
+    // Pix só vai para a página pública se o dono habilitou pagamento no agendamento.
+    pixEnabledForBooking: pixEnabled,
+    pixKey: pixEnabled ? config.pixKey : '',
+    pixKeyType: pixEnabled ? config.pixKeyType : undefined,
+    pixBeneficiaryName: pixEnabled ? config.pixBeneficiaryName : '',
+    pixCity: pixEnabled ? config.pixCity : ''
+    // Fora de propósito: whatsappApiUrl, whatsappApiToken, proInviteCode.
+  };
+}
+
+function sanitizePublicProfessional(pro: Professional): Professional {
+  return {
+    id: pro.id,
+    name: pro.name,
+    role: pro.role,
+    roles: pro.roles,
+    avatar: pro.avatar || '',
+    email: '',
+    phone: '',
+    bio: pro.bio || '',
+    commissionRate: 0,
+    workingDays: pro.workingDays || [],
+    workStart: pro.workStart,
+    workEnd: pro.workEnd,
+    breakStart: pro.breakStart,
+    breakEnd: pro.breakEnd,
+    dailySchedules: pro.dailySchedules,
+    // Horários especiais/folgas sem o motivo (nota pode ser pessoal).
+    dateOverrides: pro.dateOverrides
+      ? Object.fromEntries(
+          Object.entries(pro.dateOverrides).map(([date, o]) => [
+            date,
+            {
+              date: o.date,
+              isWorkingDay: o.isWorkingDay,
+              workStart: o.workStart,
+              workEnd: o.workEnd,
+              hasBreak: o.hasBreak,
+              breakStart: o.breakStart,
+              breakEnd: o.breakEnd
+            }
+          ])
+        )
+      : undefined,
+    timeOffPeriods: (pro.timeOffPeriods || []).map((t) => ({
+      id: t.id,
+      startDate: t.startDate,
+      endDate: t.endDate,
+      reason: '',
+      type: t.type
+    })),
+    holidayRules: pro.holidayRules,
+    customHolidays: (pro.customHolidays || []).map((h) => ({ id: h.id, date: h.date, name: h.name })),
+    serviceIds: pro.serviceIds || [],
+    active: pro.active !== false
+    // Fora de propósito: email, phone, commissionRate, password.
+  };
+}
+
+function sanitizePublicPromotion(promo: Promotion): Promotion {
+  const { usageCount, ...rest } = promo;
+  return { ...rest, usageCount: undefined };
+}
+
+export function buildPublicSalonProfile(input: {
+  config: SalonConfig;
+  professionals: Professional[];
+  services: Service[];
+  appointments: Appointment[];
+  promotions: Promotion[];
+}): PublicSalonProfile {
+  const busySlots: PublicBusySlot[] = input.appointments
+    .filter((a) => a.status !== 'cancelled' && a.status !== 'no_show')
+    .map((a) => ({
+      professionalId: a.professionalId,
+      date: a.date,
+      time: a.time,
+      durationMinutes: a.durationMinutes,
+      marginBeforeMinutes: a.marginBeforeMinutes,
+      marginAfterMinutes: a.marginAfterMinutes
+    }));
+  return {
+    config: sanitizePublicConfig(input.config),
+    professionals: input.professionals.filter((p) => p.active !== false).map(sanitizePublicProfessional),
+    services: input.services.filter((srv) => srv.active !== false),
+    promotions: input.promotions.filter((p) => p.active).map(sanitizePublicPromotion),
+    busySlots,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+/** Dono/profissional vinculado republica o documento público a partir dos dados internos. */
+export async function publishPublicSalonProfile(
+  salonId: string,
+  input: {
+    config: SalonConfig;
+    professionals: Professional[];
+    services: Service[];
+    appointments: Appointment[];
+    promotions: Promotion[];
+  }
+) {
+  if (!salonId || salonId === 'demo' || salonId === 'default') return;
+  try {
+    const profile = buildPublicSalonProfile(input);
+    const clean = JSON.parse(JSON.stringify(profile));
+    await setDoc(doc(db, 'salons', salonId, PATHS.PUBLIC_DATA, 'profile'), clean);
+  } catch (e) {
+    handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PUBLIC_DATA}/profile`);
+  }
+}
+
+/** Assinatura do visitante: um único documento público, sem gravar o salão no aparelho. */
+export function subscribeToPublicSalonProfile(
+  salonId: string,
+  onProfile: (profile: PublicSalonProfile | null) => void
+) {
+  if (!salonId || salonId === 'demo' || salonId === 'default') {
+    onProfile(null);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(db, 'salons', salonId, PATHS.PUBLIC_DATA, 'profile'),
+    (snap) => onProfile(snap.exists() ? (snap.data() as PublicSalonProfile) : null),
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, `salons/${salonId}/${PATHS.PUBLIC_DATA}/profile`);
+      onProfile(null);
+    }
+  );
+}
+
+/**
+ * Pedido do visitante: nasce 'pending' (aguardando confirmação do dono),
+ * só com os campos que a regra do Firestore aceita. Sem WhatsApp de
+ * confirmado aqui — o aviso sai quando o dono confirmar na agenda.
+ */
+export async function createPublicAppointmentRequest(apt: Appointment, salonId: string) {
+  const request: Record<string, unknown> = {
+    id: apt.id,
+    clientName: (apt.clientName || '').trim().slice(0, 120),
+    clientPhone: (apt.clientPhone || '').trim().slice(0, 25),
+    serviceId: apt.serviceId,
+    professionalId: apt.professionalId,
+    date: apt.date,
+    time: apt.time,
+    durationMinutes: apt.durationMinutes,
+    price: apt.price,
+    status: 'pending',
+    origin: 'public',
+    createdAt: apt.createdAt || new Date().toISOString()
+  };
+  if (apt.clientEmail?.trim()) request.clientEmail = apt.clientEmail.trim().slice(0, 160);
+  if (apt.notes?.trim()) request.notes = apt.notes.trim().slice(0, 500);
+  if (apt.paymentMethod) request.paymentMethod = apt.paymentMethod;
+  if (apt.promotionCode) request.promotionCode = String(apt.promotionCode).slice(0, 80);
+  if (typeof apt.originalPrice === 'number') request.originalPrice = apt.originalPrice;
+  if (typeof apt.discountAmount === 'number') request.discountAmount = apt.discountAmount;
+  await setDoc(doc(db, 'salons', salonId, PATHS.APPOINTMENTS, apt.id), request);
+}
 
 /**
  * Seed Firestore with initial data for a specific salon if empty.

@@ -2,6 +2,7 @@ import { Appointment, Service, Professional, SalonConfig } from '../types';
 import { formatDateBR } from './storage';
 import { formatWhatsAppNumber } from './phoneMask';
 import { generateGoogleCalendarUrl } from './calendarUtils';
+import { serverTokenHeaders } from './serverToken';
 
 export type WhatsAppMessageType = 'confirmation' | 'reminder_24h' | 'reminder_1h' | 'rescheduled' | 'cancelled';
 
@@ -170,7 +171,7 @@ export async function sendWhatsAppNotification(params: WhatsAppMessageParams): P
     try {
       const proxyRes = await fetch('/api/whatsapp/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...serverTokenHeaders() },
         body: JSON.stringify({
           phone,
           message,

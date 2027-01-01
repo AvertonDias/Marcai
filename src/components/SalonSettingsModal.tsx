@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Settings, Scissors, Check, Smartphone, Palette, Sun, Moon, Sparkles, CheckCircle2, Bell, Volume2, ShieldCheck, QrCode, Building2, Eye, EyeOff, CheckCircle, Info } from 'lucide-react';
 import { SalonConfig, ThemeCategory, ThemeConfig, PixKeyType } from '../types';
 import { formatPhone } from '../utils/phoneMask';
+import { serverTokenHeaders } from '../utils/serverToken';
 import { ImageUploadInput } from './ImageUploadInput';
 import { WhatsAppPairingModal } from './WhatsAppPairingModal';
 import { PRESET_THEMES, getThemePalette, ThemePalette } from '../utils/themeEngine';
@@ -239,7 +240,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
     try {
       const res = await fetch('/api/whatsapp/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...serverTokenHeaders() },
         body: JSON.stringify({
           phone: targetPhone,
           message: '✨ *Teste de Integração WhatsApp* - MarcAí Salão\n\nSua API do WhatsApp foi configurada e está funcionando perfeitamente! 🚀',

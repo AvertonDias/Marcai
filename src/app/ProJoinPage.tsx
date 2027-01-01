@@ -1,11 +1,9 @@
 import React from 'react';
 import { ProJoinView } from '../components/ProJoinView';
-import { SalonConfig, Professional } from '../types';
 
 interface ProJoinPageProps {
-  salonConfig: SalonConfig;
   salonId: string;
-  onJoinSuccess: (newPro: Professional) => void;
+  onInviteAccepted: (link: { salonId: string; proId: string }) => void;
   onGoToMainApp: () => void;
   onOpenAuth?: (mode?: 'login' | 'signup') => void;
   currentUser?: any;

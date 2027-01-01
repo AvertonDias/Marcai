@@ -12,7 +12,8 @@ import {
   Lock,
   Copy,
   ExternalLink,
-  Smartphone
+  Smartphone,
+  UserPlus
 } from 'lucide-react';
 import { Professional, Service, SalonConfig, DailySchedule, TimeOffPeriod, DateScheduleOverride, CustomHoliday } from '../types';
 import { formatCurrency, generateQrCodeDataUrl } from '../utils/storage';
@@ -22,6 +23,11 @@ import { WorkScheduleSelector } from './WorkScheduleSelector';
 import { WorkTypeCommissionSelector } from './WorkTypeCommissionSelector';
 import { ImageUploadInput } from './ImageUploadInput';
 import { WhatsAppPairingModal } from './WhatsAppPairingModal';
+import {
+  createProfessionalInvite,
+  revokeProfessionalInvite,
+  CreatedProfessionalInvite
+} from '../utils/firebaseSync';
 
 interface ProfessionalsViewProps {
   professionals: Professional[];
@@ -57,6 +63,13 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
   // Delete Confirmation State
   const [proToDelete, setProToDelete] = useState<Professional | null>(null);
+
+  // Invite Link State (link de convite de uso único, 7 dias)
+  const [inviteModal, setInviteModal] = useState<{
+    pro: Professional;
+    invite: CreatedProfessionalInvite;
+  } | null>(null);
+  const [generatingInviteId, setGeneratingInviteId] = useState<string | null>(null);
 
   // Form State
   const [name, setName] = useState<string>('');
@@ -133,6 +146,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
     if (!name || role.length === 0) return;
 
     const roleStr = role.join(', ');
+    const cleanEmail = email.trim().toLowerCase();
 
     if (editingPro) {
       onUpdateProfessional({
@@ -141,7 +155,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         role: roleStr,
         roles: role,
         avatar,
-        email,
+        email: cleanEmail,
         phone,
         bio,
         commissionRate,
@@ -163,7 +177,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
         role: roleStr,
         roles: role,
         avatar: avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-        email,
+        email: cleanEmail,
         phone,
         bio,
         commissionRate,
@@ -222,6 +236,47 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
   const getProLink = (proId: string) => {
     return `${window.location.origin}?view=public${salonParam}&pro=${proId}`;
+  };
+
+  // Gera o link de convite do profissional (7 dias, uso único, só o
+  // e-mail cadastrado aceita). Gerar um novo cancela o anterior.
+  const handleGenerateInvite = async (pro: Professional) => {
+    if (!salonId) {
+      alert('Entre como dono do salão para gerar o convite.');
+      return;
+    }
+    setGeneratingInviteId(pro.id);
+    try {
+      const invite = await createProfessionalInvite(salonId, pro);
+      setInviteModal({ pro, invite });
+    } catch (err: any) {
+      alert(
+        err?.message ||
+          'Não foi possível gerar o convite. Confira se o profissional foi salvo com e-mail e tente de novo.'
+      );
+    } finally {
+      setGeneratingInviteId(null);
+    }
+  };
+
+  const getInviteWhatsAppUrl = (pro: Professional, invite: CreatedProfessionalInvite) => {
+    const digits = (pro.phone || '').replace(/\D/g, '');
+    const phone = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+    const text = encodeURIComponent(
+      `Olá, ${pro.name}! Você foi convidado(a) para a equipe do ${salonConfig?.name || 'nosso salão'} no Marcaí. Abra o link e entre com o e-mail ${invite.email} para aceitar (vale 7 dias): ${invite.url}`
+    );
+    return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+  };
+
+  const handleRevokeInvite = async () => {
+    if (!inviteModal) return;
+    try {
+      await revokeProfessionalInvite(inviteModal.invite.inviteHash);
+      setInviteModal(null);
+      alert('Convite cancelado. O link não funciona mais.');
+    } catch {
+      alert('Não foi possível cancelar o convite agora.');
+    }
   };
 
   return (
@@ -302,6 +357,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                 </span>
                 <h3 className="font-bold text-slate-900 text-base">{pro.name}</h3>
                 <p className="text-xs text-slate-500">{pro.phone}</p>
+                {pro.email && <p className="text-xs text-slate-500">{pro.email}</p>}
               </div>
             </div>
 
@@ -334,6 +390,22 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                   <QrCode className="w-3.5 h-3.5" />
                   Link
                 </button>
+
+                {pro.email && salonConfig?.allowProInvites !== false ? (
+                  <button
+                    onClick={() => handleGenerateInvite(pro)}
+                    disabled={generatingInviteId === pro.id}
+                    className="text-xs font-semibold text-amber-700 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 px-2 py-1 rounded-lg border border-amber-200 flex items-center gap-1 transition-colors disabled:opacity-50"
+                    title="Gerar link de convite de acesso (7 dias, uso único)"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    {generatingInviteId === pro.id ? 'Gerando…' : 'Convidar'}
+                  </button>
+                ) : !pro.email ? (
+                  <span className="text-[11px] text-slate-400" title="Cadastre o e-mail para poder convidar">
+                    Sem e-mail p/ convite
+                  </span>
+                ) : null}
 
                 <button
                   onClick={() => setWhatsappModalPro(pro)}
@@ -431,6 +503,23 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                   placeholder="(11) 98888-7777"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  E-mail de acesso (convite)
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="profissional@exemplo.com"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  O acesso só é liberado quando o profissional aceita o link
+                  de convite logado com este e-mail.
+                </p>
               </div>
 
               <WorkTypeCommissionSelector
@@ -590,6 +679,71 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                 className="flex-1 py-3 bg-red-500 hover:bg-red-600 text-white font-bold text-sm rounded-2xl transition-all shadow-md"
               >
                 Sim, Excluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* INVITE LINK MODAL */}
+      {inviteModal && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col overflow-y-auto">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900">
+                Convite de acesso — {inviteModal.pro.name}
+              </h3>
+              <button
+                onClick={() => setInviteModal(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Envie este link para <strong className="text-slate-900">{inviteModal.pro.name}</strong>.
+              Ele vale até <strong className="text-slate-900">{inviteModal.invite.expiresAt.toLocaleDateString('pt-BR')}</strong>,
+              só pode ser usado <strong className="text-slate-900">uma vez</strong> e só
+              libera o acesso para quem entrar com o e-mail{' '}
+              <strong className="text-slate-900">{inviteModal.invite.email}</strong>.
+              Gerar um convite novo cancela este. O link não fica salvo:
+              se fechar sem copiar, gere outro.
+            </p>
+
+            <div className="flex items-center gap-2 bg-slate-100 p-2 rounded-xl text-xs overflow-hidden">
+              <input
+                type="text"
+                readOnly
+                value={inviteModal.invite.url}
+                className="bg-transparent text-slate-700 flex-1 truncate focus:outline-none font-mono text-[11px]"
+              />
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(inviteModal.invite.url);
+                  alert('Link de convite copiado!');
+                }}
+                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Copiar
+              </button>
+            </div>
+
+            <div className="flex gap-2">
+              <a
+                href={getInviteWhatsAppUrl(inviteModal.pro, inviteModal.invite)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl text-center transition-all"
+              >
+                Enviar pelo WhatsApp
+              </a>
+              <button
+                onClick={handleRevokeInvite}
+                className="flex-1 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 font-bold text-xs rounded-xl border border-red-200 transition-all"
+              >
+                Cancelar convite
               </button>
             </div>
           </div>

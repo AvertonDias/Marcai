@@ -50,7 +50,6 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   const [showPixLivePreview, setShowPixLivePreview] = useState<boolean>(false);
   const [allowMultiPro, setAllowMultiPro] = useState<boolean>(!!salonConfig?.allowMultiPro);
   const [allowProInvites, setAllowProInvites] = useState<boolean>(salonConfig?.allowProInvites ?? true);
-  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   // New Theme Engine state
   const [selectedThemeId, setSelectedThemeId] = useState<string>(
@@ -170,14 +169,6 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       if (!confirmClose) return;
     }
     onClose();
-  };
-
-  const proInviteUrl = `${window.location.origin}?view=pro-join&salon=${salonId || 'default'}`;
-
-  const handleCopyInviteLink = () => {
-    navigator.clipboard.writeText(proInviteUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -742,7 +733,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Professional Invite Link Toggle & Generator */}
+          {/* Professional Invite Toggle */}
           <div className="bg-amber-500/5 p-4 rounded-2xl border border-amber-500/20 space-y-3">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -753,46 +744,15 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
               />
               <div>
                 <span className="text-xs font-bold text-slate-900 block flex items-center gap-1.5">
-                  ✨ Gerar Link de Convite para Profissionais da Equipe
+                  ✨ Convites de acesso para profissionais
                 </span>
                 <span className="text-[11px] text-slate-500 block">
-                  Ligue para disponibilizar um link para que novos profissionais se cadastrem diretamente na equipe do seu salão.
+                  Ligue para poder gerar, na tela Equipe, o link de convite de
+                  cada profissional (vale 7 dias, uso único e só libera o
+                  e-mail cadastrado dele). Não existe mais link genérico do salão.
                 </span>
               </div>
             </label>
-
-            {allowProInvites && (
-              <div className="pt-2 border-t border-amber-500/15 space-y-2">
-                <span className="text-[11px] font-semibold text-slate-600 block">
-                  Link de Convite do Salão:
-                </span>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={proInviteUrl}
-                    className="w-full bg-white border border-amber-500/30 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-mono select-all focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopyInviteLink}
-                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3 py-1.5 rounded-xl shrink-0 transition-all shadow-xs"
-                  >
-                    {copiedLink ? '✓ Copiado!' : 'Copiar'}
-                  </button>
-                  <a
-                    href={`https://wa.me/?text=${encodeURIComponent(
-                      `Olá! Faça parte da equipe do ${name || 'nosso salão'}. Acesse o link para se cadastrar: ${proInviteUrl}`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-3 py-1.5 rounded-xl shrink-0 transition-all flex items-center gap-1 shadow-xs"
-                  >
-                    WhatsApp
-                  </a>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* WhatsApp Automated Confirmations Settings */}

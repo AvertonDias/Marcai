@@ -65,7 +65,7 @@ import {
   publishPublicSalonProfile,
   buildPublicSalonProfile,
   createPublicAppointmentRequest,
-  linkProfessionalAccount
+  unlinkProfessionalAccount
 } from './utils/firebaseSync';
 import { getDefaultProductImageUrl } from './lib/products/consolidation';
 import { Navbar } from './components/Navbar';
@@ -404,50 +404,31 @@ export default function App() {
       setAuthLoading(false);
       if (user) {
         setMainScreen((prev) => (prev === 'landing' || prev === 'demo' ? 'app' : prev));
-        
-        // Verifica se ha dados de convite pendentes do localStorage
-        const inviteSalon = localStorage.getItem('marcat_pro_invite_salon');
-        const inviteEmail = localStorage.getItem('marcat_pro_invite_email');
-        const inviteProId = localStorage.getItem('marcat_pro_invite_pro_id');
-        
-        if (inviteSalon && inviteEmail && user.email?.toLowerCase() === inviteEmail.toLowerCase()) {
-          setIsTeamMember(true);
-          setTeamMemberSalonId(inviteSalon);
-          setTeamMemberProId(inviteProId);
-          localStorage.setItem('marcat_is_team_member', 'true');
-          localStorage.setItem('marcat_team_member_salon_id', inviteSalon);
-          localStorage.setItem('marcat_team_member_pro_id', inviteProId || '');
-          setViewMode('professional');
-          if (inviteProId) {
-            setPreSelectedProId(inviteProId);
-          }
-          localStorage.removeItem('marcat_pro_invite_salon');
-          localStorage.removeItem('marcat_pro_invite_email');
-          localStorage.removeItem('marcat_pro_invite_pro_id');
-        } else {
-          // Busca resiliência na nuvem (Firestore)
-          getLinkedProfessionalAccount(user.email || '').then((link) => {
-            if (link) {
-              setIsTeamMember(true);
-              setTeamMemberSalonId(link.salonId);
-              setTeamMemberProId(link.proId);
-              localStorage.setItem('marcat_is_team_member', 'true');
-              localStorage.setItem('marcat_team_member_salon_id', link.salonId);
-              localStorage.setItem('marcat_team_member_pro_id', link.proId);
-              setViewMode('professional');
-              if (link.proId) {
-                setPreSelectedProId(link.proId);
-              }
-            } else {
-              setIsTeamMember(false);
-              setTeamMemberSalonId(null);
-              setTeamMemberProId(null);
-              localStorage.removeItem('marcat_is_team_member');
-              localStorage.removeItem('marcat_team_member_salon_id');
-              localStorage.removeItem('marcat_team_member_pro_id');
+
+        // O vínculo profissional vem do Firestore (professional_accounts),
+        // criado no aceite do convite do dono. Nada de confiar em
+        // localStorage para liberar acesso de equipe.
+        getLinkedProfessionalAccount(user.email || '').then((link) => {
+          if (link) {
+            setIsTeamMember(true);
+            setTeamMemberSalonId(link.salonId);
+            setTeamMemberProId(link.proId);
+            localStorage.setItem('marcat_is_team_member', 'true');
+            localStorage.setItem('marcat_team_member_salon_id', link.salonId);
+            localStorage.setItem('marcat_team_member_pro_id', link.proId);
+            setViewMode('professional');
+            if (link.proId) {
+              setPreSelectedProId(link.proId);
             }
-          });
-        }
+          } else {
+            setIsTeamMember(false);
+            setTeamMemberSalonId(null);
+            setTeamMemberProId(null);
+            localStorage.removeItem('marcat_is_team_member');
+            localStorage.removeItem('marcat_team_member_salon_id');
+            localStorage.removeItem('marcat_team_member_pro_id');
+          }
+        });
       } else {
         setIsTeamMember(false);
         setTeamMemberSalonId(null);
@@ -1060,26 +1041,49 @@ export default function App() {
   const handleAddProfessional = (pro: Professional) => {
     updateProfessionals([...professionals, pro]);
     saveProfessionalToFirestore(pro, activeSalonId);
-    // Vínculo de acesso é criado pelo dono; profissional não se auto-vincula.
-    if (pro.email && currentUser && currentUser.uid === activeSalonId) {
-      linkProfessionalAccount(pro.email, activeSalonId, pro.id);
-    }
-    showToast('Profissional cadastrado com sucesso!', 'success');
+    // Cadastrar NÃO libera acesso: o vínculo só nasce quando o
+    // profissional aceita o convite (link de 7 dias, uso único)
+    // logado com o e-mail cadastrado. Ver botão Convidar na Equipe.
+    showToast('Profissional cadastrado! Gere o convite dele na Equipe para liberar o acesso.', 'success');
   };
 
   const handleUpdateProfessional = (pro: Professional) => {
+    const previous = professionals.find((p) => p.id === pro.id);
     updateProfessionals(professionals.map((p) => (p.id === pro.id ? pro : p)));
     saveProfessionalToFirestore(pro, activeSalonId);
-    if (pro.email && currentUser && currentUser.uid === activeSalonId) {
-      linkProfessionalAccount(pro.email, activeSalonId, pro.id);
+    // Trocou o e-mail: o vínculo do e-mail antigo cai e o novo
+    // precisa aceitar um convite novo.
+    if (
+      previous?.email &&
+      previous.email.trim().toLowerCase() !== (pro.email || '').trim().toLowerCase() &&
+      currentUser && currentUser.uid === activeSalonId
+    ) {
+      unlinkProfessionalAccount(previous.email);
     }
     showToast('Profissional atualizado com sucesso!', 'success');
   };
 
   const handleDeleteProfessional = (proId: string) => {
+    const previous = professionals.find((p) => p.id === proId);
     updateProfessionals(professionals.filter((p) => p.id !== proId));
     deleteProfessionalFromFirestore(proId, activeSalonId);
+    if (previous?.email && currentUser && currentUser.uid === activeSalonId) {
+      unlinkProfessionalAccount(previous.email);
+    }
     showToast('Profissional excluído com sucesso!', 'success');
+  };
+
+  // Aceite do convite confirmado no Firestore: registra a sessão de
+  // equipe (a navegação para a área do profissional é o botão da tela).
+  const handleInviteAccepted = (link: { salonId: string; proId: string }) => {
+    setIsTeamMember(true);
+    setTeamMemberSalonId(link.salonId);
+    setTeamMemberProId(link.proId);
+    localStorage.setItem('marcat_is_team_member', 'true');
+    localStorage.setItem('marcat_team_member_salon_id', link.salonId);
+    localStorage.setItem('marcat_team_member_pro_id', link.proId);
+    setViewMode('professional');
+    setPreSelectedProId(link.proId);
   };
 
   const handleDeleteService = (srvId: string) => {
@@ -1200,9 +1204,8 @@ export default function App() {
     return (
       <>
         <ProJoinPage
-          salonConfig={salonConfig}
-          salonId={activeSalonId}
-          onJoinSuccess={(pro) => handleAddProfessional(pro)}
+          salonId={getSalonIdFromUrl() || activeSalonId}
+          onInviteAccepted={handleInviteAccepted}
           onGoToMainApp={() => setMainScreen('app')}
           onOpenAuth={(mode) => {
             setAuthModalMode(mode || 'login');
@@ -1215,10 +1218,11 @@ export default function App() {
           onClose={() => setIsAuthModalOpen(false)}
           currentUser={currentUser}
           initialMode={authModalMode}
-          onAuthSuccess={(isNewUser) => {
+          onAuthSuccess={() => {
+            // Fica na tela do convite para aceitar (nada de onboarding
+            // de salão novo para quem veio pelo convite).
             setCurrentUser(auth.currentUser);
             setIsAuthModalOpen(false);
-            setMainScreen(isNewUser ? 'onboarding' : 'app');
           }}
         />
       </>

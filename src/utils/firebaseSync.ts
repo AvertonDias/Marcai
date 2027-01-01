@@ -5,10 +5,22 @@ import {
   getDocs,
   deleteDoc,
   onSnapshot,
-  getDoc
+  getDoc,
+  query,
+  where,
+  writeBatch,
+  serverTimestamp,
+  Timestamp
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { EMPTY_SALON_CONFIG } from './storage';
+import {
+  generateInviteToken,
+  hashInviteToken,
+  inviteExpiryDate,
+  buildInviteUrl,
+  ProfessionalInvite
+} from './proInvite';
 import {
   SalonConfig,
   Professional,
@@ -814,14 +826,141 @@ export async function deletePromotionFromFirestore(promoId: string, salonId: str
   }
 }
 
-export async function linkProfessionalAccount(email: string, salonId: string, proId: string) {
+// ============================================================
+// CONVITE DE PROFISSIONAL (link expirável, uso único)
+// O dono gera o link; no Firestore fica só o HASH do token
+// (professional_invites/{hash}). O vínculo professional_accounts
+// só nasce quando o profissional aceita logado com o e-mail
+// convidado (verificado) — as regras do Firestore conferem
+// prazo, uso único e e-mail no mesmo lote do aceite.
+// ============================================================
+
+export interface CreatedProfessionalInvite {
+  url: string;
+  /** Hash do token (ID do documento) — permite ao dono revogar. */
+  inviteHash: string;
+  email: string;
+  expiresAt: Date;
+}
+
+/**
+ * Dono gera convite para um profissional já cadastrado com e-mail.
+ * Gerar um novo revoga os convites pendentes anteriores do mesmo
+ * profissional. O token puro existe só no link devolvido aqui.
+ */
+export async function createProfessionalInvite(
+  salonId: string,
+  pro: { id: string; email: string }
+): Promise<CreatedProfessionalInvite> {
+  const email = (pro.email || '').trim().toLowerCase();
+  if (!salonId || salonId === 'demo' || salonId === 'default') {
+    throw new Error('Entre como dono do salão para gerar o convite.');
+  }
+  if (!email) {
+    throw new Error('Cadastre o e-mail do profissional antes de gerar o convite.');
+  }
+
+  const token = generateInviteToken();
+  const inviteHash = await hashInviteToken(token);
+  const expiresAt = inviteExpiryDate();
+
+  const batch = writeBatch(db);
+
+  // Revoga convites pendentes anteriores deste profissional.
+  const existing = await getDocs(
+    query(collection(db, 'professional_invites'), where('salonId', '==', salonId))
+  );
+  existing.docs.forEach((inviteDoc) => {
+    const data = inviteDoc.data();
+    if (data.proId === pro.id && data.status === 'pending') {
+      batch.update(inviteDoc.ref, { status: 'revoked', revokedAt: serverTimestamp() });
+    }
+  });
+
+  batch.set(doc(db, 'professional_invites', inviteHash), {
+    salonId,
+    proId: pro.id,
+    email,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromDate(expiresAt)
+  });
+
+  await batch.commit();
+
+  return {
+    url: buildInviteUrl(window.location.origin, salonId, token),
+    inviteHash,
+    email,
+    expiresAt
+  };
+}
+
+/** Dono revoga um convite pendente (ex.: link enviado para a pessoa errada). */
+export async function revokeProfessionalInvite(inviteHash: string): Promise<void> {
+  await setDoc(
+    doc(db, 'professional_invites', inviteHash),
+    { status: 'revoked', revokedAt: serverTimestamp() },
+    { merge: true }
+  );
+}
+
+/**
+ * Lê o convite a partir do token do link. Só o dono e a conta logada
+ * com o e-mail convidado conseguem ler (regras do Firestore); para
+ * qualquer outra pessoa a leitura é recusada e devolvemos null.
+ */
+export async function getProfessionalInviteByToken(
+  token: string
+): Promise<ProfessionalInvite | null> {
+  const inviteHash = await hashInviteToken(token);
+  const snap = await getDoc(doc(db, 'professional_invites', inviteHash));
+  if (!snap.exists()) return null;
+  const data = snap.data();
+  return {
+    salonId: data.salonId,
+    proId: data.proId,
+    email: data.email,
+    status: data.status,
+    expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate() : new Date(0)
+  };
+}
+
+/**
+ * Aceite do convite: cria o vínculo professional_accounts e marca o
+ * convite como usado no MESMO lote. As regras só aceitam se o login
+ * for o e-mail convidado verificado, dentro do prazo e uso único.
+ */
+export async function acceptProfessionalInvite(
+  token: string,
+  invite: ProfessionalInvite
+): Promise<{ salonId: string; proId: string; email: string }> {
+  const inviteHash = await hashInviteToken(token);
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'professional_accounts', invite.email), {
+    salonId: invite.salonId,
+    proId: invite.proId,
+    email: invite.email,
+    inviteHash
+  });
+  batch.update(doc(db, 'professional_invites', inviteHash), {
+    status: 'used',
+    usedAt: serverTimestamp()
+  });
+  await batch.commit();
+  return { salonId: invite.salonId, proId: invite.proId, email: invite.email };
+}
+
+/**
+ * Dono remove o vínculo de um e-mail (profissional excluído ou
+ * e-mail trocado). Sem vínculo, o acesso ao salão cai na hora.
+ */
+export async function unlinkProfessionalAccount(email: string) {
   if (!email) return;
   try {
-    const cleanEmail = email.trim().toLowerCase();
-    const docRef = doc(db, 'professional_accounts', cleanEmail);
-    await setDoc(docRef, { salonId, proId, email: cleanEmail });
+    await deleteDoc(doc(db, 'professional_accounts', email.trim().toLowerCase()));
   } catch (e) {
-    console.error('Error linking professional account:', e);
+    console.error('Error unlinking professional account:', e);
   }
 }
 

@@ -12,14 +12,8 @@
   profissional, telefone de cliente ou token de WhatsApp. Horários
   ocupados vão sem nome/telefone (`busySlots`).
 - **Pedido público nasce aguardando confirmação** (`pending`), sem
-  WhatsApp de confirmado. Na agenda o dono **confirma** ou **recusa**
-  (com motivo opcional); nos dois casos o cliente é avisado no
-  WhatsApp (servidor/API quando configurado, senão link `wa.me` com a
-  mensagem pronta) e fica notificação interna. Recusado vira
-  `rejected` (≠ `cancelled`), libera o horário na página pública e,
-  como todo finalizado, não muda mais de status — trava no app
-  (`src/utils/appointmentStatus.ts`) e nas regras
-  (`isValidAppointmentTransition`).
+  WhatsApp de confirmado. O aviso ao cliente sai quando o dono
+  confirma na agenda (botão Confirmar).
 - **Convite de profissional com link expirável**: cadastrar o
   profissional (com e-mail) **não** libera acesso. Na tela Equipe, o
   dono toca **Convidar** e gera um link com token aleatório forte,
@@ -45,6 +39,15 @@
   a variável também na Vercel, senão ela responde 503 e o app cai no
   link `wa.me`.
 
+- **Confirmação e recusa do pedido**: na agenda o dono **confirma** ou
+  **recusa** (com motivo opcional); nos dois casos o cliente é avisado
+  no WhatsApp (servidor/API quando configurado, senão link `wa.me` com
+  a mensagem pronta) e fica notificação interna. Recusado vira
+  `rejected` (≠ `cancelled`), libera o horário na página pública e,
+  como todo finalizado, não muda mais de status — trava no app
+  (`src/utils/appointmentStatus.ts`) e nas regras
+  (`isValidAppointmentTransition`).
+
 ## Antes de publicar (conferir, sem pressa)
 
 1. **Confira qual regra está publicada hoje**: Firebase Console →
@@ -67,9 +70,7 @@
       conteúdo de `firestore.rules` e Publicar).
    4. Testar na hora com salão fictício: abrir o link público sem
       login, fazer um pedido, conferir que ele nasce "Aguardando
-      confirmação" na agenda, que confirmar dispara o WhatsApp de
-      confirmado e que recusar outro pedido dispara o de recusa e
-      libera o horário.
+      confirmação" na agenda e que confirmar dispara o WhatsApp.
       Testar também o convite: cadastrar profissional fictício com
       e-mail, gerar o link em Equipe → Convidar, abrir em outro
       navegador/aparelho, entrar com esse e-mail, aceitar e conferir
@@ -83,6 +84,8 @@
    - Publicar as regras **antes** do código quebra a página pública
      antiga (ela lia o salão inteiro). Código primeiro, regras depois,
      na mesma janela.
+   - Testar também a recusa: recusar um pedido fictício dispara o
+     WhatsApp de recusa e libera o horário na página pública.
 4. **Volta atrás**: se algo quebrar, republicar a regra anterior no
    console reabre o banco — use só como emergência e por pouco tempo,
    porque a regra antiga libera tudo para qualquer pessoa.

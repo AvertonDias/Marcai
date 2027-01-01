@@ -12,15 +12,15 @@ rules_version = '2';
 //   (professional_invites/{hashDoToken}: prazo de 7 dias, uso único,
 //   vinculado a salão+profissional+e-mail; no banco fica só o hash).
 //   Auto-cadastro sem convite não concede acesso.
-// - Decisão do pedido: confirmar só de 'pending'/'scheduled', recusar
-//   ('rejected') só de 'pending'; finalizado (completed/cancelled/
-//   rejected/no_show) não muda mais de status. Mesmas travas do app
-//   (src/utils/appointmentStatus.ts).
 // - Visitante sem login: lê SOMENTE salons/{id}/public_data/profile
 //   (documento público enxuto, sem custo/comissão/telefone de
 //   cliente/token) e cria pedido 'pending' validado em appointments.
 //   Não lê clientes, financeiro, estoque, produtos ou notificações,
 //   e não altera nem apaga nada.
+// - Decisão do pedido: confirmar só de 'pending'/'scheduled', recusar
+//   ('rejected') só de 'pending'; finalizado (completed/cancelled/
+//   rejected/no_show) não muda mais de status. Mesmas travas do app
+//   (src/utils/appointmentStatus.ts).
 // - Todo o resto é negado por padrão (sem match = sem acesso).
 //
 // ATENÇÃO NA PUBLICAÇÃO: publicar estas regras junto/depois do código

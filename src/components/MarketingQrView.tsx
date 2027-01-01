@@ -197,7 +197,7 @@ export const MarketingQrView: React.FC<MarketingQrViewProps> = ({
                   display: flex;
                   justify-content: center;
                   align-items: center;
-                  min-height: 100vh;
+                  min-height: 100dvh;
                   margin: 0;
                   padding: 20px;
                   box-sizing: border-box;

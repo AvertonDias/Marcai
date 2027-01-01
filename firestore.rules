@@ -8,8 +8,10 @@ rules_version = '2';
 // - Profissional acessa o salão somente se existir vínculo em
 //   professional_accounts/{email} apontando para esse salão E o
 //   profissional cadastrado (proId do vínculo) tiver o mesmo e-mail
-//   da conta logada. O vínculo é criado pelo dono ao cadastrar o
-//   profissional com e-mail; auto-cadastro não concede acesso.
+//   da conta logada. O vínculo nasce do aceite de um convite do dono
+//   (professional_invites/{hashDoToken}: prazo de 7 dias, uso único,
+//   vinculado a salão+profissional+e-mail; no banco fica só o hash).
+//   Auto-cadastro sem convite não concede acesso.
 // - Visitante sem login: lê SOMENTE salons/{id}/public_data/profile
 //   (documento público enxuto, sem custo/comissão/telefone de
 //   cliente/token), lê a trava de horário do profissional+data
@@ -19,6 +21,10 @@ rules_version = '2';
 //   clientes, financeiro, estoque, produtos ou notificações, não
 //   apaga/altera entrada de trava alheia e não altera nem apaga
 //   agendamento.
+// - Decisão do pedido: confirmar só de 'pending'/'scheduled', recusar
+//   ('rejected') só de 'pending'; finalizado (completed/cancelled/
+//   rejected/no_show) não muda mais de status e libera a trava.
+//   Mesmas travas do app (src/utils/appointmentStatus.ts).
 // - Todo o resto é negado por padrão (sem match = sem acesso).
 //
 // ATENÇÃO NA PUBLICAÇÃO: publicar estas regras junto/depois do código
@@ -43,8 +49,48 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == salonId;
     }
 
+    function isShortString(value, maxLen) {
+      return value is string && value.size() > 0 && value.size() <= maxLen;
+    }
+
+    function emailVerified() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
     function linkPath() {
       return /databases/$(database)/documents/professional_accounts/$(authEmail());
+    }
+
+    function linkPathFor(email) {
+      return /databases/$(database)/documents/professional_accounts/$(email);
+    }
+
+    function invitePath(inviteHash) {
+      return /databases/$(database)/documents/professional_invites/$(inviteHash);
+    }
+
+    // Aceite de convite criando o vínculo: só a conta logada com o
+    // e-mail convidado (verificado), convite pendente e dentro do
+    // prazo, e o convite precisa ser marcado 'used' no MESMO lote
+    // (getAfter). Conhecer o hash exige conhecer o token do link.
+    function isValidInviteAcceptance(email) {
+      let d = request.resource.data;
+      return emailVerified()
+        && authEmail() == email.lower()
+        && d.keys().hasOnly(['salonId', 'proId', 'email', 'inviteHash'])
+        && d.keys().hasAll(['salonId', 'proId', 'email', 'inviteHash'])
+        && d.email == email
+        && isShortString(d.salonId, 128)
+        && isShortString(d.proId, 128)
+        && d.inviteHash is string
+        && d.inviteHash.matches('^[0-9a-f]{64}$')
+        && exists(invitePath(d.inviteHash))
+        && get(invitePath(d.inviteHash)).data.status == 'pending'
+        && get(invitePath(d.inviteHash)).data.expiresAt > request.time
+        && get(invitePath(d.inviteHash)).data.salonId == d.salonId
+        && get(invitePath(d.inviteHash)).data.proId == d.proId
+        && get(invitePath(d.inviteHash)).data.email == d.email
+        && getAfter(invitePath(d.inviteHash)).data.status == 'used';
     }
 
     function isLinkedProfessional(salonId) {
@@ -60,10 +106,6 @@ service cloud.firestore {
 
     function canAccessSalon(salonId) {
       return isOwner(salonId) || isLinkedProfessional(salonId);
-    }
-
-    function isShortString(value, maxLen) {
-      return value is string && value.size() > 0 && value.size() <= maxLen;
     }
 
     // Pedido público: só os campos abaixo, status sempre 'pending'.
@@ -98,6 +140,26 @@ service cloud.firestore {
         && (!('originalPrice' in d) || (d.originalPrice is number && d.originalPrice >= 0 && d.originalPrice <= 100000))
         && (!('discountAmount' in d) || (d.discountAmount is number && d.discountAmount >= 0 && d.discountAmount <= 100000))
         && (!('paymentMethod' in d) || d.paymentMethod in ['pix', 'cash', 'credit', 'debit']);
+    }
+
+    function isTerminalStatus(status) {
+      return status in ['completed', 'cancelled', 'rejected', 'no_show'];
+    }
+
+    // Confirmar/recusar uma vez só; finalizado não muda de status.
+    // Editar campos sem mudar o status continua permitido.
+    function isValidAppointmentTransition() {
+      let from = ('status' in resource.data) ? resource.data.status : 'pending';
+      let to = ('status' in request.resource.data) ? request.resource.data.status : from;
+      return to in [
+          'pending', 'scheduled', 'confirmed', 'in_progress',
+          'completed', 'cancelled', 'rejected', 'no_show'
+        ]
+        && (from == to
+          || (!isTerminalStatus(from)
+            && (to != 'confirmed' || from in ['pending', 'scheduled'])
+            && (to != 'rejected' || from == 'pending')
+            && to != 'pending'));
     }
 
     // ---- Trava de horário (slot_locks/{professionalId}__{date}) ----
@@ -209,8 +271,17 @@ service cloud.firestore {
       // Pedidos/agendamentos: dono e profissional vinculado leem e
       // mexem; visitante só cria pedido pendente validado.
       match /appointments/{appointmentId} {
-        allow get, list, update, delete: if canAccessSalon(salonId);
-        allow create: if canAccessSalon(salonId)
+        allow get, list, delete: if canAccessSalon(salonId);
+        allow update: if canAccessSalon(salonId)
+          && isValidAppointmentTransition();
+        // 'rejected' só nasce recusando um 'pending' (update acima),
+        // nunca direto na criação; visitante só cria 'pending' e só
+        // com a entrada dele já na trava (mesma transação).
+        allow create: if (canAccessSalon(salonId)
+            && request.resource.data.status in [
+              'pending', 'scheduled', 'confirmed', 'in_progress',
+              'completed', 'cancelled', 'no_show'
+            ])
           || (isValidPublicRequest() && hasPublicSlotLock(salonId, appointmentId));
       }
 
@@ -240,23 +311,88 @@ service cloud.firestore {
     }
 
     // ---- Vínculo profissional <-> salão ----
-    // Lê o próprio vínculo; cria/altera somente o dono do salão de
-    // destino (ao cadastrar profissional com e-mail). Ninguém se
-    // auto-vincula a um salão alheio.
+    // Lê o próprio vínculo. Cria/altera: o dono do salão de destino
+    // OU o profissional aceitando um convite válido do dono
+    // (isValidInviteAcceptance). Ninguém se auto-vincula a um salão
+    // alheio sem convite.
     match /professional_accounts/{email} {
       allow get: if signedIn()
         && (authEmail() == email.lower()
             || (resource != null && isOwner(resource.data.salonId)));
       allow list: if false;
       allow create, update: if signedIn()
-        && request.resource.data.keys().hasOnly(['salonId', 'proId', 'email'])
-        && request.resource.data.email == email
-        && isShortString(request.resource.data.salonId, 128)
-        && isShortString(request.resource.data.proId, 128)
-        && isOwner(request.resource.data.salonId);
+        && (
+          (request.resource.data.keys().hasOnly(['salonId', 'proId', 'email'])
+            && request.resource.data.email == email
+            && isShortString(request.resource.data.salonId, 128)
+            && isShortString(request.resource.data.proId, 128)
+            && isOwner(request.resource.data.salonId))
+          || isValidInviteAcceptance(email)
+        );
       allow delete: if signedIn()
         && resource != null
         && (authEmail() == email.lower() || isOwner(resource.data.salonId));
+    }
+
+    // ---- Convite de profissional ----
+    // Documento = hash SHA-256 do token do link (nunca o token puro).
+    // Dono cria para profissional cadastrado com aquele e-mail, prazo
+    // máximo de 8 dias na regra (o app gera 7; folga p/ relógio do
+    // aparelho). Visitante não lê; só dono e o e-mail convidado leem.
+    // Aceite marca 'used' no mesmo lote que cria o vínculo
+    // (getAfter), garantindo uso único.
+    match /professional_invites/{inviteHash} {
+      allow get: if resource != null
+        && signedIn()
+        && (isOwner(resource.data.salonId)
+            || authEmail() == resource.data.email);
+      allow list: if signedIn() && isOwner(resource.data.salonId);
+      allow create: if signedIn()
+        && inviteHash.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly([
+            'salonId', 'proId', 'email', 'status', 'createdAt', 'expiresAt'
+          ])
+        && request.resource.data.keys().hasAll([
+            'salonId', 'proId', 'email', 'status', 'createdAt', 'expiresAt'
+          ])
+        && isOwner(request.resource.data.salonId)
+        && isShortString(request.resource.data.proId, 128)
+        && isShortString(request.resource.data.email, 160)
+        && request.resource.data.email == request.resource.data.email.lower()
+        && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd')
+        && exists(/databases/$(database)/documents/salons/$(request.resource.data.salonId)/professionals/$(request.resource.data.proId))
+        && get(/databases/$(database)/documents/salons/$(request.resource.data.salonId)/professionals/$(request.resource.data.proId)).data.email is string
+        && get(/databases/$(database)/documents/salons/$(request.resource.data.salonId)/professionals/$(request.resource.data.proId)).data.email.lower() == request.resource.data.email;
+      allow update: if resource != null
+        && (
+          // Dono revoga convite pendente (só status + revokedAt).
+          (isOwner(resource.data.salonId)
+            && resource.data.status == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'revokedAt'])
+            && request.resource.data.status == 'revoked'
+            && request.resource.data.revokedAt == request.time)
+          // Profissional aceita: e-mail convidado verificado, dentro
+          // do prazo, e o vínculo nasce no mesmo lote (getAfter).
+          || (emailVerified()
+            && authEmail() == resource.data.email
+            && resource.data.status == 'pending'
+            && resource.data.expiresAt > request.time
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'usedAt'])
+            && request.resource.data.status == 'used'
+            && request.resource.data.usedAt == request.time
+            && getAfter(linkPathFor(resource.data.email)).data.salonId == resource.data.salonId
+            && getAfter(linkPathFor(resource.data.email)).data.proId == resource.data.proId
+            && getAfter(linkPathFor(resource.data.email)).data.email == resource.data.email
+            && getAfter(linkPathFor(resource.data.email)).data.inviteHash == inviteHash)
+        );
+      allow delete: if resource != null && isOwner(resource.data.salonId);
     }
 
     // ---- Catálogo global de produtos (código de barras) ----

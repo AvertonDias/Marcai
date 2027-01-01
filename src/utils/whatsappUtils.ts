@@ -4,7 +4,7 @@ import { formatWhatsAppNumber } from './phoneMask';
 import { generateGoogleCalendarUrl } from './calendarUtils';
 import { serverTokenHeaders } from './serverToken';
 
-export type WhatsAppMessageType = 'confirmation' | 'reminder_24h' | 'reminder_1h' | 'rescheduled' | 'cancelled';
+export type WhatsAppMessageType = 'confirmation' | 'reminder_24h' | 'reminder_1h' | 'rescheduled' | 'cancelled' | 'rejected';
 
 export interface WhatsAppMessageParams {
   appointment: Appointment;
@@ -67,6 +67,12 @@ export function buildWhatsAppMessage({
       `Qualquer dúvida estamos à disposição! ✨`;
   }
 
+  if (type === 'rejected') {
+    return `Olá, *${clientName}*! 🙏\n\nRecebemos seu pedido de *${serviceName}* para *${dateFormatted} às ${timeStr}* no *${salonName}*, mas infelizmente *não conseguimos confirmar* esse horário.\n\n` +
+      (customNote ? `📝 *Motivo:* ${customNote}\n\n` : '') +
+      `Que tal escolher outro horário no nosso link de agendamento online? Qualquer dúvida, estamos por aqui! ✨`;
+  }
+
   if (type === 'cancelled') {
     return `Olá, *${clientName}*! ❌\n\nInformamos que seu agendamento de *${serviceName}* no dia *${dateFormatted} às ${timeStr}* no *${salonName}* foi *cancelado*.\n\n` +
       `Para reagendar em um novo horário conveniente, basta acessar nosso link de agendamento online. Qualquer dúvida, estamos por aqui!`;
@@ -123,7 +129,7 @@ export async function sendWhatsAppNotification(params: WhatsAppMessageParams): P
   const apiToken = params.salonConfig?.whatsappApiToken;
   const provider = params.salonConfig?.whatsappApiProvider || 'evolution';
 
-  if (apiUrl && apiUrl.trim().startsWith('http') && phone) {
+  if (phone && apiUrl && apiUrl.trim().startsWith('http')) {
     try {
       const cleanPhone = formatWhatsAppNumber(phone);
       const headers: Record<string, string> = {
@@ -166,8 +172,13 @@ export async function sendWhatsAppNotification(params: WhatsAppMessageParams): P
     } catch (err) {
       console.warn('Direct WhatsApp API dispatch error, attempting proxy route:', err);
     }
+  }
 
-    // Try sending via backend API proxy route
+  // Servidor próprio do Marcai (WhatsApp pareado ou provedor do
+  // servidor): tenta mesmo sem API externa configurada no salão.
+  // Exige o token do dono (serverTokenHeaders); sem token/pareamento
+  // o servidor recusa e caímos no link wa.me, sem inventar envio.
+  if (phone) {
     try {
       const proxyRes = await fetch('/api/whatsapp/send', {
         method: 'POST',

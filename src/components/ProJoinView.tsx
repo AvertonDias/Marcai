@@ -1,99 +1,160 @@
-import React, { useState } from 'react';
-import { Scissors, UserPlus, CheckCircle2, ArrowRight, LogIn, AlertTriangle } from 'lucide-react';
-import { Professional, SalonConfig, DailySchedule } from '../types';
-import { formatPhone } from '../utils/phoneMask';
-import { RoleSelector } from './RoleSelector';
-import { WorkScheduleSelector } from './WorkScheduleSelector';
-import { linkProfessionalAccount, getLinkedProfessionalAccount } from '../utils/firebaseSync';
+import React, { useEffect, useState } from 'react';
+import {
+  Scissors,
+  CheckCircle2,
+  ArrowRight,
+  LogIn,
+  AlertTriangle,
+  MailCheck,
+  RefreshCw
+} from 'lucide-react';
+import { parseInviteTokenFromHash, ProfessionalInvite } from '../utils/proInvite';
+import {
+  getProfessionalInviteByToken,
+  acceptProfessionalInvite,
+  getLinkedProfessionalAccount,
+  subscribeToPublicSalonProfile
+} from '../utils/firebaseSync';
+import { auth, signOut, sendEmailVerification } from '../lib/firebase';
 
 interface ProJoinViewProps {
-  salonConfig: SalonConfig;
   salonId: string;
-  onJoinSuccess: (newPro: Professional) => void;
+  /** Chamado após o aceite: o App registra o vínculo na sessão. */
+  onInviteAccepted: (link: { salonId: string; proId: string }) => void;
   onGoToMainApp: () => void;
   onOpenAuth?: (mode?: 'login' | 'signup') => void;
   currentUser?: any;
 }
 
+// Aceite de convite de profissional.
+//
+// O acesso NÃO nasce de auto-cadastro: o dono gera um link com token
+// (7 dias, uso único, vinculado a salão+profissional+e-mail) e o
+// vínculo só é criado quando o profissional aceita logado com o
+// e-mail convidado verificado. Quem valida é a regra do Firestore.
 export const ProJoinView: React.FC<ProJoinViewProps> = ({
-  salonConfig,
   salonId,
-  onJoinSuccess,
+  onInviteAccepted,
   onGoToMainApp,
   onOpenAuth,
   currentUser
 }) => {
-  const [name, setName] = useState<string>('');
-  const [role, setRole] = useState<string[]>([]);
-  const [phone, setPhone] = useState<string>('');
-  const [email, setEmail] = useState<string>('');
-  const [bio, setBio] = useState<string>('');
-  const [workType, setWorkType] = useState<'solo' | 'team'>('team');
-  const [commissionRate, setCommissionRate] = useState<number>(50);
-  const [workingDays, setWorkingDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
-  const [workStart, setWorkStart] = useState<string>('08:00');
-  const [workEnd, setWorkEnd] = useState<string>('19:00');
-  const [breakStart, setBreakStart] = useState<string>('12:00');
-  const [breakEnd, setBreakEnd] = useState<string>('13:00');
-  const [hasBreak, setHasBreak] = useState<boolean>(true);
-  const [dailySchedules, setDailySchedules] = useState<Record<number, DailySchedule>>({});
-  const [submitted, setSubmitted] = useState<boolean>(false);
-  const [showOverwriteWarning, setShowOverwriteWarning] = useState<boolean>(false);
-  const [checkingEmail, setCheckingEmail] = useState<boolean>(false);
+  const [token] = useState<string | null>(() =>
+    parseInviteTokenFromHash(window.location.hash)
+  );
+  const [salonName, setSalonName] = useState<string>('');
+  const [proName, setProName] = useState<string>('');
+  const [invite, setInvite] = useState<ProfessionalInvite | null>(null);
+  const [inviteState, setInviteState] = useState<
+    'idle' | 'loading' | 'loaded' | 'unreadable'
+  >('idle');
+  const [existingLinkSalon, setExistingLinkSalon] = useState<string | null>(null);
+  const [emailVerified, setEmailVerified] = useState<boolean>(
+    Boolean(currentUser?.emailVerified)
+  );
+  const [verificationSent, setVerificationSent] = useState<boolean>(false);
+  const [accepting, setAccepting] = useState<boolean>(false);
+  const [accepted, setAccepted] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string>('');
 
-  const handleSubmit = async (e?: React.FormEvent, force: boolean = false) => {
-    if (e) e.preventDefault();
-    if (!name.trim() || role.length === 0) return;
+  // Nome do salão (e do profissional) vem do documento público enxuto.
+  useEffect(() => {
+    if (!salonId) return;
+    return subscribeToPublicSalonProfile(salonId, (profile) => {
+      if (profile?.config?.name) setSalonName(profile.config.name);
+      if (invite?.proId) {
+        const pro = profile?.professionals?.find((p) => p.id === invite.proId);
+        if (pro?.name) setProName(pro.name);
+      }
+    });
+  }, [salonId, invite?.proId]);
 
-    const roleStr = role.join(', ');
-
-    if (email.trim() && !force) {
-      setCheckingEmail(true);
-      try {
-        const existing = await getLinkedProfessionalAccount(email.trim());
-        if (existing) {
-          setShowOverwriteWarning(true);
-          setCheckingEmail(false);
+  // Com login feito, tenta ler o convite: só a conta do e-mail
+  // convidado (ou o dono) consegue; outra conta recebe recusa.
+  useEffect(() => {
+    setEmailVerified(Boolean(currentUser?.emailVerified));
+    if (!token || !currentUser) {
+      setInvite(null);
+      setInviteState('idle');
+      return;
+    }
+    let cancelled = false;
+    setInviteState('loading');
+    getProfessionalInviteByToken(token)
+      .then(async (loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          setInviteState('unreadable');
           return;
         }
-      } catch (err) {
-        console.warn('Erro ao verificar conta vinculada:', err);
-      }
-      setCheckingEmail(false);
-    }
-
-    const proId = 'pro-' + Date.now();
-    const newPro: Professional = {
-      id: proId,
-      name: name.trim(),
-      role: roleStr,
-      roles: role,
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
-      email: email.trim(),
-      phone: phone.trim(),
-      bio: bio.trim() || 'Profissional parceiro da equipe.',
-      commissionRate: workType === 'solo' ? 0 : commissionRate,
-      workingDays,
-      workStart,
-      workEnd,
-      breakStart: hasBreak ? breakStart : '',
-      breakEnd: hasBreak ? breakEnd : '',
-      dailySchedules,
-      serviceIds: [],
-      active: true
+        setInvite(loaded);
+        setInviteState('loaded');
+        const link = await getLinkedProfessionalAccount(currentUser.email || '');
+        if (!cancelled && link && link.salonId !== loaded.salonId) {
+          setExistingLinkSalon(link.salonId);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setInviteState('unreadable');
+      });
+    return () => {
+      cancelled = true;
     };
+  }, [token, currentUser]);
 
-    if (email.trim()) {
-      await linkProfessionalAccount(email.trim(), salonId, proId);
-      // Salva no localStorage para login imediato
-      localStorage.setItem('marcat_pro_invite_salon', salonId);
-      localStorage.setItem('marcat_pro_invite_email', email.trim().toLowerCase());
-      localStorage.setItem('marcat_pro_invite_pro_id', proId);
+  const handleSendVerification = async () => {
+    setErrorMsg('');
+    try {
+      if (auth.currentUser) {
+        await sendEmailVerification(auth.currentUser);
+        setVerificationSent(true);
+      }
+    } catch {
+      setErrorMsg('Não foi possível enviar o e-mail de verificação agora. Tente de novo em alguns minutos.');
     }
-
-    onJoinSuccess(newPro);
-    setSubmitted(true);
   };
+
+  const handleRecheckVerification = async () => {
+    setErrorMsg('');
+    try {
+      await auth.currentUser?.reload();
+      await auth.currentUser?.getIdToken(true);
+      setEmailVerified(Boolean(auth.currentUser?.emailVerified));
+      if (!auth.currentUser?.emailVerified) {
+        setErrorMsg('Ainda não consta verificado. Abra o link do e-mail e toque aqui de novo.');
+      }
+    } catch {
+      setErrorMsg('Não foi possível conferir agora. Tente de novo.');
+    }
+  };
+
+  const handleAccept = async () => {
+    if (!token || !invite) return;
+    setAccepting(true);
+    setErrorMsg('');
+    try {
+      const link = await acceptProfessionalInvite(token, invite);
+      // Token já usado: tira do endereço/histórico do aparelho.
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      onInviteAccepted({ salonId: link.salonId, proId: link.proId });
+      setAccepted(true);
+    } catch {
+      setErrorMsg(
+        'Não foi possível aceitar o convite. Ele pode ter expirado, já ter sido usado ou o e-mail da conta não é o convidado. Peça um link novo ao salão.'
+      );
+    } finally {
+      setAccepting(false);
+    }
+  };
+
+  const handleSwitchAccount = async () => {
+    await signOut(auth);
+    onOpenAuth?.('login');
+  };
+
+  const inviteExpired = invite ? invite.expiresAt.getTime() <= Date.now() : false;
+  const inviteUsable =
+    invite && invite.status === 'pending' && !inviteExpired && invite.salonId === salonId;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4">
@@ -106,190 +167,177 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
             Convite para Profissionais
           </span>
           <h2 className="text-xl sm:text-2xl font-black text-white">
-            Faça parte da equipe de {salonConfig?.name || 'nosso Salão'}
+            Faça parte da equipe de {salonName || 'nosso Salão'}
           </h2>
-          <p className="text-xs text-slate-400">
-            Preencha seus dados para cadastrar seu perfil profissional no sistema.
-          </p>
         </div>
 
-        {submitted ? (
+        {!token ? (
+          <div className="text-center space-y-4">
+            <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Este acesso é só por convite. Peça ao dono do salão o link de
+              convite gerado para o seu e-mail (vale 7 dias e só pode ser
+              usado uma vez) e abra o link que ele enviar.
+            </p>
+            <button
+              onClick={onGoToMainApp}
+              className="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition-all"
+            >
+              Voltar
+            </button>
+          </div>
+        ) : accepted ? (
           <div className="text-center py-6 space-y-4">
             <div className="w-14 h-14 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-white">Cadastro Concluído!</h3>
+            <h3 className="text-lg font-bold text-white">Convite aceito!</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Você já foi cadastrado na equipe do <strong>{salonConfig?.name || 'Salão'}</strong>!
+              Seu acesso profissional{proName ? <> como <strong>{proName}</strong></> : ''} em{' '}
+              <strong>{salonName || 'o salão'}</strong> está liberado.
             </p>
-
-            {currentUser ? (
-              <p className="text-xs text-slate-400 bg-slate-950/40 p-3 rounded-xl border border-slate-800 leading-relaxed">
-                Conectado como <strong className="text-amber-400">{currentUser.email}</strong>. Seu acesso profissional está configurado.
-              </p>
-            ) : (
-              <div className="bg-slate-950/40 p-4 rounded-xl border border-slate-800 space-y-3">
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  Para poder acessar sua agenda profissional, ver suas comissões e histórico de serviços, cadastre ou faça login na sua conta:
-                </p>
-                {onOpenAuth && (
-                  <button
-                    onClick={() => onOpenAuth('signup')}
-                    className="w-full py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    Criar Minha Conta / Login
-                  </button>
-                )}
-              </div>
-            )}
-
             <button
-              onClick={currentUser ? onGoToMainApp : () => onOpenAuth?.('signup')}
+              onClick={onGoToMainApp}
               className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all shadow-md flex items-center justify-center gap-2"
             >
-              <span>{currentUser ? 'Acessar Área do Profissional' : 'Criar Conta para Acessar'}</span>
+              <span>Acessar Área do Profissional</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">
-                Seu Nome Completo *
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ex: Gabriel Santos"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <RoleSelector
-              value={role}
-              onChange={setRole}
-              label="Sua Especialidade / Cargo *"
-              dark
-            />
-
-            <WorkScheduleSelector
-              workingDays={workingDays}
-              onChangeWorkingDays={setWorkingDays}
-              workStart={workStart}
-              onChangeWorkStart={setWorkStart}
-              workEnd={workEnd}
-              onChangeWorkEnd={setWorkEnd}
-              breakStart={breakStart}
-              onChangeBreakStart={setBreakStart}
-              breakEnd={breakEnd}
-              onChangeBreakEnd={setBreakEnd}
-              hasBreak={hasBreak}
-              onToggleHasBreak={setHasBreak}
-              dailySchedules={dailySchedules}
-              onChangeDailySchedules={setDailySchedules}
-              dark
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  Telefone / WhatsApp
-                </label>
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(formatPhone(e.target.value))}
-                  placeholder="(11) 99999-0000"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">
-                  E-mail
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="seu.email@exemplo.com"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-300 mb-1">
-                Mini Biografia / Experiência (Opcional)
-              </label>
-              <textarea
-                rows={2}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="Ex: Especialista em corte navalhado com 5 anos de experiência..."
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500 resize-none"
-              />
-            </div>
-
+        ) : !currentUser ? (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-300 leading-relaxed text-center">
+              Você recebeu um convite para entrar na equipe. Para aceitar,
+              entre ou crie sua conta <strong>com o e-mail que recebeu o
+              convite</strong> — o acesso só é liberado para esse e-mail.
+            </p>
+            {onOpenAuth && (
+              <>
+                <button
+                  onClick={() => onOpenAuth('signup')}
+                  className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all shadow-md flex items-center justify-center gap-2"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Criar conta com o e-mail convidado
+                </button>
+                <button
+                  onClick={() => onOpenAuth('login')}
+                  className="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition-all"
+                >
+                  Já tenho conta — entrar
+                </button>
+              </>
+            )}
+          </div>
+        ) : inviteState === 'loading' || inviteState === 'idle' ? (
+          <p className="text-xs text-slate-300 text-center py-6">Conferindo o convite…</p>
+        ) : inviteState === 'unreadable' || !invite ? (
+          <div className="text-center space-y-4">
+            <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Não foi possível validar este convite para a conta{' '}
+              <strong className="text-amber-400">{currentUser.email}</strong>.
+              O convite é válido só para o e-mail para o qual o salão gerou
+              o link. Se você entrou com outro e-mail, troque de conta; se o
+              e-mail está certo, peça um link novo ao salão.
+            </p>
             <button
-              type="submit"
-              disabled={checkingEmail}
-              className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={handleSwitchAccount}
+              className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all"
             >
-              {checkingEmail ? (
-                <span>Verificando e-mail...</span>
-              ) : (
-                <>
-                  <UserPlus className="w-4 h-4" />
-                  Confirmar e Entrar na Equipe
-                </>
-              )}
+              Trocar de conta
             </button>
-          </form>
+          </div>
+        ) : invite.email !== (currentUser.email || '').toLowerCase() ? (
+          <div className="text-center space-y-4">
+            <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Este convite é para <strong className="text-amber-400">{invite.email}</strong>,
+              mas você está na conta <strong>{currentUser.email}</strong>.
+              Envie o link para o profissional ou troque de conta.
+            </p>
+            <button
+              onClick={handleSwitchAccount}
+              className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all"
+            >
+              Trocar de conta
+            </button>
+          </div>
+        ) : !inviteUsable ? (
+          <div className="text-center space-y-4">
+            <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {invite.salonId !== salonId
+                ? 'Este link não corresponde ao salão do convite. Peça o link original ao salão.'
+                : invite.status === 'used'
+                  ? 'Este convite já foi usado. Se foi você que aceitou, entre com sua conta para acessar sua área.'
+                  : invite.status === 'revoked'
+                    ? 'Este convite foi cancelado pelo salão. Peça um link novo.'
+                    : 'Este convite expirou (validade de 7 dias). Peça um link novo ao salão.'}
+            </p>
+            <button
+              onClick={onGoToMainApp}
+              className="w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition-all"
+            >
+              Ir para o aplicativo
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-300 leading-relaxed text-center">
+              Convite para <strong className="text-amber-400">{invite.email}</strong>
+              {proName ? <> ({proName})</> : ''} entrar na equipe de{' '}
+              <strong>{salonName || 'o salão'}</strong>. Válido até{' '}
+              {invite.expiresAt.toLocaleDateString('pt-BR')} e de uso único.
+            </p>
+
+            {existingLinkSalon && (
+              <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl leading-relaxed">
+                Atenção: esta conta já está vinculada a outro salão. Ao
+                aceitar, o acesso passa a ser deste salão.
+              </p>
+            )}
+
+            {errorMsg && (
+              <p className="text-[11px] text-red-300 bg-red-500/10 border border-red-500/30 p-3 rounded-xl leading-relaxed">
+                {errorMsg}
+              </p>
+            )}
+
+            {!emailVerified ? (
+              <div className="bg-slate-950/40 p-4 rounded-xl border border-slate-800 space-y-3">
+                <p className="text-[11px] text-slate-300 leading-relaxed flex gap-2">
+                  <MailCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                  Falta confirmar que este e-mail é seu. Toque abaixo para
+                  receber um link de verificação em <strong>{invite.email}</strong>,
+                  abra o link e volte aqui.
+                </p>
+                <button
+                  onClick={handleSendVerification}
+                  className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all"
+                >
+                  {verificationSent ? 'Reenviar e-mail de verificação' : 'Enviar e-mail de verificação'}
+                </button>
+                <button
+                  onClick={handleRecheckVerification}
+                  className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Já verifiquei — conferir
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={handleAccept}
+                disabled={accepting}
+                className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {accepting ? 'Aceitando…' : 'Aceitar convite e entrar na equipe'}
+              </button>
+            )}
+          </div>
         )}
       </div>
-
-      {showOverwriteWarning && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-[100] flex items-start sm:items-center justify-center p-2 sm:p-4 animate-fadeIn overflow-y-auto py-4 sm:py-8 my-auto" id="overwrite-warning-modal">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl relative space-y-4 sm:space-y-5 my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
-            <div className="text-center space-y-3 pt-2">
-              <div className="w-14 h-14 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center justify-center mx-auto text-red-400">
-                <AlertTriangle className="w-7 h-7" />
-              </div>
-              
-              <h3 className="text-lg font-black text-white">E-mail já Cadastrado</h3>
-              <p className="text-xs text-slate-300 leading-relaxed px-1">
-                Atenção! O e-mail <strong className="text-amber-400">{email}</strong> já possui um cadastro ativo no aplicativo.
-              </p>
-              <p className="text-xs text-slate-400 leading-relaxed px-1">
-                Ao aceitar este convite, os dados de seu perfil de profissional serão substituídos pelos dados do salão <strong className="text-white">{salonConfig?.name || 'que enviou o convite'}</strong>.
-              </p>
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <button
-                onClick={() => {
-                  setShowOverwriteWarning(false);
-                  handleSubmit(undefined, true);
-                }}
-                className="w-full py-3 bg-red-500 hover:bg-red-400 text-white font-black text-xs rounded-2xl transition-all shadow-md flex items-center justify-center gap-2"
-              >
-                Sim, substituir dados e entrar
-              </button>
-              <button
-                onClick={() => {
-                  setShowOverwriteWarning(false);
-                }}
-                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-2xl transition-all"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

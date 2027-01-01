@@ -2,11 +2,21 @@
 // 1. documento público não vaza custo/comissão/telefone/token;
 // 2. pedido público nasce 'pending' sem WhatsApp de confirmado;
 // 3. regras não têm mais "allow read, write: if true";
-// 4. servidor exige token nas rotas do WhatsApp.
+// 4. servidor exige token nas rotas do WhatsApp;
+// 5. convite de profissional: token forte, só hash no banco, link
+//    com token no fragmento, sem auto-cadastro liberando acesso.
 // Rodar: npm run test:security
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPublicSalonProfile } from '../src/utils/firebaseSync';
+import {
+  generateInviteToken,
+  hashInviteToken,
+  buildInviteUrl,
+  parseInviteTokenFromHash,
+  inviteExpiryDate,
+  INVITE_TTL_DAYS
+} from '../src/utils/proInvite';
 import {
   isOccupyingStatus,
   slotLockDocId,
@@ -48,6 +58,20 @@ const profile = buildPublicSalonProfile({
   promotions: []
 });
 
+// Pedido recusado libera o horário no documento público.
+const profileAfterReject = buildPublicSalonProfile({
+  config: { name: 'Salão Fictício' } as any,
+  professionals: [],
+  services: [],
+  appointments: [{
+    id: 'apt-recusado', clientName: 'Cliente Fictícia', clientPhone: '(00) 92222-2222',
+    serviceId: 'srv-1', professionalId: 'pro-1', date: '2027-01-10', time: '10:00',
+    durationMinutes: 60, price: 80, status: 'rejected', createdAt: '2027-01-01T00:00:00.000Z'
+  } as any],
+  promotions: []
+});
+assert.equal(profileAfterReject.busySlots.length, 0, 'recusado continuou ocupando o horário');
+
 const serialized = JSON.stringify(profile);
 for (const secret of [
   'TOKEN-SECRETO-FICTICIO', 'CONVITE-SECRETO', 'SENHA-FICTICIA',
@@ -74,6 +98,59 @@ assert.ok(publicBooking.includes("status: 'pending'"), 'pedido público não nas
 assert.ok(!publicBooking.includes('sendWhatsAppNotification'), 'página pública ainda dispara WhatsApp');
 console.log('ok - pedido nasce aguardando confirmação, sem WhatsApp de confirmado');
 
+const {
+  appointmentFreesSlot,
+  canConfirmAppointment,
+  canRejectAppointment,
+  canTransitionAppointmentStatus
+} = await import('../src/utils/appointmentStatus');
+const { buildWhatsAppMessage } = await import('../src/utils/whatsappUtils');
+const vercelSend = readFileSync(new URL('../api/whatsapp/send.ts', import.meta.url), 'utf8');
+assert.ok(vercelSend.includes('MARCAI_WHATSAPP_SERVER_TOKEN'), 'rota Vercel send sem token de ambiente');
+assert.ok(vercelSend.includes('x-marcai-server-token'), 'rota Vercel send sem conferir cabeçalho do dono');
+assert.ok(vercelSend.includes('503'), 'rota Vercel send sem fechar sem variável');
+console.log('ok - rota Vercel api/whatsapp/send exige o mesmo token');
+
+// Item 4: confirmar/recusar uma vez só, finalizado intocado.
+assert.ok(canConfirmAppointment('pending') && canConfirmAppointment('scheduled'));
+assert.ok(!canConfirmAppointment('confirmed') && !canConfirmAppointment('rejected'));
+assert.ok(canRejectAppointment('pending'));
+assert.ok(!canRejectAppointment('scheduled') && !canRejectAppointment('confirmed'));
+assert.ok(canTransitionAppointmentStatus('pending', 'confirmed'));
+assert.ok(canTransitionAppointmentStatus('pending', 'rejected'));
+assert.ok(!canTransitionAppointmentStatus('confirmed', 'rejected'));
+assert.ok(!canTransitionAppointmentStatus('rejected', 'confirmed'));
+assert.ok(!canTransitionAppointmentStatus('completed', 'confirmed'));
+assert.ok(!canTransitionAppointmentStatus('cancelled', 'scheduled'));
+assert.ok(canTransitionAppointmentStatus('completed', 'completed')); // editar sem mudar status
+assert.ok(appointmentFreesSlot('rejected') && !appointmentFreesSlot('pending'));
+console.log('ok - confirmar/recusar uma vez só, finalizado não muda');
+
+const rejectedMsg = buildWhatsAppMessage({
+  appointment: {
+    id: 'apt-1', clientName: 'Cliente Fictícia', clientPhone: '(00) 90000-0000',
+    serviceId: 'srv-1', professionalId: 'pro-1', date: '2027-01-10', time: '10:00',
+    durationMinutes: 60, price: 80, status: 'rejected', createdAt: '2027-01-01T00:00:00.000Z'
+  } as any,
+  service: { id: 'srv-1', name: 'Corte Fictício', durationMinutes: 60 } as any,
+  professional: { id: 'pro-1', name: 'Profissional Fictícia' } as any,
+  salonConfig: { name: 'Salão Fictício' } as any,
+  type: 'rejected',
+  customNote: 'motivo fictício'
+});
+assert.ok(rejectedMsg.includes('não conseguimos confirmar'), 'mensagem de recusa sem o aviso');
+assert.ok(rejectedMsg.includes('motivo fictício'), 'mensagem de recusa sem o motivo');
+assert.ok(!rejectedMsg.includes('CONFIRMADO'), 'mensagem de recusa dizendo confirmado');
+console.log('ok - WhatsApp de recusa avisa sem dizer confirmado');
+
+assert.ok(rules.includes('isValidAppointmentTransition'), 'regra sem trava de transição');
+assert.ok(rules.includes("to != 'rejected' || from == 'pending'"), 'regra permite recusar fora de pending');
+const agenda = readFileSync(new URL('../src/components/AgendaView.tsx', import.meta.url), 'utf8');
+assert.ok(agenda.includes('Recusar e avisar cliente'), 'agenda sem botão de recusar');
+assert.ok(agenda.includes('canRejectAppointment'), 'agenda sem trava de recusa');
+console.log('ok - regra e agenda com recusa completa');
+
+
 const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
 assert.ok(server.includes('MARCAI_WHATSAPP_SERVER_TOKEN'), 'servidor sem token de ambiente');
 for (const route of ['send', 'status', 'qr', 'pair-code', 'logout']) {
@@ -81,6 +158,46 @@ for (const route of ['send', 'status', 'qr', 'pair-code', 'logout']) {
 }
 console.log('ok - rotas do WhatsApp exigem token do servidor');
 
+
+// --- Convite de profissional ---
+const token1 = generateInviteToken();
+const token2 = generateInviteToken();
+assert.equal(token1.length, 43, 'token de 32 bytes em base64url tem 43 caracteres');
+assert.match(token1, /^[A-Za-z0-9_-]+$/, 'token só com caracteres seguros de URL');
+assert.notEqual(token1, token2, 'tokens gerados não se repetem');
+const hash1 = await hashInviteToken(token1);
+assert.match(hash1, /^[0-9a-f]{64}$/, 'hash SHA-256 em hex');
+assert.equal(hash1, await hashInviteToken(token1), 'hash é determinístico');
+assert.notEqual(hash1, token1, 'o que vai ao banco não é o token');
+assert.equal(INVITE_TTL_DAYS, 7);
+assert.equal(
+  inviteExpiryDate(new Date('2027-01-01T00:00:00Z')).toISOString(),
+  '2027-01-08T00:00:00.000Z',
+  'convite expira em 7 dias'
+);
+const inviteUrl = buildInviteUrl('https://exemplo.invalid', 'salao-ficticio', token1);
+assert.ok(inviteUrl.includes('#convite=' + token1), 'token vai no fragmento');
+assert.ok(!inviteUrl.split('#')[0].includes(token1), 'token fora da query');
+assert.equal(parseInviteTokenFromHash('#convite=' + token1), token1);
+assert.equal(parseInviteTokenFromHash('#convite=curto'), null);
+assert.equal(parseInviteTokenFromHash(''), null);
+assert.equal(parseInviteTokenFromHash('#agendamento'), null);
+console.log('ok - convite: token forte, só hash, 7 dias, token no fragmento');
+
+assert.ok(rules.includes('professional_invites'), 'regras sem coleção de convites');
+assert.ok(rules.includes('getAfter'), 'aceite não é atômico nas regras');
+assert.ok(rules.includes('email_verified'), 'aceite não exige e-mail verificado');
+assert.ok(rules.includes("resource.data.expiresAt > request.time"), 'regras não conferem expiração');
+assert.ok(rules.includes("status == 'pending'"), 'regras não conferem uso único');
+const proJoin = readFileSync(new URL('../src/components/ProJoinView.tsx', import.meta.url), 'utf8');
+assert.ok(proJoin.includes('acceptProfessionalInvite'), 'tela de convite não usa o aceite seguro');
+assert.ok(!proJoin.includes('marcat_pro_invite'), 'tela de convite ainda confia em localStorage');
+const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+assert.ok(!app.includes('marcat_pro_invite'), 'App ainda confia em convite no localStorage');
+assert.ok(!/(?<!un)linkProfessionalAccount\(/.test(app), 'App ainda vincula profissional sem aceite');
+const settings = readFileSync(new URL('../src/components/SalonSettingsModal.tsx', import.meta.url), 'utf8');
+assert.ok(!settings.includes('view=pro-join'), 'configurações ainda geram link genérico de convite');
+console.log('ok - sem auto-cadastro: vínculo só no aceite do convite');
 // Trava de horário: quem ocupa, sobreposição e liberação.
 for (const status of ['pending', 'scheduled', 'confirmed', 'in_progress']) {
   assert.ok(isOccupyingStatus(status), `${status} deveria ocupar`);
@@ -142,5 +259,20 @@ assert.ok(
 );
 assert.ok(publicBooking.includes('ocupado'), 'página pública não mostra horário ocupado');
 console.log('ok - regras e página pública com trava de horário');
+
+
+// Recusa (item 4) libera a trava (item 5) pela função central:
+// salvar 'rejected' não gera entrada e remove a existente na mesma
+// transação; e a agenda só avisa no WhatsApp depois de salvar.
+const firebaseSync = readFileSync(new URL('../src/utils/firebaseSync.ts', import.meta.url), 'utf8');
+assert.ok(firebaseSync.includes('const newEntry = slotLockEntryFor(apt)'), 'salvamento central sem entrada da trava');
+assert.ok(firebaseSync.includes('withoutAppointmentEntry(lock.data?.entries || [], apt.id)'), 'salvamento central não remove entrada antiga');
+assert.equal(slotLockEntryFor({ ...baseApt, status: 'rejected' }), null, 'recusado gerou entrada na trava');
+assert.ok(agenda.includes('await onUpdateAppointment(updated)'), 'agenda decide sem aguardar salvamento');
+assert.ok(
+  agenda.indexOf('await onUpdateAppointment(updated)') < agenda.indexOf("notifyClientDecision(updated, 'confirmation')"),
+  'WhatsApp de confirmado antes de salvar'
+);
+console.log('ok - recusa libera a trava e WhatsApp só depois de salvar');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

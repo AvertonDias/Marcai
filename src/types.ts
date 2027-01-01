@@ -118,6 +118,10 @@ export interface Appointment {
   actualEnd?: string; // HH:mm
   operationalEnd?: string; // HH:mm
   origin?: 'panel' | 'public';
+  /** Quando o dono confirmou ou recusou o pedido pendente (ISO). */
+  decidedAt?: string;
+  /** Motivo opcional informado pelo dono ao recusar o pedido. */
+  rejectionReason?: string;
 }
 
 export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'outros';

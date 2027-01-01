@@ -124,7 +124,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
 
     let useCount = 0;
     existingAppointments.forEach((apt) => {
-      if (apt.status === 'cancelled') return;
+      if (apt.status === 'cancelled' || apt.status === 'rejected') return;
       const cleanAptPhone = (apt.clientPhone || '').replace(/\D/g, '');
       if (cleanAptPhone !== cleanPhone) return;
 
@@ -251,6 +251,7 @@ export const PublicBooking: React.FC<PublicBookingProps> = ({
     const redeemedCount = existingAppointments.filter(
       (apt) =>
         apt.status !== 'cancelled' &&
+        apt.status !== 'rejected' &&
         (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone &&
         (apt.promotionCode || '').toUpperCase().includes('FIDELIDADE')
     ).length;

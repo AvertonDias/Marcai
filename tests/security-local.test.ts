@@ -74,4 +74,21 @@ for (const route of ['send', 'status', 'qr', 'pair-code', 'logout']) {
 }
 console.log('ok - rotas do WhatsApp exigem token do servidor');
 
+const { findShortages, aggregateItems, saleTxId, alreadyDeducted, alreadyReturned } =
+  await import('../src/utils/stockDeduction');
+const prodFicticio = [{ id: 'prod-1', name: 'Produto Fictício', stock: 2 }] as any;
+assert.equal(findShortages(prodFicticio, [{ productId: 'prod-1', productName: 'Produto Fictício', quantity: 3, unitPrice: 10 }]).length, 1);
+assert.equal(findShortages(prodFicticio, [
+  { productId: 'prod-1', productName: 'Produto Fictício', quantity: 1, unitPrice: 10 },
+  { productId: 'prod-1', productName: 'Produto Fictício', quantity: 1, unitPrice: 10 }
+]).length, 0);
+assert.equal(aggregateItems([
+  { productId: 'prod-1', productName: 'P', quantity: 1, unitPrice: 10 },
+  { productId: 'prod-1', productName: 'P', quantity: 2, unitPrice: 10 }
+])[0].quantity, 3);
+assert.equal(saleTxId('apt-1', 'prod-1'), 'st-sale-apt-1-prod-1');
+assert.ok(alreadyDeducted({ id: 'apt-1', stockDeductedAt: '2027-01-01' } as any, []));
+assert.ok(!alreadyReturned({ id: 'apt-1' } as any, []));
+console.log('ok - baixa de estoque: sem negativo, agregada e idempotente');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

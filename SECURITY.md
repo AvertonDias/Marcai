@@ -54,9 +54,6 @@
 
 ## Pendências conhecidas (próximas etapas)
 
-- Servidor (`server.ts`) grava produtos no Firestore com o SDK de
-  cliente sem login: com as regras novas, essa gravação é recusada.
-  Migrar para Firebase Admin SDK com conta de serviço no servidor.
 - Convite de profissional com link assinado/expirável (hoje o acesso
   nasce do cadastro feito pelo dono).
 - Push de verdade com o app fechado (hoje o aviso é interno/WhatsApp).
@@ -64,3 +61,27 @@
   podem nascer `pending`; o dono confirma um e recusa o outro).
 - Fidelidade/cupom por cliente na página pública foi desligado de
   propósito: validar exigia ler agendamentos/clientes de todo mundo.
+
+## Servidor WhatsApp e Firestore (Admin SDK)
+
+O `server.ts` acessa o Firestore somente pelo Firebase Admin SDK, com
+conta de serviço. A credencial vem de variável de ambiente do servidor,
+nunca do código nem do repositório:
+
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: conteúdo JSON da chave da conta de
+  serviço; ou
+- `GOOGLE_APPLICATION_CREDENTIALS`: caminho do arquivo JSON no servidor.
+- `FIRESTORE_DATABASE_ID` (opcional): só se o banco tiver nome próprio;
+  sem ela, usa o banco padrão.
+
+Sem credencial configurada, a persistência de produtos, movimentações de
+estoque e catálogo fica desligada (fail-closed) e o servidor avisa no
+log; as rotas do WhatsApp continuam funcionando. Não há acesso ao
+Firestore sem login pelo servidor.
+
+Para configurar: Firebase Console → Configurações do projeto → Contas de
+serviço → Gerar nova chave privada. Cole o JSON gerado como valor de
+`FIREBASE_SERVICE_ACCOUNT_JSON` nas variáveis de ambiente do servidor
+(nunca no chat, nunca commitado). Com as regras novas publicadas, o
+Admin SDK continua gravando porque ele não passa pelas regras do
+Firestore — por isso a chave é segredo e fica só no servidor.

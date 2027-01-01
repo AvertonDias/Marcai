@@ -52,6 +52,11 @@ import { checkIsNationalHoliday } from '../utils/holidaysUtils';
 import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
 import { calculateProfessionalDynamicSchedule } from '../utils/dynamicScheduleUtils';
+import {
+  canConfirmAppointment,
+  canRejectAppointment,
+  isTerminalAppointmentStatus
+} from '../utils/appointmentStatus';
 
 interface AgendaViewProps {
   appointments: Appointment[];
@@ -140,6 +145,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
     const redeemedCount = appointments.filter(
       (apt) =>
         apt.status !== 'cancelled' &&
+        apt.status !== 'rejected' &&
         (apt.clientPhone || '').replace(/\D/g, '') === cleanPhone &&
         (apt.promotionCode || '').toUpperCase().includes('FIDELIDADE')
     ).length;
@@ -253,6 +259,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
     setAdminPromoMessage('Cupom aplicado!');
   };
+
+  // Decisão do pedido pendente: trava contra clique duplo enquanto o
+  // WhatsApp de confirmado/recusado está sendo disparado.
+  const [decidingAptIds, setDecidingAptIds] = useState<Set<string>>(new Set());
+  const [rejectApt, setRejectApt] = useState<Appointment | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>('');
 
   // WhatsApp Confirmation Modal State
   const [whatsappModalApt, setWhatsappModalApt] = useState<Appointment | null>(null);
@@ -483,27 +495,83 @@ ${gCalUrl}`;
     setEditingNameAptId(null);
   };
 
-  // Confirm appointment & send WhatsApp notification to client
-  const handleConfirmAppointment = async (apt: Appointment) => {
-    const updated = { ...apt, status: 'confirmed' as const };
-    onUpdateAppointment(updated);
-
-    // Send WhatsApp confirmation message
+  // Avisa o cliente da decisão (confirmado/recusado) no WhatsApp:
+  // servidor/API quando configurado; sem servidor, abre o wa.me com a
+  // mensagem pronta. Sem telefone, só a notificação interna (App).
+  const notifyClientDecision = async (
+    updated: Appointment,
+    type: 'confirmation' | 'rejected',
+    reason?: string
+  ) => {
+    const decisionLabel = type === 'confirmation' ? 'confirmado' : 'recusado';
+    if (!updated.clientPhone?.trim()) {
+      alert(`Pedido ${decisionLabel}. Sem telefone cadastrado, o cliente não foi avisado no WhatsApp.`);
+      return;
+    }
     const res = await sendWhatsAppNotification({
       appointment: updated,
-      service: getService(apt.serviceId),
-      professional: getPro(apt.professionalId),
+      service: getService(updated.serviceId),
+      professional: getPro(updated.professionalId),
       salonConfig,
-      type: 'confirmation'
+      type,
+      customNote: reason?.trim() || undefined
     });
-
     if (res.apiSent) {
-      alert(`Agendamento confirmado e mensagem de confirmação enviada via WhatsApp para ${apt.clientName}!`);
+      alert(`Pedido ${decisionLabel} e mensagem enviada via WhatsApp para ${updated.clientName}!`);
     } else if (res.url) {
       window.open(res.url, '_blank');
     } else {
-      setWhatsappMsgType('confirmation');
+      setWhatsappMsgType(type);
       setWhatsappModalApt(updated);
+    }
+  };
+
+  const beginDecision = (aptId: string) =>
+    setDecidingAptIds((prev) => new Set(prev).add(aptId));
+  const endDecision = (aptId: string) =>
+    setDecidingAptIds((prev) => {
+      const next = new Set(prev);
+      next.delete(aptId);
+      return next;
+    });
+
+  // Confirmar pedido pendente/agendado (uma vez só) + WhatsApp ao cliente
+  const handleConfirmAppointment = async (apt: Appointment) => {
+    if (!canConfirmAppointment(apt.status) || decidingAptIds.has(apt.id)) return;
+    beginDecision(apt.id);
+    try {
+      const updated: Appointment = {
+        ...apt,
+        status: 'confirmed',
+        decidedAt: new Date().toISOString()
+      };
+      onUpdateAppointment(updated);
+      await notifyClientDecision(updated, 'confirmation');
+    } finally {
+      endDecision(apt.id);
+    }
+  };
+
+  // Recusar pedido pendente (uma vez só) + WhatsApp ao cliente.
+  // Recusado libera o horário na página pública (busySlots).
+  const handleRejectAppointment = async () => {
+    const apt = rejectApt;
+    if (!apt || !canRejectAppointment(apt.status) || decidingAptIds.has(apt.id)) return;
+    const reason = rejectReason.trim();
+    beginDecision(apt.id);
+    try {
+      const updated: Appointment = {
+        ...apt,
+        status: 'rejected',
+        decidedAt: new Date().toISOString(),
+        rejectionReason: reason || undefined
+      };
+      onUpdateAppointment(updated);
+      setRejectApt(null);
+      setRejectReason('');
+      await notifyClientDecision(updated, 'rejected', reason);
+    } finally {
+      endDecision(apt.id);
     }
   };
 
@@ -677,11 +745,14 @@ ${gCalUrl}`;
               className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
             >
               <option value="all">Todos os Status</option>
+              <option value="pending">Aguardando confirmação</option>
               <option value="scheduled">Agendados</option>
               <option value="confirmed">Confirmados</option>
               <option value="in_progress">Em Atendimento</option>
               <option value="completed">Concluídos</option>
               <option value="cancelled">Cancelados</option>
+              <option value="rejected">Recusados</option>
+              <option value="no_show">Não compareceram</option>
             </select>
           </div>
         </div>
@@ -884,7 +955,7 @@ ${gCalUrl}`;
                             </button>
                           )}
 
-                          {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                          {!isTerminalAppointmentStatus(apt.status) && (
                             <button
                               type="button"
                               onClick={() => handleOpenRescheduleModal(apt)}
@@ -896,12 +967,24 @@ ${gCalUrl}`;
                             </button>
                           )}
 
-                          {(apt.status === 'pending' || apt.status === 'scheduled') && (
+                          {canConfirmAppointment(apt.status) && (
                             <button
                               onClick={() => handleConfirmAppointment(apt)}
-                              className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
+                              disabled={decidingAptIds.has(apt.id)}
+                              className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                              Confirmar
+                              {decidingAptIds.has(apt.id) ? 'Aguarde...' : 'Confirmar'}
+                            </button>
+                          )}
+
+                          {canRejectAppointment(apt.status) && (
+                            <button
+                              onClick={() => { setRejectApt(apt); setRejectReason(''); }}
+                              disabled={decidingAptIds.has(apt.id)}
+                              title="Recusar pedido e avisar o cliente no WhatsApp"
+                              className="text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              Recusar
                             </button>
                           )}
 
@@ -914,7 +997,7 @@ ${gCalUrl}`;
                             </button>
                           )}
 
-                          {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                          {!isTerminalAppointmentStatus(apt.status) && (
                             <button
                               onClick={() => {
                                 setCheckoutApt(apt);
@@ -926,7 +1009,7 @@ ${gCalUrl}`;
                             </button>
                           )}
 
-                          {apt.status !== 'cancelled' && apt.status !== 'completed' && (
+                          {!isTerminalAppointmentStatus(apt.status) && apt.status !== 'pending' && (
                             <button
                               onClick={() => onUpdateAppointment({ ...apt, status: 'cancelled' })}
                               title="Cancelar Agendamento"
@@ -1031,7 +1114,7 @@ ${gCalUrl}`;
                         </button>
                       )}
 
-                      {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                      {!isTerminalAppointmentStatus(apt.status) && (
                         <button
                           type="button"
                           onClick={() => handleOpenRescheduleModal(apt)}
@@ -1044,12 +1127,24 @@ ${gCalUrl}`;
                       )}
 
                       {/* Status Action Buttons */}
-                      {(apt.status === 'pending' || apt.status === 'scheduled') && (
+                      {canConfirmAppointment(apt.status) && (
                         <button
                           onClick={() => handleConfirmAppointment(apt)}
-                          className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors"
+                          disabled={decidingAptIds.has(apt.id)}
+                          className="text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded-lg border border-indigo-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          Confirmar
+                          {decidingAptIds.has(apt.id) ? 'Aguarde...' : 'Confirmar'}
+                        </button>
+                      )}
+
+                      {canRejectAppointment(apt.status) && (
+                        <button
+                          onClick={() => { setRejectApt(apt); setRejectReason(''); }}
+                          disabled={decidingAptIds.has(apt.id)}
+                          title="Recusar pedido e avisar o cliente no WhatsApp"
+                          className="text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          Recusar
                         </button>
                       )}
 
@@ -1062,7 +1157,7 @@ ${gCalUrl}`;
                         </button>
                       )}
 
-                      {apt.status !== 'completed' && apt.status !== 'cancelled' && (
+                      {!isTerminalAppointmentStatus(apt.status) && (
                         <button
                           onClick={() => {
                             setCheckoutApt(apt);
@@ -1074,7 +1169,7 @@ ${gCalUrl}`;
                         </button>
                       )}
 
-                      {apt.status !== 'cancelled' && apt.status !== 'completed' && (
+                      {!isTerminalAppointmentStatus(apt.status) && apt.status !== 'pending' && (
                         <button
                           onClick={() => onUpdateAppointment({ ...apt, status: 'cancelled' })}
                           title="Cancelar Agendamento"
@@ -1600,6 +1695,66 @@ ${gCalUrl}`;
         </div>
       )}
 
+      {/* REJECT PENDING REQUEST MODAL */}
+      {rejectApt && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <XCircle className="w-5 h-5 text-rose-500" />
+                Recusar pedido
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRejectApt(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-sm text-slate-600">
+              Recusar o pedido de <span className="font-bold text-slate-900">{rejectApt.clientName}</span>{' '}
+              ({getService(rejectApt.serviceId)?.name || 'Serviço'}, {formatDateBR(rejectApt.date)} às {rejectApt.time})?
+              O horário volta a ficar livre na página pública
+              {rejectApt.clientPhone
+                ? ' e o cliente é avisado no WhatsApp.'
+                : '. Sem telefone cadastrado, o cliente não recebe aviso no WhatsApp.'}
+            </p>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                Motivo (opcional, vai na mensagem ao cliente)
+              </label>
+              <textarea
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                rows={3}
+                maxLength={300}
+                placeholder="Ex.: nesse dia não teremos atendimento. Pode escolher outro horário?"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-rose-400"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setRejectApt(null)}
+                disabled={decidingAptIds.has(rejectApt.id)}
+                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={handleRejectAppointment}
+                disabled={decidingAptIds.has(rejectApt.id)}
+                className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {decidingAptIds.has(rejectApt.id) ? 'Recusando...' : 'Recusar e avisar cliente'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* WhatsApp Message Dispatch Modal */}
       {whatsappModalApt && (
         <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
@@ -1634,7 +1789,8 @@ ${gCalUrl}`;
                   { id: 'reminder_24h', label: '⏰ Lembrete 24h' },
                   { id: 'reminder_1h', label: '⚡ Lembrete 1h' },
                   { id: 'rescheduled', label: '🔄 Reagendado' },
-                  { id: 'cancelled', label: '❌ Cancelado' }
+                  { id: 'cancelled', label: '❌ Cancelado' },
+                  { id: 'rejected', label: '🚫 Pedido recusado' }
                 ].map((type) => (
                   <button
                     key={type.id}

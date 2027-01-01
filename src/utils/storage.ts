@@ -14,6 +14,7 @@ import {
   NotificationSettings
 } from '../types';
 import { DEFAULT_NOTIFICATION_SETTINGS } from './notificationService';
+import { appointmentFreesSlot } from './appointmentStatus';
 import {
   INITIAL_SALON_CONFIG,
   INITIAL_PROFESSIONALS,
@@ -319,7 +320,7 @@ export function generateAvailableTimeSlots(
     (apt) =>
       apt.professionalId === professional.id &&
       apt.date === dateStr &&
-      apt.status !== 'cancelled'
+      !appointmentFreesSlot(apt.status)
   );
 
   const availableSlots: string[] = [];

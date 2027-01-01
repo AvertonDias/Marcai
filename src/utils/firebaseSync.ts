@@ -14,6 +14,14 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { EMPTY_SALON_CONFIG } from './storage';
+import { appointmentFreesSlot } from './appointmentStatus';
+import {
+  generateInviteToken,
+  hashInviteToken,
+  inviteExpiryDate,
+  buildInviteUrl,
+  ProfessionalInvite
+} from './proInvite';
 import {
   generateInviteToken,
   hashInviteToken,
@@ -175,7 +183,7 @@ export function buildPublicSalonProfile(input: {
   promotions: Promotion[];
 }): PublicSalonProfile {
   const busySlots: PublicBusySlot[] = input.appointments
-    .filter((a) => a.status !== 'cancelled' && a.status !== 'no_show')
+    .filter((a) => !appointmentFreesSlot(a.status))
     .map((a) => ({
       professionalId: a.professionalId,
       date: a.date,

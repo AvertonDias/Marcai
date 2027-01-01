@@ -1,4 +1,5 @@
 import { Appointment, Service } from '../types';
+import { appointmentFreesSlot } from './appointmentStatus';
 
 export function parseTimeMin(timeStr: string): number {
   if (!timeStr) return 0;
@@ -63,7 +64,7 @@ export function calculateProfessionalDynamicSchedule(
   services: Service[]
 ): AppointmentDynamicInfo[] {
   const proApts = appointments
-    .filter((apt) => apt.professionalId === proId && apt.date === dateStr && apt.status !== 'cancelled')
+    .filter((apt) => apt.professionalId === proId && apt.date === dateStr && !appointmentFreesSlot(apt.status))
     .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
   let runningExpectedEndMin = -1;

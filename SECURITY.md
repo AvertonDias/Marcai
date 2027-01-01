@@ -35,6 +35,18 @@
   exigem `MARCAI_WHATSAPP_SERVER_TOKEN` (variável de ambiente do
   servidor). Sem a variável, as rotas respondem 503 (fechadas). O dono
   informa o token na tela de pareamento; fica só no aparelho dele.
+  A rota da Vercel `api/whatsapp/send.ts` exige o mesmo token — definir
+  a variável também na Vercel, senão ela responde 503 e o app cai no
+  link `wa.me`.
+
+- **Confirmação e recusa do pedido**: na agenda o dono **confirma** ou
+  **recusa** (com motivo opcional); nos dois casos o cliente é avisado
+  no WhatsApp (servidor/API quando configurado, senão link `wa.me` com
+  a mensagem pronta) e fica notificação interna. Recusado vira
+  `rejected` (≠ `cancelled`), libera o horário na página pública e,
+  como todo finalizado, não muda mais de status — trava no app
+  (`src/utils/appointmentStatus.ts`) e nas regras
+  (`isValidAppointmentTransition`).
 
 ## Antes de publicar (conferir, sem pressa)
 
@@ -72,6 +84,8 @@
    - Publicar as regras **antes** do código quebra a página pública
      antiga (ela lia o salão inteiro). Código primeiro, regras depois,
      na mesma janela.
+   - Testar também a recusa: recusar um pedido fictício dispara o
+     WhatsApp de recusa e libera o horário na página pública.
 4. **Volta atrás**: se algo quebrar, republicar a regra anterior no
    console reabre o banco — use só como emergência e por pouco tempo,
    porque a regra antiga libera tudo para qualquer pessoa.

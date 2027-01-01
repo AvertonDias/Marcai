@@ -51,6 +51,20 @@ const profile = buildPublicSalonProfile({
   promotions: []
 });
 
+// Pedido recusado libera o horário no documento público.
+const profileAfterReject = buildPublicSalonProfile({
+  config: { name: 'Salão Fictício' } as any,
+  professionals: [],
+  services: [],
+  appointments: [{
+    id: 'apt-recusado', clientName: 'Cliente Fictícia', clientPhone: '(00) 92222-2222',
+    serviceId: 'srv-1', professionalId: 'pro-1', date: '2027-01-10', time: '10:00',
+    durationMinutes: 60, price: 80, status: 'rejected', createdAt: '2027-01-01T00:00:00.000Z'
+  } as any],
+  promotions: []
+});
+assert.equal(profileAfterReject.busySlots.length, 0, 'recusado continuou ocupando o horário');
+
 const serialized = JSON.stringify(profile);
 for (const secret of [
   'TOKEN-SECRETO-FICTICIO', 'CONVITE-SECRETO', 'SENHA-FICTICIA',
@@ -76,6 +90,59 @@ const publicBooking = readFileSync(new URL('../src/components/PublicBooking.tsx'
 assert.ok(publicBooking.includes("status: 'pending'"), 'pedido público não nasce pending');
 assert.ok(!publicBooking.includes('sendWhatsAppNotification'), 'página pública ainda dispara WhatsApp');
 console.log('ok - pedido nasce aguardando confirmação, sem WhatsApp de confirmado');
+
+const {
+  appointmentFreesSlot,
+  canConfirmAppointment,
+  canRejectAppointment,
+  canTransitionAppointmentStatus
+} = await import('../src/utils/appointmentStatus');
+const { buildWhatsAppMessage } = await import('../src/utils/whatsappUtils');
+const vercelSend = readFileSync(new URL('../api/whatsapp/send.ts', import.meta.url), 'utf8');
+assert.ok(vercelSend.includes('MARCAI_WHATSAPP_SERVER_TOKEN'), 'rota Vercel send sem token de ambiente');
+assert.ok(vercelSend.includes('x-marcai-server-token'), 'rota Vercel send sem conferir cabeçalho do dono');
+assert.ok(vercelSend.includes('503'), 'rota Vercel send sem fechar sem variável');
+console.log('ok - rota Vercel api/whatsapp/send exige o mesmo token');
+
+// Item 4: confirmar/recusar uma vez só, finalizado intocado.
+assert.ok(canConfirmAppointment('pending') && canConfirmAppointment('scheduled'));
+assert.ok(!canConfirmAppointment('confirmed') && !canConfirmAppointment('rejected'));
+assert.ok(canRejectAppointment('pending'));
+assert.ok(!canRejectAppointment('scheduled') && !canRejectAppointment('confirmed'));
+assert.ok(canTransitionAppointmentStatus('pending', 'confirmed'));
+assert.ok(canTransitionAppointmentStatus('pending', 'rejected'));
+assert.ok(!canTransitionAppointmentStatus('confirmed', 'rejected'));
+assert.ok(!canTransitionAppointmentStatus('rejected', 'confirmed'));
+assert.ok(!canTransitionAppointmentStatus('completed', 'confirmed'));
+assert.ok(!canTransitionAppointmentStatus('cancelled', 'scheduled'));
+assert.ok(canTransitionAppointmentStatus('completed', 'completed')); // editar sem mudar status
+assert.ok(appointmentFreesSlot('rejected') && !appointmentFreesSlot('pending'));
+console.log('ok - confirmar/recusar uma vez só, finalizado não muda');
+
+const rejectedMsg = buildWhatsAppMessage({
+  appointment: {
+    id: 'apt-1', clientName: 'Cliente Fictícia', clientPhone: '(00) 90000-0000',
+    serviceId: 'srv-1', professionalId: 'pro-1', date: '2027-01-10', time: '10:00',
+    durationMinutes: 60, price: 80, status: 'rejected', createdAt: '2027-01-01T00:00:00.000Z'
+  } as any,
+  service: { id: 'srv-1', name: 'Corte Fictício', durationMinutes: 60 } as any,
+  professional: { id: 'pro-1', name: 'Profissional Fictícia' } as any,
+  salonConfig: { name: 'Salão Fictício' } as any,
+  type: 'rejected',
+  customNote: 'motivo fictício'
+});
+assert.ok(rejectedMsg.includes('não conseguimos confirmar'), 'mensagem de recusa sem o aviso');
+assert.ok(rejectedMsg.includes('motivo fictício'), 'mensagem de recusa sem o motivo');
+assert.ok(!rejectedMsg.includes('CONFIRMADO'), 'mensagem de recusa dizendo confirmado');
+console.log('ok - WhatsApp de recusa avisa sem dizer confirmado');
+
+assert.ok(rules.includes('isValidAppointmentTransition'), 'regra sem trava de transição');
+assert.ok(rules.includes("to != 'rejected' || from == 'pending'"), 'regra permite recusar fora de pending');
+const agenda = readFileSync(new URL('../src/components/AgendaView.tsx', import.meta.url), 'utf8');
+assert.ok(agenda.includes('Recusar e avisar cliente'), 'agenda sem botão de recusar');
+assert.ok(agenda.includes('canRejectAppointment'), 'agenda sem trava de recusa');
+console.log('ok - regra e agenda com recusa completa');
+
 
 const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
 assert.ok(server.includes('MARCAI_WHATSAPP_SERVER_TOKEN'), 'servidor sem token de ambiente');

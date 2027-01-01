@@ -17,6 +17,10 @@ rules_version = '2';
 //   cliente/token) e cria pedido 'pending' validado em appointments.
 //   Não lê clientes, financeiro, estoque, produtos ou notificações,
 //   e não altera nem apaga nada.
+// - Decisão do pedido: confirmar só de 'pending'/'scheduled', recusar
+//   ('rejected') só de 'pending'; finalizado (completed/cancelled/
+//   rejected/no_show) não muda mais de status. Mesmas travas do app
+//   (src/utils/appointmentStatus.ts).
 // - Todo o resto é negado por padrão (sem match = sem acesso).
 //
 // ATENÇÃO NA PUBLICAÇÃO: publicar estas regras junto/depois do código
@@ -134,6 +138,26 @@ service cloud.firestore {
         && (!('paymentMethod' in d) || d.paymentMethod in ['pix', 'cash', 'credit', 'debit']);
     }
 
+    function isTerminalStatus(status) {
+      return status in ['completed', 'cancelled', 'rejected', 'no_show'];
+    }
+
+    // Confirmar/recusar uma vez só; finalizado não muda de status.
+    // Editar campos sem mudar o status continua permitido.
+    function isValidAppointmentTransition() {
+      let from = ('status' in resource.data) ? resource.data.status : 'pending';
+      let to = ('status' in request.resource.data) ? request.resource.data.status : from;
+      return to in [
+          'pending', 'scheduled', 'confirmed', 'in_progress',
+          'completed', 'cancelled', 'rejected', 'no_show'
+        ]
+        && (from == to
+          || (!isTerminalStatus(from)
+            && (to != 'confirmed' || from in ['pending', 'scheduled'])
+            && (to != 'rejected' || from == 'pending')
+            && to != 'pending'));
+    }
+
     // ---- Salão ----
     match /salons/{salonId} {
 
@@ -148,8 +172,17 @@ service cloud.firestore {
       // Pedidos/agendamentos: dono e profissional vinculado leem e
       // mexem; visitante só cria pedido pendente validado.
       match /appointments/{appointmentId} {
-        allow get, list, update, delete: if canAccessSalon(salonId);
-        allow create: if canAccessSalon(salonId) || isValidPublicRequest();
+        allow get, list, delete: if canAccessSalon(salonId);
+        allow update: if canAccessSalon(salonId)
+          && isValidAppointmentTransition();
+        // 'rejected' só nasce recusando um 'pending' (update acima),
+        // nunca direto na criação; visitante só cria 'pending'.
+        allow create: if (canAccessSalon(salonId)
+            && request.resource.data.status in [
+              'pending', 'scheduled', 'confirmed', 'in_progress',
+              'completed', 'cancelled', 'no_show'
+            ])
+          || isValidPublicRequest();
       }
 
       // Coleções internas conhecidas: só dono/profissional vinculado.

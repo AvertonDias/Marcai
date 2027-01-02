@@ -531,9 +531,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {professionals.map((pro) => (
                 <div
                   key={pro.id}
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-100 transition-colors"
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-100 transition-colors"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     {pro.avatar ? (
                       <img
                         src={pro.avatar}
@@ -550,7 +550,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <p className="text-[11px] text-slate-500">{pro.role}</p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-md border border-purple-100">
+                  <span className="text-xs font-semibold bg-purple-50 text-purple-700 px-2 py-0.5 rounded-md border border-purple-100 shrink-0 whitespace-nowrap">
                     {pro.commissionRate}% Comissão
                   </span>
                 </div>

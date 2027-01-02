@@ -300,14 +300,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       </div>
 
       {/* KPI Stats Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
             <Boxes className="w-5 h-5" />
           </div>
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">Total de Produtos</span>
-            <span className="text-lg font-bold text-slate-900 whitespace-nowrap">{products.length} cadastrados</span>
+            <span className="text-base sm:text-lg font-bold text-slate-900">{products.length} cadastrados</span>
             <span className="text-[10px] text-slate-400 block">{totalStockItems} unidades em estoque</span>
           </div>
         </div>
@@ -318,7 +318,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">Valor de Venda</span>
-            <span className="text-lg font-bold text-emerald-600 whitespace-nowrap">{formatCurrency(totalStockSaleValue)}</span>
+            <span className="text-base sm:text-lg font-bold text-emerald-600 break-words">{formatCurrency(totalStockSaleValue)}</span>
             <span className="text-[10px] text-slate-400 block">Custo: {formatCurrency(totalStockCost)}</span>
           </div>
         </div>
@@ -406,7 +406,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
       {/* Products Table Card */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
               Catálogo de Produtos em Estoque ({filteredProducts.length})
@@ -417,8 +417,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto w-full">
+          <table className="min-w-[640px] w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider border-b border-slate-100">
               <tr>
                 <th className="p-4">Produto & Marca</th>

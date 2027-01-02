@@ -358,13 +358,13 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
 
           {/* PIX PAYMENT CONFIGURATION SECTION */}
           <div className="bg-gradient-to-br from-slate-900 to-slate-950 p-4 sm:p-5 rounded-2xl border border-emerald-500/30 text-white space-y-4 shadow-md">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-2.5">
+              <div className="flex items-start gap-2 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
                   <QrCode className="w-4.5 h-4.5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <h4 className="text-xs font-bold text-white uppercase tracking-wider flex flex-wrap items-center gap-1.5">
                     Recebimento via PIX & QR Code
                     <span className="bg-emerald-500/20 text-emerald-400 text-[10px] px-2 py-0.5 rounded-full font-bold border border-emerald-500/30 lowercase">
                       pagamentos digitais
@@ -379,7 +379,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPixLivePreview(!showPixLivePreview)}
-                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-1 rounded-xl transition-all flex items-center gap-1.5"
+                className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-1 rounded-xl transition-all flex items-center gap-1.5 shrink-0 self-start whitespace-nowrap"
               >
                 {showPixLivePreview ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 <span>{showPixLivePreview ? 'Ocultar Prévia' : 'Ver Prévia QR Code'}</span>

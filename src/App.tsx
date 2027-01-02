@@ -627,9 +627,9 @@ export default function App() {
 
   // Dynamically update document title based on salon name
   useEffect(() => {
-    const titleName = viewMode === 'public' ? publicProfile?.config?.name : salonConfig?.name;
-    document.title = `Marcaí - ${titleName || 'Agendamento Online'}`;
-  }, [salonConfig?.name, publicProfile?.config?.name, viewMode]);
+    const titleName = viewMode === 'public' ? publicProfile?.config?.name : (currentUser || mainScreen === 'demo' ? salonConfig?.name : undefined);
+    document.title = titleName ? `Marcaí - ${titleName}` : 'Marcaí - Sistema de Agendamento';
+  }, [salonConfig?.name, publicProfile?.config?.name, viewMode, currentUser, mainScreen]);
 
   // Sync state to LocalStorage and Firestore scoped to activeSalonId
   const updateConfig = (newConfig: SalonConfig) => {

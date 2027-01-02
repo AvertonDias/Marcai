@@ -351,13 +351,13 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                   {pro.name?.charAt(0) || 'P'}
                 </div>
               )}
-              <div className="space-y-1">
-                <span className="inline-block bg-amber-50 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-md border border-amber-200">
+              <div className="space-y-1 min-w-0 flex-1">
+                <span className="inline-block max-w-full whitespace-normal break-words bg-amber-50 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-md border border-amber-200">
                   {pro.role}
                 </span>
                 <h3 className="font-bold text-slate-900 text-base">{pro.name}</h3>
                 <p className="text-xs text-slate-500">{pro.phone}</p>
-                {pro.email && <p className="text-xs text-slate-500">{pro.email}</p>}
+                {pro.email && <p className="text-xs text-slate-500 break-all">{pro.email}</p>}
               </div>
             </div>
 

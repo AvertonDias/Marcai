@@ -20,7 +20,10 @@ import {
   History,
   TrendingUp,
   Boxes,
-  Barcode
+  Barcode,
+  Printer,
+  Share2,
+  CheckCircle2
 } from 'lucide-react';
 import {
   Product,
@@ -37,6 +40,13 @@ import { BarcodeScanner } from './BarcodeScanner';
 import { ProductFormModal } from './ProductFormModal';
 import { StockMovementModal } from './StockMovementModal';
 import { findDuplicateProductByBarcode } from '../utils/productDuplicate';
+import {
+  DirectSaleResult,
+  SaleReceipt,
+  buildSaleReceiptText,
+  formatSaleDateTime,
+  paymentMethodLabel
+} from '../utils/saleReceipt';
 
 interface InventoryViewProps {
   products: Product[];
@@ -57,7 +67,7 @@ interface InventoryViewProps {
     clientName: string,
     items: { product: Product; qty: number }[],
     paymentMethod: PaymentMethod
-  ) => void;
+  ) => DirectSaleResult;
 }
 
 export const InventoryView: React.FC<InventoryViewProps> = ({
@@ -95,6 +105,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [posProductSelectId, setPosProductSelectId] = useState<string>('');
   const [isPosScannerOpen, setIsPosScannerOpen] = useState<boolean>(false);
   const [posScanMessage, setPosScanMessage] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
+  const [posSaleError, setPosSaleError] = useState<string | null>(null);
+  const [saleReceipt, setSaleReceipt] = useState<SaleReceipt | null>(null);
 
   // Open fresh product form
   const handleOpenNewProduct = () => {
@@ -253,14 +265,47 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setPosScanMessage({ text: `${prod.name} adicionado ao caixa.`, type: 'success' });
   };
 
-  // POS Finalize
+  // Finalizar venda: erro mantém a janela e o carrinho; sucesso abre
+  // o recibo "Venda realizada" com imprimir/compartilhar.
   const handleFinalizePos = () => {
     if (posCart.length === 0) return;
-    onDirectSale(posClientName, posCart, posPaymentMethod);
+    const result = onDirectSale(posClientName, posCart, posPaymentMethod);
+    if (!result.ok) {
+      setPosSaleError(result.error);
+      return;
+    }
+    setSaleReceipt({
+      saleId: result.saleId,
+      salonName: salonConfig?.name || 'Salão de Beleza',
+      clientName: posClientName || 'Cliente Balcão',
+      items: posCart.map((item) => ({
+        name: item.product.name,
+        qty: item.qty,
+        unitPrice: item.product.sellingPrice
+      })),
+      total: result.total,
+      paymentMethod: posPaymentMethod,
+      soldAt: new Date()
+    });
     setIsPosModalOpen(false);
     setPosCart([]);
     setPosClientName('Cliente Balcão');
     setPosScanMessage(null);
+    setPosSaleError(null);
+  };
+
+  const handleShareReceipt = async () => {
+    if (!saleReceipt) return;
+    const text = buildSaleReceiptText(saleReceipt);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Recibo da venda', text });
+        return;
+      } catch {
+        // usuário cancelou ou o aparelho recusou: cai para o WhatsApp
+      }
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   };
 
   // Filtered Products
@@ -336,6 +381,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <button
             onClick={() => {
               setPosCart([]);
+              setPosSaleError(null);
               setIsPosModalOpen(true);
             }}
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-3 rounded-2xl shadow-md transition-all active:scale-95 flex items-center gap-2"
@@ -810,6 +856,12 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </div>
             </div>
 
+            {posSaleError && (
+              <p className="text-xs font-bold rounded-xl px-3 py-2 border bg-rose-50 text-rose-800 border-rose-200">
+                {posSaleError} A venda não foi feita e o carrinho continua aqui.
+              </p>
+            )}
+
             {/* Total */}
             {(() => {
               const total = posCart.reduce(
@@ -846,6 +898,87 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 </div>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* RECIBO DA VENDA */}
+      {saleReceipt && (
+        <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8">
+          <div className="bg-white rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl space-y-4 border border-slate-200 my-auto max-h-[calc(100dvh-2rem)] sm:max-h-[92dvh] flex flex-col overflow-y-auto">
+            <div className="text-center space-y-1">
+              <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+              <h3 className="text-lg font-black text-slate-900">Venda realizada</h3>
+              <p className="text-xs text-slate-500">Deu certo: venda gravada e estoque baixado.</p>
+            </div>
+
+            <div id="recibo-venda" className="border border-dashed border-slate-300 rounded-2xl p-4 space-y-2 text-slate-900 bg-white">
+              <div className="text-center">
+                <p className="font-black">{saleReceipt.salonName}</p>
+                <p className="text-xs text-slate-500">Recibo da venda</p>
+                <p className="text-xs text-slate-500">{formatSaleDateTime(saleReceipt.soldAt)}</p>
+              </div>
+              <p className="text-xs"><strong>Cliente:</strong> {saleReceipt.clientName}</p>
+              <div className="border-t border-slate-200 pt-2 space-y-1">
+                {saleReceipt.items.map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between text-xs gap-2">
+                    <span>{item.qty}x {item.name}</span>
+                    <span className="font-bold">{formatCurrency(item.qty * item.unitPrice)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-slate-200 pt-2 space-y-1 text-xs">
+                <div className="flex items-center justify-between">
+                  <span>Total</span>
+                  <span className="text-base font-black">{formatCurrency(saleReceipt.total)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Pagamento</span>
+                  <span className="font-bold">{paymentMethodLabel(saleReceipt.paymentMethod)}</span>
+                </div>
+                <div className="flex items-center justify-between text-slate-500">
+                  <span>Venda</span>
+                  <span>{saleReceipt.saleId}</span>
+                </div>
+              </div>
+              <p className="text-center text-xs text-slate-500 pt-1">Obrigado pela preferência!</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-3 rounded-xl"
+              >
+                <Printer className="w-4 h-4" /> Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={handleShareReceipt}
+                className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-3 rounded-xl"
+              >
+                <Share2 className="w-4 h-4" /> Compartilhar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSaleReceipt(null);
+                  setPosCart([]);
+                  setPosSaleError(null);
+                  setIsPosModalOpen(true);
+                }}
+                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-3 rounded-xl"
+              >
+                Nova venda
+              </button>
+              <button
+                type="button"
+                onClick={() => setSaleReceipt(null)}
+                className="border border-slate-200 text-slate-700 font-bold text-xs px-4 py-3 rounded-xl hover:bg-slate-50"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

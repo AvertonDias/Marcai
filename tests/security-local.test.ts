@@ -483,4 +483,33 @@ for (const f of ['../src/App.tsx','../src/components/Navbar.tsx','../src/compone
 assert.ok(readFileSync(new URL('../src/components/Navbar.tsx', import.meta.url), 'utf8').includes("label: 'Estoque e Vendas'"), 'menu sem Estoque e Vendas');
 console.log('ok - Estoque e Vendas sem PDV visível');
 
+// Recibo da venda (pedido do Ton 02/01/2027): sucesso abre
+// "Venda realizada" com imprimir/compartilhar; erro mantém a janela.
+const { buildSaleReceiptText, paymentMethodLabel } = await import('../src/utils/saleReceipt');
+const textoRecibo = buildSaleReceiptText({
+  saleId: 'venda-123',
+  salonName: 'Salão TESTE',
+  clientName: 'Cliente TESTE',
+  items: [{ name: 'Produto TESTE', qty: 2, unitPrice: 45 }],
+  total: 90,
+  paymentMethod: 'pix',
+  soldAt: new Date(2027, 0, 2, 15, 30)
+});
+assert.ok(textoRecibo.includes('Salão TESTE') && textoRecibo.includes('2x Produto TESTE'));
+assert.ok(textoRecibo.includes('90,00') && textoRecibo.includes('PIX'));
+assert.equal(paymentMethodLabel('cash'), 'Dinheiro');
+const estoqueTxt = readFileSync(new URL('../src/components/InventoryView.tsx', import.meta.url), 'utf8');
+assert.ok(estoqueTxt.includes('Venda realizada') && estoqueTxt.includes('recibo-venda'));
+assert.ok(estoqueTxt.includes('Recibo da venda') && !estoqueTxt.includes('Comprovante'),
+  'recibo ainda chamado de comprovante');
+assert.ok(textoRecibo.includes('Recibo da venda') && !textoRecibo.includes('Comprovante'));
+assert.ok(estoqueTxt.includes('Imprimir') && estoqueTxt.includes('Compartilhar') && estoqueTxt.includes('Nova venda'));
+assert.ok(estoqueTxt.includes('if (!result.ok)') && estoqueTxt.includes('setPosSaleError(result.error)'),
+  'erro de venda fechando a janela ou limpando o carrinho');
+const appTxt = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+assert.ok(appTxt.includes('return { ok: false, error }') && appTxt.includes('return { ok: true, saleId, total: totalSale }'));
+assert.ok(readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').includes('#recibo-venda'),
+  'impressão sem isolar o recibo');
+console.log('ok - recibo da venda com imprimir/compartilhar, erro mantém janela');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

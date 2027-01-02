@@ -54,7 +54,7 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
       <div 
         className={`relative w-full overflow-hidden rounded-3xl border transition-all duration-300 transform hover:scale-[1.01] hover:shadow-xl ${
           isDark 
-            ? 'bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border-slate-800 shadow-2xl text-white' 
+            ? 'keep-dark bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border-slate-800 shadow-2xl text-white' 
             : 'bg-gradient-to-br from-slate-50 via-white to-slate-100 border-slate-200/80 shadow-lg text-slate-800'
         }`}
       >

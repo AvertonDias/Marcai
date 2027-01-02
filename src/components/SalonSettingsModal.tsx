@@ -9,6 +9,7 @@ import { PRESET_THEMES, getThemePalette, ThemePalette } from '../utils/themeEngi
 import { ThemePreviewCard } from './ThemePreviewCard';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
 import { normalizePixKey } from '../utils/pixUtils';
+import { useTheme } from '../context/ThemeContext';
 
 interface SalonSettingsModalProps {
   salonConfig: SalonConfig;
@@ -36,6 +37,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   onClose,
   onSave
 }) => {
+  const { theme: deviceTheme, setTheme: setDeviceTheme } = useTheme();
   const [name, setName] = useState<string>(salonConfig?.name || '');
   const [slogan, setSlogan] = useState<string>(salonConfig?.slogan || '');
   const [phone, setPhone] = useState<string>(salonConfig?.phone || '');
@@ -55,9 +57,13 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
   const [selectedThemeId, setSelectedThemeId] = useState<string>(
     salonConfig?.theme?.id || 'marsala'
   );
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>(
-    salonConfig?.theme?.mode || 'light'
-  );
+  const [themeMode, setThemeModeState] = useState<'light' | 'dark'>(deviceTheme);
+  // Claro/escuro das configuracoes e o mesmo do botao de tema:
+  // muda na hora e fica salvo no aparelho.
+  const setThemeMode = (mode: 'light' | 'dark') => {
+    setThemeModeState(mode);
+    setDeviceTheme(mode);
+  };
   const [customColor, setCustomColor] = useState<string>(
     salonConfig?.theme?.customPrimaryColor || salonConfig?.primaryColor || '#8C1D40'
   );
@@ -90,7 +96,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       setAllowProInvites(salonConfig.allowProInvites ?? true);
 
       setSelectedThemeId(salonConfig.theme?.id || (salonConfig.primaryColor ? 'custom' : 'marsala'));
-      setThemeMode(salonConfig.theme?.mode || 'light');
+      setThemeModeState(deviceTheme);
       setCustomColor(salonConfig.theme?.customPrimaryColor || salonConfig.primaryColor || '#8C1D40');
 
       const preset = PRESET_THEMES.find((p) => p.id === (salonConfig.theme?.id || 'marsala'));

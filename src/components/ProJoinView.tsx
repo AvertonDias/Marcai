@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Scissors,
   CheckCircle2,
   ArrowRight,
   LogIn,
@@ -161,7 +160,7 @@ export const ProJoinView: React.FC<ProJoinViewProps> = ({
       <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
-            <Scissors className="w-6 h-6" />
+            <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover rounded-2xl" />
           </div>
           <span className="inline-block text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
             Convite para Profissionais

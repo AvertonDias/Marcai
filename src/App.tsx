@@ -770,6 +770,43 @@ export default function App() {
     await createPublicAppointmentRequest(pendingApt, activeSalonId);
   };
 
+
+  // Devolve ao estoque os produtos de um atendimento com baixa feita,
+  // uma única vez (stockReturnedAt + tx determinística). Usado ao
+  // cancelar, excluir o agendamento ou excluir o lançamento de venda
+  // de produtos — excluir o lançamento sem devolver deixava o saldo
+  // menor para sempre (teste profundo 02/01/2027).
+  const returnStockForAppointment = (apt: Appointment, reason: string, persistAppointment = true): boolean => {
+    if (!alreadyDeducted(apt, stockTransactions) || alreadyReturned(apt, stockTransactions)) return false;
+    const items = aggregateItems(apt.itemsPurchased || []);
+    if (items.length === 0) return false;
+    const returnedApt = { ...apt, stockReturnedAt: new Date().toISOString() };
+    if (persistAppointment) {
+      updateAppointments(appointments.map((a) => (a.id === returnedApt.id ? returnedApt : a)));
+      saveAppointmentToFirestore(returnedApt, activeSalonId);
+    }
+    let prods = [...products];
+    let txs = [...stockTransactions];
+    items.forEach((item) => {
+      const idx = prods.findIndex((prod) => prod.id === item.productId);
+      if (idx >= 0) {
+        prods[idx] = { ...prods[idx], stock: prods[idx].stock + item.quantity };
+        saveProductToFirestore(prods[idx], activeSalonId);
+        const tx: StockTransaction = {
+          id: returnTxId(apt.id, item.productId),
+          productId: item.productId, productName: item.productName, type: 'in',
+          quantity: item.quantity,
+          date: new Date().toISOString().replace('T', ' ').substring(0, 16),
+          note: `Devolução ${reason} do agendamento ${apt.id}`,
+          appointmentId: apt.id
+        };
+        txs.unshift(tx); saveStockTxToFirestore(tx, activeSalonId);
+      }
+    });
+    updateProducts(prods); updateStockTxList(txs);
+    return true;
+  };
+
   // Atualizar (confirmar/cancelar/recusar/reagendar/concluir) passa
   // pela trava: confirmar duplicado sobreposto recusa; cancelar,
   // recusar e concluir liberam a entrada na mesma transação. Em erro,
@@ -815,33 +852,8 @@ export default function App() {
     updateAppointments(updated);
 
     // Cancelar atendimento com baixa feita devolve o estoque uma única vez.
-    if (originalApt && updatedApt.status === 'cancelled' && originalApt.status !== 'cancelled'
-        && alreadyDeducted(originalApt, stockTransactions) && !alreadyReturned(originalApt, stockTransactions)) {
-      const items = aggregateItems(originalApt.itemsPurchased || []);
-      if (items.length > 0) {
-        const returnedApt = { ...updatedApt, stockReturnedAt: new Date().toISOString() };
-        updateAppointments(appointments.map((a) => (a.id === returnedApt.id ? returnedApt : a)));
-        saveAppointmentToFirestore(returnedApt, activeSalonId);
-        let prods = [...products];
-        let txs = [...stockTransactions];
-        items.forEach((item) => {
-          const idx = prods.findIndex((p) => p.id === item.productId);
-          if (idx >= 0) {
-            prods[idx] = { ...prods[idx], stock: prods[idx].stock + item.quantity };
-            saveProductToFirestore(prods[idx], activeSalonId);
-            const tx: StockTransaction = {
-              id: returnTxId(originalApt.id, item.productId),
-              productId: item.productId, productName: item.productName, type: 'in',
-              quantity: item.quantity,
-              date: new Date().toISOString().replace('T', ' ').substring(0, 16),
-              note: `Devolução por cancelamento do agendamento ${originalApt.id}`,
-              appointmentId: originalApt.id
-            };
-            txs.unshift(tx); saveStockTxToFirestore(tx, activeSalonId);
-          }
-        });
-        updateProducts(prods); updateStockTxList(txs);
-      }
+    if (originalApt && updatedApt.status === 'cancelled' && originalApt.status !== 'cancelled') {
+      returnStockForAppointment({ ...originalApt, status: 'cancelled' }, 'por cancelamento');
     }
 
     if (originalApt && originalApt.status !== updatedApt.status) {
@@ -1272,6 +1284,12 @@ export default function App() {
   };
 
   const handleDeleteFinancialRecord = (recordId: string) => {
+    const record = financialRecords.find((r) => r.id === recordId);
+    // Excluir a venda de produtos devolve o estoque (uma única vez).
+    if (record?.category === 'venda_produtos' && record.relatedAppointmentId) {
+      const apt = appointments.find((a) => a.id === record.relatedAppointmentId);
+      if (apt) returnStockForAppointment(apt, 'por exclusão do lançamento de venda');
+    }
     updateFinancial(financialRecords.filter((r) => r.id !== recordId));
     deleteFinancialRecordFromFirestore(recordId, activeSalonId);
     showToast('Lançamento financeiro excluído com sucesso!', 'success');
@@ -1708,6 +1726,7 @@ export default function App() {
               {currentTab === 'services' && (
                 <ServicesPage
                   services={services}
+                  professionals={professionals}
                   salonId={activeSalonId}
                   onAddService={handleAddService}
                   onUpdateService={handleUpdateService}
@@ -1937,6 +1956,7 @@ export default function App() {
                     showToast('Não foi possível excluir o agendamento. Confira a conexão e tente de novo.', 'warning');
                     return;
                   }
+                  returnStockForAppointment(aptToDelete, 'por exclusão do agendamento', false);
                   const updated = appointments.filter((a) => a.id !== id);
                   setAppointments(updated);
                   saveStorageData('beauty_salon_appointments_v1', updated, activeSalonId);

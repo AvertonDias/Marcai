@@ -163,7 +163,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       if (data.product.stock > 0) {
         onStockMovement(
           data.product.id,
-          'in',
+          // Produto já nasce com o estoque informado; 'adjustment' fixa
+          // o saldo nesse valor (entrada somaria de novo: 5 virava 10).
+          'adjustment',
           data.product.stock,
           data.initialMovementReason || 'Estoque Inicial / Cadastro de Produto'
         );

@@ -1,9 +1,10 @@
 import React from 'react';
 import { ServicesView } from '../components/ServicesView';
-import { Service } from '../types';
+import { Service, Professional } from '../types';
 
 interface ServicesPageProps {
   services: Service[];
+  professionals: Professional[];
   salonId?: string;
   onAddService: (srv: Service) => void;
   onUpdateService: (srv: Service) => void;

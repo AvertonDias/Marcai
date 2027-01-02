@@ -10,6 +10,8 @@ interface PublicBookingPageProps {
   clients: Client[];
   promotions: Promotion[];
   preSelectedProId?: string;
+  isLoading?: boolean;
+  salonNotFound?: boolean;
   salonId?: string;
   onAddAppointment: (apt: Appointment) => Promise<void>;
   onAddClient: (cli: Client) => void;

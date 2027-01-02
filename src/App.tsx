@@ -226,6 +226,8 @@ export default function App() {
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(initialData.notificationSettings || DEFAULT_NOTIFICATION_SETTINGS);
   // Documento público enxuto (única leitura do visitante sem login)
   const [publicProfile, setPublicProfile] = useState<PublicSalonProfile | null>(null);
+  // false = ainda carregando; true + profile null = link sem salão
+  const [publicProfileLoaded, setPublicProfileLoaded] = useState<boolean>(false);
 
   // Dispatch Push Notification
   const dispatchPushNotification = (
@@ -507,6 +509,7 @@ export default function App() {
   // Sem financeiro/clientes/custo/token e sem gravar o salão no aparelho.
   useEffect(() => {
     if (!isPublicView) return;
+    setPublicProfileLoaded(false);
     if (activeSalonId === 'demo' || activeSalonId === 'default') {
       const demo = loadStorageData('demo');
       setPublicProfile(buildPublicSalonProfile({
@@ -516,9 +519,13 @@ export default function App() {
         appointments: demo.appointments,
         promotions: demo.promotions
       }));
+      setPublicProfileLoaded(true);
       return;
     }
-    return subscribeToPublicSalonProfile(activeSalonId, setPublicProfile);
+    return subscribeToPublicSalonProfile(activeSalonId, (profile) => {
+      setPublicProfile(profile);
+      setPublicProfileLoaded(true);
+    });
   }, [isPublicView, activeSalonId]);
 
   // Dono/profissional vinculado republica o documento público
@@ -1559,6 +1566,8 @@ export default function App() {
           onAddClient={() => {}}
           onUpdateAppointment={undefined}
           preSelectedProId={preSelectedProId}
+          isLoading={!publicProfileLoaded}
+          salonNotFound={publicProfileLoaded && !publicProfile}
           salonId={activeSalonId}
           onBackToAdmin={currentUser ? () => setViewMode('admin') : undefined}
           onOpenAuthModal={() => setIsAuthModalOpen(true)}

@@ -32,6 +32,7 @@ import { BarcodeScanner } from './BarcodeScanner';
 import { MoneyInput, IntegerInput } from './NumericInputs';
 import { compressImageFile } from '../utils/imageUtils';
 import { sanitizeProductImageUrl } from '../lib/products/productImage';
+import { inferProductCategory } from '../lib/products/category';
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -116,28 +117,22 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
   const lastLookedUpBarcodeRef = useRef<string>('');
 
-  // Helper to map beauty category safely
-  const mapBeautyCategory = (rawCat: string, rawName: string): ProductCategory => {
-    const text = `${rawCat} ${rawName}`.toLowerCase();
-    if (text.includes('barba') || text.includes('shave') || text.includes('barber') || text.includes('navalha')) {
-      return 'barba';
-    }
-    if (text.includes('unha') || text.includes('esmalte') || text.includes('manicure') || text.includes('pedicure') || text.includes('cutic')) {
-      return 'unhas';
-    }
-    if (text.includes('pele') || text.includes('estet') || text.includes('facial') || text.includes('skin') || text.includes('serum') || text.includes('sérum') || text.includes('protetor')) {
-      return 'skincare';
-    }
-    if (text.includes('acessorio') || text.includes('descartavel') || text.includes('toalha') || text.includes('capa') || text.includes('pente') || text.includes('escova') || text.includes('tesoura')) {
-      return 'acessorios';
-    }
-    return 'cabelo';
+  // Categoria escolhida na mão pelo usuário não é sobrescrita pela
+  // busca automática. Sem escolha manual, a categoria acompanha o
+  // produto encontrado; se a base não disser e o nome não indicar,
+  // mantém a que está na tela (sem chutar "cabelo").
+  const categoryTouchedRef = useRef<boolean>(false);
+  const applyFoundCategory = (rawCategory?: string | null, rawName?: string | null) => {
+    if (categoryTouchedRef.current) return;
+    const inferred = inferProductCategory(rawCategory, rawName);
+    if (inferred) setCategory(inferred);
   };
 
   // Initialize or reset when opening modal
   useEffect(() => {
     if (isOpen) {
       setDuplicateProduct(null);
+      categoryTouchedRef.current = Boolean(editingProduct?.name);
       lastLookedUpBarcodeRef.current = '';
       if (editingProduct) {
         setBarcode(editingProduct.sku || '');
@@ -245,7 +240,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         if (p.unit) setUnit(p.unit);
 
         // Map beauty category
-        setCategory(mapBeautyCategory(p.category || '', p.name || ''));
+        applyFoundCategory(p.category, p.name);
 
         const sourceLabel =
           data.source === 'catalog'
@@ -365,7 +360,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     if (item.size) setSize(String(item.size));
     if (item.unit) setUnit(item.unit);
 
-    setCategory(mapBeautyCategory(item.category || '', item.name || ''));
+    applyFoundCategory(item.category, item.name);
 
     setSearchResults([]);
     setLookupMessage({
@@ -386,7 +381,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       if (directProduct.size) setSize(String(directProduct.size));
       if (directProduct.unit) setUnit(directProduct.unit);
       
-      setCategory(mapBeautyCategory(directProduct.category || '', directProduct.name || ''));
+      applyFoundCategory(directProduct.category, directProduct.name);
 
       setLookupMessage({
         text: `✓ Código ${scannedCode} e cosmético identificados com sucesso via Inteligência Artificial!`,
@@ -727,7 +722,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 </label>
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as ProductCategory)}
+                  onChange={(e) => { categoryTouchedRef.current = true; setCategory(e.target.value as ProductCategory); }}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400 cursor-pointer"
                 >
                   <option value="cabelo">Tratamento & Cabelos</option>

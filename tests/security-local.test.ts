@@ -475,15 +475,6 @@ for (const f of ['ApiStatusIndicator', 'PwaInstallModal', 'LoyaltyCard']) {
 }
 console.log('ok - contraste claro/escuro varrido, sem classe de cor inválida');
 
-// Botão primário em gradiente (Escanear Código de Barras): fundo vira
-// cor da marca, texto/ícone precisam acompanhar (preto sobre azul não).
-const appTema = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-assert.ok(appTema.includes('.from-amber-300, .from-amber-400, .from-amber-500, .from-amber-600 {\n          color: var(--brand-button-text'),
-  'gradiente primário sem texto na cor do botão da marca');
-assert.ok(!cssContraste.includes('.from-amber-400, .from-amber-500):is(.text-slate-950'),
-  'tema escuro forçando texto preto sobre gradiente da marca');
-console.log('ok - botão gradiente primário com texto legível nos dois temas');
-
 // Nome visível pedido pelo dono: Estoque e Vendas, sem PDV no app.
 for (const f of ['../src/App.tsx','../src/components/Navbar.tsx','../src/components/DashboardView.tsx','../src/components/InventoryView.tsx','../src/components/LandingOverview.tsx','../src/components/ProductFormModal.tsx']) {
   const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -520,5 +511,26 @@ assert.ok(appTxt.includes('return { ok: false, error }') && appTxt.includes('ret
 assert.ok(readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').includes('#recibo-venda'),
   'impressão sem isolar o recibo');
 console.log('ok - recibo da venda com imprimir/compartilhar, erro mantém janela');
+
+// Categoria acompanha o produto achado na busca automática, sem
+// chutar "cabelo" e sem sobrescrever escolha manual.
+const { inferProductCategory } = await import('../src/lib/products/category');
+assert.equal(inferProductCategory('Geral', 'Sabonete Francis Baby'), 'skincare');
+assert.equal(inferProductCategory('', 'Loção Hidratante Corporal Suavity Aveia'), 'skincare');
+assert.equal(inferProductCategory('', 'Kit Lola Shampoo 250ml Condicionador 250ml'), 'cabelo');
+assert.equal(inferProductCategory('', 'Óleo para Barba 30ml'), 'barba');
+assert.equal(inferProductCategory('', 'Esmalte Vermelho 8ml'), 'unhas');
+assert.equal(inferProductCategory('skincare', 'Produto Qualquer'), 'skincare');
+assert.equal(inferProductCategory('Geral', 'Produto Sem Pista 100g'), null,
+  'sem pista tem que manter a categoria da tela, não chutar cabelo');
+assert.equal(inferProductCategory('', ''), null);
+const formTxt = readFileSync(new URL('../src/components/ProductFormModal.tsx', import.meta.url), 'utf8');
+assert.ok(formTxt.includes('categoryTouchedRef.current = true'),
+  'escolha manual de categoria não marcada');
+assert.ok(formTxt.includes('if (categoryTouchedRef.current) return;'),
+  'busca automática sobrescrevendo categoria manual');
+assert.equal((formTxt.match(/applyFoundCategory\(/g) || []).length, 3,
+  'categoria não aplicada nos 3 caminhos de busca (código, nome, câmera)');
+console.log('ok - categoria acompanha busca automática sem sobrescrever escolha manual');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

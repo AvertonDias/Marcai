@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { sanitizeProductImageUrl } from '../lib/products/productImage';
+import { IntegerInput } from './NumericInputs';
 import {
   X,
   ArrowUpRight,
@@ -108,9 +108,9 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/60 sticky top-0 z-10">
           <div className="flex items-center gap-3">
-            {sanitizeProductImageUrl(product.imageUrl) ? (
+            {product.imageUrl ? (
               <img
-                src={sanitizeProductImageUrl(product.imageUrl)}
+                src={product.imageUrl}
                 alt={product.name}
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-2xl object-cover border border-amber-500/40 bg-slate-800 shrink-0 shadow-sm"
@@ -230,12 +230,11 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
               <label className="block text-xs font-bold text-slate-300 mb-1">
                 {movementType === 'ADJUSTMENT' ? 'Nova Quantidade Total em Estoque' : 'Quantidade da Movimentação'}
               </label>
-              <input
-                type="number"
-                min="1"
+              <IntegerInput
+                min={1}
                 required
                 value={quantity}
-                onChange={(e) => setQuantity(parseInt(e.target.value) || 0)}
+                onChange={(v) => setQuantity(v === '' ? 0 : v)}
                 placeholder="Ex: 5"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-amber-400"
               />

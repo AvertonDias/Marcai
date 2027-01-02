@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { MoneyInput } from './NumericInputs';
 import {
   TrendingUp,
   TrendingDown,
@@ -1404,13 +1405,10 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Valor (R$) *
                   </label>
-                  <input
-                    type="number"
-                    min={0.01}
-                    step={0.01}
+                  <MoneyInput
                     required
                     value={amount}
-                    onChange={(e) => setAmount(Number(e.target.value))}
+                    onChange={(v) => setAmount(v === '' ? 0 : v)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
                   />
                 </div>

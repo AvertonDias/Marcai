@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MoneyInput, IntegerInput } from './NumericInputs';
 import {
   Tag,
   Gift,
@@ -981,28 +982,34 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     Valor do Desconto
                   </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
+                  {discountType === 'percentage' ? (
+                  <IntegerInput
+                    min={0}
+                    max={100}
                     value={discountValue}
-                    onChange={(e) => setDiscountValue(Number(e.target.value))}
+                    onChange={(v) => setDiscountValue(v === '' ? 0 : v)}
                     disabled={discountType === 'free_service'}
-                    placeholder={discountType === 'percentage' ? '15 (%' : '20 (R$)'}
+                    placeholder="15 (%)"
+                  />
+                  ) : (
+                  <MoneyInput
+                    value={discountValue}
+                    onChange={(v) => setDiscountValue(v === '' ? 0 : v)}
+                    disabled={discountType === 'free_service'}
+                    placeholder="20,00 (R$)" 
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold focus:outline-none disabled:opacity-50"
                   />
+                  )}
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     Valor Mínimo (R$)
                   </label>
-                  <input
-                    type="number"
-                    min="0"
+                  <MoneyInput
                     value={minSpend}
-                    onChange={(e) => setMinSpend(Number(e.target.value))}
-                    placeholder="0 (Sem mínimo)"
+                    onChange={(v) => setMinSpend(v === '' ? 0 : v)}
+                    placeholder="0,00 (Sem mínimo)" 
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
                   />
                 </div>
@@ -1088,12 +1095,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div>
                       <label className="block text-[10px] text-purple-900 font-semibold mb-1">Número de Visitas para Ganhar</label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="30"
+                      <IntegerInput
+                        min={1}
+                        max={30}
                         value={loyaltyTargetVisits}
-                        onChange={(e) => setLoyaltyTargetVisits(Number(e.target.value))}
+                        onChange={(v) => setLoyaltyTargetVisits(v === '' ? 0 : v)}
                         className="w-full bg-white border border-purple-200 rounded-xl px-3 py-1.5 font-bold"
                       />
                     </div>
@@ -1148,11 +1154,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       </label>
                     </div>
                     {maxUsesPerClient > 1 && (
-                      <input
-                        type="number"
-                        min="2"
+                      <IntegerInput
+                        min={2}
                         value={maxUsesPerClient}
-                        onChange={(e) => setMaxUsesPerClient(Number(e.target.value))}
+                        onChange={(v) => setMaxUsesPerClient(v === '' ? 0 : v)}
                         placeholder="Qts. vezes?"
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
                       />
@@ -1165,12 +1170,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Limite de Uso Geral (Total)
                     </label>
-                    <input
-                      type="number"
-                      min="0"
+                    <IntegerInput
+                      min={0}
                       value={maxUsages}
-                      onChange={(e) => setMaxUsages(Number(e.target.value))}
-                      placeholder="0 = ilimitado"
+                      onChange={(v) => setMaxUsages(v === '' ? 0 : v)}
+                      placeholder="0 = ilimitado" 
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none"
                     />
                   </div>

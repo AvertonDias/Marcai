@@ -28,7 +28,7 @@ import { searchProductsByKeyword } from '../lib/products/search';
 import { fetchCatalogProductFromFirestore, saveCatalogProductToFirestore } from '../utils/firebaseSync';
 import { formatCurrency } from '../utils/storage';
 import { BarcodeScanner } from './BarcodeScanner';
-import { sanitizeProductImageUrl } from '../lib/products/productImage';
+import { MoneyInput, IntegerInput } from './NumericInputs';
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -127,7 +127,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setStock(editingProduct.stock !== undefined && editingProduct.stock !== null ? editingProduct.stock : '');
         setMinStockAlert(editingProduct.minStockAlert !== undefined && editingProduct.minStockAlert !== null ? editingProduct.minStockAlert : '');
         setDescription(editingProduct.description || '');
-        setImageUrl(sanitizeProductImageUrl(editingProduct.imageUrl));
+        setImageUrl(editingProduct.imageUrl || '');
         setLookupMessage(null);
 
         // If newly opened with preloaded barcode and no name yet, trigger automatic lookup immediately
@@ -216,7 +216,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         // Fill fields with primary match
         setName(p.name || '');
         if (p.brand) setBrand(p.brand);
-        if (sanitizeProductImageUrl(p.imageUrl)) setImageUrl(sanitizeProductImageUrl(p.imageUrl));
+        if (p.imageUrl) setImageUrl(p.imageUrl);
         if (p.description) setDescription(p.description);
         if (p.size) setSize(String(p.size));
         if (p.unit) setUnit(p.unit);
@@ -337,7 +337,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     if (item.barcode) setBarcode(item.barcode);
     if (item.name) setName(item.name);
     if (item.brand) setBrand(item.brand);
-    if (sanitizeProductImageUrl(item.imageUrl)) setImageUrl(sanitizeProductImageUrl(item.imageUrl));
+    if (item.imageUrl) setImageUrl(item.imageUrl);
     if (item.description) setDescription(item.description);
     if (item.size) setSize(String(item.size));
     if (item.unit) setUnit(item.unit);
@@ -358,7 +358,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setBarcode(scannedCode);
       setName(directProduct.name || '');
       if (directProduct.brand) setBrand(directProduct.brand);
-      if (sanitizeProductImageUrl(directProduct.imageUrl)) setImageUrl(sanitizeProductImageUrl(directProduct.imageUrl));
+      if (directProduct.imageUrl) setImageUrl(directProduct.imageUrl);
       if (directProduct.description) setDescription(directProduct.description);
       if (directProduct.size) setSize(String(directProduct.size));
       if (directProduct.unit) setUnit(directProduct.unit);
@@ -409,7 +409,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       minStockAlert: minStockAlert === '' ? 0 : Math.max(0, Number(minStockAlert)),
       brand: brand.trim(),
       description: description.trim(),
-      imageUrl: sanitizeProductImageUrl(imageUrl)
+      imageUrl: imageUrl.trim()
     };
 
     const catalogData: Partial<ProductCatalogDocument> = {
@@ -417,7 +417,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       name: name.trim(),
       brand: brand.trim(),
       category,
-      imageUrl: sanitizeProductImageUrl(imageUrl),
+      imageUrl: imageUrl.trim(),
       description: description.trim(),
       size: size ? Number(size) : undefined,
       unit,
@@ -598,9 +598,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         className="p-2.5 bg-slate-950 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-400 rounded-xl flex items-center justify-between gap-3 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] group shadow-sm"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          {sanitizeProductImageUrl(res.imageUrl) ? (
+                          {res.imageUrl ? (
                             <img
-                              src={sanitizeProductImageUrl(res.imageUrl)}
+                              src={res.imageUrl}
                               alt={res.name}
                               referrerPolicy="no-referrer"
                               className="w-11 h-11 object-cover rounded-lg bg-slate-800 shrink-0 border border-slate-700"
@@ -738,9 +738,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     Volume / Peso
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     value={size}
-                    onChange={(e) => setSize(e.target.value)}
+                    onFocus={(e) => { if (size === '0') setSize(''); else e.target.select(); }}
+                    onChange={(e) => setSize(e.target.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''))}
                     placeholder="Ex: 250, 500, 1000..."
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                   />
@@ -842,13 +844,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
                     Preço de Custo (R$)
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
+                  <MoneyInput
                     placeholder="0,00"
                     value={costPrice}
-                    onChange={(e) => setCostPrice(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value)))}
+                    onChange={setCostPrice}
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -857,14 +856,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
                     Preço de Venda (R$) *
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.5}
+                  <MoneyInput
                     required
                     placeholder="0,00"
                     value={sellingPrice}
-                    onChange={(e) => setSellingPrice(e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value)))}
+                    onChange={setSellingPrice}
                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-amber-300 focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -886,12 +882,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <Boxes className="w-3.5 h-3.5 text-amber-400" />
                   Estoque Inicial
                 </label>
-                <input
-                  type="number"
+                <IntegerInput
                   min={0}
                   placeholder="0"
                   value={stock}
-                  onChange={(e) => setStock(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10)))}
+                  onChange={setStock}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -901,12 +896,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
                   Alerta de Estoque Mínimo
                 </label>
-                <input
-                  type="number"
+                <IntegerInput
                   min={0}
                   placeholder="0"
                   value={minStockAlert}
-                  onChange={(e) => setMinStockAlert(e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10)))}
+                  onChange={setMinStockAlert}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
                 />
               </div>

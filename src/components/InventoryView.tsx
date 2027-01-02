@@ -23,6 +23,8 @@ import {
   Barcode,
   Printer,
   Share2,
+  Image as ImageIcon,
+  FileText,
   CheckCircle2
 } from 'lucide-react';
 import {
@@ -47,6 +49,7 @@ import {
   formatSaleDateTime,
   paymentMethodLabel
 } from '../utils/saleReceipt';
+import { shareReceiptFile } from '../utils/receiptFile';
 
 interface InventoryViewProps {
   products: Product[];
@@ -306,6 +309,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       }
     }
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
+  const handleShareReceiptFile = async (kind: 'png' | 'pdf') => {
+    if (!saleReceipt) return;
+    try {
+      await shareReceiptFile(saleReceipt, kind);
+    } catch {
+      // sem suporte a arquivo: cai para o texto no WhatsApp
+      handleShareReceipt();
+    }
   };
 
   // Filtered Products
@@ -954,10 +967,24 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleShareReceipt}
+                onClick={() => handleShareReceiptFile('png')}
                 className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-3 rounded-xl"
               >
-                <Share2 className="w-4 h-4" /> Compartilhar
+                <ImageIcon className="w-4 h-4" /> Compartilhar imagem
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShareReceiptFile('pdf')}
+                className="flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs px-4 py-3 rounded-xl"
+              >
+                <FileText className="w-4 h-4" /> Compartilhar PDF
+              </button>
+              <button
+                type="button"
+                onClick={handleShareReceipt}
+                className="flex items-center justify-center gap-2 border border-emerald-600 text-emerald-700 font-bold text-xs px-4 py-3 rounded-xl hover:bg-emerald-50"
+              >
+                <Share2 className="w-4 h-4" /> Texto no WhatsApp
               </button>
               <button
                 type="button"

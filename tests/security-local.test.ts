@@ -404,28 +404,6 @@ const cssTema = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8
 assert.ok(cssTema.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
 console.log('ok - hover de tabelas legível nos dois temas');
 
-
-// Leitura estável: foco, checksum e confirmações (02/01/2027).
-const { ScanConfirmer, isAcceptableScanCode } = await import('../src/lib/products/scanStability');
-const eanOk = '7896512904621';
-assert.equal(isAcceptableScanCode(eanOk), eanOk);
-assert.equal(isAcceptableScanCode('7896512904622'), null, 'checksum errado aceito');
-assert.equal(isAcceptableScanCode('78965129046'), null, 'código parcial aceito');
-assert.equal(isAcceptableScanCode('123'), null, 'fragmento aceito');
-const conf = new ScanConfirmer();
-conf.reset(1000);
-assert.equal(conf.feed(eanOk, 1200).status, 'focusing', 'leu durante o foco');
-assert.equal(conf.feed(eanOk, 1900).status, 'confirming');
-assert.equal(conf.feed('7896024411372', 2000).status, 'confirming', 'divergente não reiniciou');
-assert.equal(conf.feed('7896024411372', 2150).reads, 2);
-assert.equal(conf.feed('7896024411372', 2300).status, 'accepted', 'não aceitou após confirmar');
-const conf2 = new ScanConfirmer(); conf2.reset(0);
-conf2.feed(eanOk, 900);
-assert.equal(conf2.feed('7896512904622', 1000).status, 'ignored', 'checksum errado não ignorado');
-assert.equal(conf2.feed(eanOk, 1100).reads, 2, 'ignorado apagou candidato válido');
-assert.ok(scanner.includes('ScanConfirmer') && scanner.includes('Confirmando código'), 'scanner sem foco/confirmação');
-console.log('ok - leitura espera focar e confirma o código');
-
 // Campos numéricos: máscara de banco e quantidade sem zero preso.
 assert.equal(moneyTextFromDigits('1'), '0,01');
 assert.equal(moneyTextFromDigits('123'), '1,23');

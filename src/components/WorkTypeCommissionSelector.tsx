@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { User, Users, Percent, Info } from 'lucide-react';
+import { IntegerInput } from './NumericInputs';
 
 interface WorkTypeCommissionSelectorProps {
   workType?: 'solo' | 'team';
@@ -151,12 +152,11 @@ export const WorkTypeCommissionSelector: React.FC<WorkTypeCommissionSelectorProp
                   Porcentagem de Comissão da Equipe (%)
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
+                  <IntegerInput
                     min={0}
                     max={100}
                     value={commissionRate}
-                    onChange={(e) => onChangeCommissionRate(Math.min(100, Math.max(0, Number(e.target.value))))}
+                    onChange={(v) => onChangeCommissionRate(v === '' ? 0 : Math.min(100, Math.max(0, v)))}
                     className={`w-28 border rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none ${inputBg}`}
                   />
                   <span className={`text-xs font-bold ${labelColor}`}>% do valor do serviço</span>

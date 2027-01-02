@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPublicSalonProfile } from '../src/utils/firebaseSync';
+import { moneyTextFromDigits, moneyValueFromDigits, moneyTextFromValue, integerValueFromDigits } from '../src/utils/numericInput';
 import {
   generateInviteToken,
   hashInviteToken,
@@ -424,5 +425,23 @@ assert.equal(conf2.feed('7896512904622', 1000).status, 'ignored', 'checksum erra
 assert.equal(conf2.feed(eanOk, 1100).reads, 2, 'ignorado apagou candidato válido');
 assert.ok(scanner.includes('ScanConfirmer') && scanner.includes('Confirmando código'), 'scanner sem foco/confirmação');
 console.log('ok - leitura espera focar e confirma o código');
+
+// Campos numéricos: máscara de banco e quantidade sem zero preso.
+assert.equal(moneyTextFromDigits('1'), '0,01');
+assert.equal(moneyTextFromDigits('123'), '1,23');
+assert.equal(moneyTextFromDigits('12345'), '123,45');
+assert.equal(moneyTextFromDigits('123456'), '1.234,56');
+assert.equal(moneyTextFromDigits(''), '');
+assert.equal(moneyValueFromDigits('123'), 1.23);
+assert.equal(moneyValueFromDigits(''), '');
+assert.equal(moneyTextFromValue(45), '45,00');
+assert.equal(moneyTextFromValue(0), '0,00');
+assert.equal(integerValueFromDigits('007'), 7);
+assert.equal(integerValueFromDigits(''), '');
+const produtoForm = readFileSync(new URL('../src/components/ProductFormModal.tsx', import.meta.url), 'utf8');
+assert.ok(produtoForm.includes('<MoneyInput'), 'produto sem máscara de banco no preço');
+assert.ok(produtoForm.includes('<IntegerInput'), 'produto sem quantidade sem zero preso');
+assert.ok(!produtoForm.includes('type="number"'), 'produto ainda com campo numérico antigo');
+console.log('ok - campos de valor/quantidade com máscara de banco');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Service, ServiceCategory, Professional } from '../types';
 import { formatCurrency } from '../utils/storage';
+import { MoneyInput, IntegerInput } from './NumericInputs';
 
 interface ServicesViewProps {
   services: Service[];
@@ -278,12 +279,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Duração (minutos) *
                   </label>
-                  <input
-                    type="number"
+                  <IntegerInput
                     min={5}
-                    step={5}
                     value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                    onChange={(v) => setDurationMinutes(v === '' ? 0 : v)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
                   />
                 </div>
@@ -292,12 +291,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Preço (R$) *
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={1}
+                  <MoneyInput
                     value={price}
-                    onChange={(e) => setPrice(Number(e.target.value))}
+                    onChange={(v) => setPrice(v === '' ? 0 : v)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none"
                   />
                 </div>

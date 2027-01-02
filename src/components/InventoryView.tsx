@@ -495,7 +495,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   const isOut = p.stock === 0;
 
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={p.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                       <td className="p-4 font-semibold text-slate-900">
                         <div className="flex items-center gap-3">
                           {p.imageUrl ? (

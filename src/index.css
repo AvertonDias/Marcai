@@ -80,6 +80,16 @@ body {
 .dark .bg-slate-100 { background-color: var(--color-slate-800); }
 .dark .hover\:bg-slate-50:hover { background-color: var(--color-slate-800); }
 .dark .hover\:bg-slate-100:hover { background-color: var(--color-slate-700); }
+/* Variantes com opacidade (hover:bg-slate-50/80 etc.) não casam com as
+   regras acima; sem isto, linha de tabela clareava no escuro e o texto
+   branco sumia (print do estoque, 02/01/2027) */
+.dark .hover\:bg-slate-50\/50:hover,
+.dark .hover\:bg-slate-50\/80:hover,
+.dark .hover\:bg-slate-100\/50:hover,
+.dark .hover\:bg-slate-100\/70:hover { background-color: var(--color-slate-800); }
+.dark .hover\:bg-amber-50\/30:hover,
+.dark .hover\:bg-amber-50\/80:hover,
+.dark .hover\:bg-amber-100\/70:hover { background-color: var(--color-slate-800); }
 .dark .hover\:bg-white:hover { background-color: var(--color-slate-800); }
 
 /* QR Code precisa continuar branco para a câmera ler */

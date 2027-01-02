@@ -14,6 +14,8 @@ export type ProductSource =
   | 'upcitemdb'
   | 'si5_global'
   | 'cosmos'
+  | 'pesquisagtin'
+  | 'ean_db'
   | 'web_search'
   | 'gemini_ai'
   | 'manual';

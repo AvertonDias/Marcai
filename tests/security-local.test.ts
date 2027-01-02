@@ -403,4 +403,16 @@ const cssTema = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8
 assert.ok(cssTema.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
 console.log('ok - hover de tabelas legível nos dois temas');
 
+// Hover de linha de tabela legível nos dois temas (print estoque 02/01/2027):
+// nada de hover claro com opacidade sem variante escura.
+for (const f of ['../src/components/InventoryView.tsx', '../src/components/FinancialView.tsx', '../src/components/ProfessionalPanel.tsx']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  for (const linha of txt.split('\n').filter((l) => l.includes('<tr') && l.includes('hover:'))) {
+    assert.ok(linha.includes('dark:hover:'), f + ' linha de tabela sem hover escuro: ' + linha.trim());
+  }
+}
+const cssTema = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+assert.ok(cssTema.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
+console.log('ok - hover de tabelas legível nos dois temas');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

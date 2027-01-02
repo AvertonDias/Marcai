@@ -1536,6 +1536,16 @@ export default function App() {
           background-color: color-mix(in srgb, var(--brand-primary) 30%, transparent) !important;
         }
 
+        /* Botão primário em gradiente: o fundo vira a cor da marca
+           (ex.: azul), então o texto/ícone acompanha a cor calculada
+           para o botão — sem isto ficava preto sobre azul (print 02/01/2027) */
+        .from-amber-300, .from-amber-400, .from-amber-500, .from-amber-600 {
+          color: var(--brand-button-text, #ffffff) !important;
+        }
+        .from-amber-300 *, .from-amber-400 *, .from-amber-500 *, .from-amber-600 * {
+          color: inherit !important;
+        }
+
         /* Gradients */
         .from-amber-500,
         .from-amber-400,

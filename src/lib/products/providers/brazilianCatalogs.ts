@@ -4,7 +4,9 @@ import { buildEnrichedProductName } from '../nameEnricher';
 
 // Bases brasileiras com token GRATUITO (opcional), só no servidor:
 // - SI5 Global: token grátis 30 consultas/dia (global.si5.com.br/login)
-// - Bluesoft Cosmos: plano Basic grátis com poucas consultas/mês
+// - Bluesoft Cosmos: sem plano grátis p/ conta nova (token só se tiver)
+// - PesquisaGTIN: plano Free 100 consultas/mês (pesquisagtin.com.br)
+// - EAN-DB: 250 consultas grátis na conta (ean-db.com), JWT Bearer
 // O token fica SÓ em variável de ambiente do servidor (Vercel/server.ts),
 // nunca no navegador. Sem token, a função retorna null e a cadeia segue.
 function serverEnv(name: string): string {
@@ -84,5 +86,89 @@ export async function lookupCosmos(barcode: string): Promise<ProductCatalogDocum
     });
     if (!r.ok) return null;
     return parseCosmosProduct(await r.json(), clean);
+  } catch { return null; }
+}
+
+export function parsePesquisaGtinProduct(data: any, barcode: string): ProductCatalogDocument | null {
+  // Docs oficiais (pesquisagtin.com.br/docs): GET /v1/gtins/{gtin},
+  // X-API-Key ou Bearer; devolve descrição, marca, origem, NCM, CEST e
+  // peso bruto — sem foto. Sem imagem da fonte: imageUrl fica vazio,
+  // nunca inventar imagem genérica.
+  const p = data?.produto || data?.product || data?.data || data;
+  const rawName = p?.descricao || p?.description || p?.product_name || p?.nome || p?.name || '';
+  if (!rawName || typeof rawName !== 'string') return null;
+  const brand = p?.marca?.nome || p?.marca || p?.brand?.name || p?.brand || undefined;
+  const peso = p?.peso_bruto ?? p?.gross_weight ?? p?.peso ?? undefined;
+  const now = new Date().toISOString();
+  return {
+    barcode, gtin: barcode, barcodeType: identifyBarcodeType(barcode),
+    name: buildEnrichedProductName({ rawName, brand: typeof brand === 'string' ? brand : undefined }),
+    brand: typeof brand === 'string' ? brand.trim() : undefined,
+    category: 'Geral',
+    size: typeof peso === 'number' ? peso : undefined,
+    unit: typeof peso === 'number' ? 'g' : undefined,
+    imageUrl: undefined,
+    source: 'pesquisagtin',
+    sourceProductUrl: `https://www.pesquisagtin.com.br/`,
+    verified: true, lastExternalSyncAt: now, createdAt: now, updatedAt: now
+  };
+}
+
+export async function lookupPesquisaGtin(barcode: string): Promise<ProductCatalogDocument | null> {
+  const clean = normalizeBarcode(barcode);
+  const token = serverEnv('PESQUISAGTIN_API_TOKEN');
+  if (!clean || !token) return null;
+  try {
+    const r = await fetch(`https://api.pesquisagtin.com.br/v1/gtins/${clean}`, {
+      headers: { 'X-API-Key': token, Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok) return null;
+    return parsePesquisaGtinProduct(await r.json(), clean);
+  } catch { return null; }
+}
+
+function tituloLocalizado(titles: any): string | undefined {
+  if (!titles || typeof titles !== 'object') return undefined;
+  const v = titles.pt || titles['pt-BR'] || titles.en || Object.values(titles)[0];
+  return typeof v === 'string' && v ? v : undefined;
+}
+
+export function parseEanDbProduct(data: any, barcode: string): ProductCatalogDocument | null {
+  // Docs oficiais (ean-db.com/docs/productApi): GET /api/v2/product/{barcode}
+  // com Authorization: Bearer JWT. Resposta { balance, product: { titles:
+  // {en:...}, categories:[{titles}], manufacturer:{titles}, images:[{url,
+  // isCatalog}] } }. Imagem só a da fonte; sem imagem, fica vazio.
+  const p = data?.product || data;
+  const rawName = tituloLocalizado(p?.titles) || '';
+  if (!rawName) return null;
+  const brand = tituloLocalizado(p?.manufacturer?.titles);
+  const category = tituloLocalizado(p?.categories?.[0]?.titles) || 'Geral';
+  const imgs = Array.isArray(p?.images) ? p.images.filter((i: any) => typeof i?.url === 'string') : [];
+  const img = imgs.find((i: any) => i.isCatalog) || imgs[0];
+  const now = new Date().toISOString();
+  return {
+    barcode, gtin: barcode, barcodeType: identifyBarcodeType(barcode),
+    name: buildEnrichedProductName({ rawName, brand }),
+    brand: brand?.trim(),
+    category,
+    imageUrl: img?.url || undefined,
+    source: 'ean_db',
+    sourceProductUrl: `https://ean-db.com/`,
+    verified: true, lastExternalSyncAt: now, createdAt: now, updatedAt: now
+  };
+}
+
+export async function lookupEanDb(barcode: string): Promise<ProductCatalogDocument | null> {
+  const clean = normalizeBarcode(barcode);
+  const token = serverEnv('EANDB_API_TOKEN');
+  if (!clean || !token) return null;
+  try {
+    const r = await fetch(`https://ean-db.com/api/v2/product/${clean}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!r.ok) return null;
+    return parseEanDbProduct(await r.json(), clean);
   } catch { return null; }
 }

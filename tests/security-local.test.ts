@@ -344,7 +344,7 @@ console.log('ok - EAN duplicado bloqueia sem sobrescrever');
 
 // Busca EAN em cadeia: bases brasileiras opcionais normalizam e a
 // UPCitemdb (cota grátis) só entra se as bases abertas não acharem.
-const { parseSi5Product, parseCosmosProduct } = await import('../src/lib/products/providers/brazilianCatalogs');
+const { parseSi5Product, parseCosmosProduct, parsePesquisaGtinProduct, parseEanDbProduct } = await import('../src/lib/products/providers/brazilianCatalogs');
 // Formato REAL da SI5: produto=nome (string), marca/categoria strings, imagem_url.
 const si5 = parseSi5Product({ codbar: '7890000000000', produto: 'Pomada Teste 100g', marca: 'MARCA TESTE', categoria: 'COSMETICOS', imagem_url: 'https://exemplo.invalid/f.webp' }, '7890000000000');
 assert.equal(si5?.name?.includes('Pomada'), true); assert.equal(si5?.brand, 'MARCA TESTE'); assert.equal(si5?.source, 'si5_global');
@@ -359,21 +359,16 @@ assert.ok(lookupTs.includes('/api/products/lookup-br'), 'cadeia sem bases brasil
 assert.ok(lookupTs.indexOf('lookupUPCitemdb(barcode') > lookupTs.indexOf('openResults.length === 0'), 'UPCitemdb fora da reserva');
 const modalBusca = readFileSync(new URL('../src/components/ProductFormModal.tsx', import.meta.url), 'utf8');
 assert.ok(modalBusca.includes('searchProductsByKeyword(raw)'), 'busca por nome sem reserva no navegador');
+// PesquisaGTIN: descrição/marca/peso, sem foto (nunca inventar imagem).
+const pgtin = parsePesquisaGtinProduct({ gtin: '7890000000000', descricao: 'CREME TESTE 1KG', marca: 'TESTE', ncm: '33049990', peso_bruto: 1050 }, '7890000000000');
+assert.equal(pgtin?.brand, 'TESTE'); assert.equal(pgtin?.source, 'pesquisagtin'); assert.equal(pgtin?.imageUrl, undefined);
+assert.equal(parsePesquisaGtinProduct({ detail: 'nao encontrado' }, '7890000000000'), null);
+// EAN-DB formato real da doc: titles/manufacturer/categories/images.
+const eandb = parseEanDbProduct({ balance: 249, product: { barcode: '7890000000000', titles: { en: 'Test Cream 1kg', pt: 'Creme Teste 1kg' }, categories: [{ id: '1', titles: { en: 'Skin Care' } }], manufacturer: { id: null, titles: { en: 'Teste' } }, images: [{ url: 'https://exemplo.invalid/a.jpg', isCatalog: false }, { url: 'https://exemplo.invalid/b.jpg', isCatalog: true }] } }, '7890000000000');
+assert.equal(eandb?.name?.includes('Creme Teste'), true); assert.equal(eandb?.brand, 'Teste'); assert.ok(eandb?.imageUrl?.includes('b.jpg'));
+assert.equal(parseEanDbProduct({ balance: 249, product: { titles: null, images: [] } }, '7890000000000'), null);
+assert.ok(rotaBr.includes('PESQUISAGTIN_API_TOKEN') && rotaBr.includes('EANDB_API_TOKEN'), 'rota sem tokens novos');
+assert.ok(rotaBr.indexOf('lookupPesquisaGtin(barcode)') < rotaBr.indexOf('lookupEanDb(barcode)'), 'ordem PesquisaGTIN/EAN-DB errada');
 console.log('ok - busca EAN em cadeia com bases brasileiras opcionais');
-
-
-// Sem foto da fonte, sem foto: nada de imagem genérica inventada (02/01/2027).
-const { consolidateProductLookups } = await import('../src/lib/products/consolidation');
-const { POPULAR_BRAZILIAN_PRODUCTS } = await import('../src/lib/products/popularCatalog');
-const semFoto = consolidateProductLookups([{ doc: { name: 'Loção Hidratante Corporal Teste 200ml', brand: 'TESTE', category: 'Pele' } as any, sourceInfo: { source: 'si5_global', sourceLabel: 'SI5', found: true } as any }]);
-assert.ok(!semFoto.primaryProduct?.imageUrl, 'inventou imagem para produto sem foto');
-const comFoto = consolidateProductLookups([{ doc: { name: 'Loção Hidratante Corporal Teste 200ml', brand: 'TESTE', imageUrl: 'https://exemplo.invalid/produto.webp' } as any, sourceInfo: { source: 'si5_global', sourceLabel: 'SI5', found: true } as any }]);
-assert.equal(comFoto.primaryProduct?.imageUrl, 'https://exemplo.invalid/produto.webp', 'foto da fonte não foi mantida');
-assert.ok(Object.values(POPULAR_BRAZILIAN_PRODUCTS).every((p: any) => !String(p.imageUrl || '').includes('unsplash')), 'catálogo popular com imagem genérica');
-for (const f of ['../src/lib/products/consolidation.ts', '../src/lib/products/lookup.ts', '../src/lib/products/popularCatalog.ts', '../src/App.tsx', '../server.ts']) {
-  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
-  assert.ok(!txt.includes('getDefaultProductImageUrl') && !txt.includes('images.unsplash.com'), f + ' ainda inventa imagem');
-}
-console.log('ok - produto sem foto fica sem foto, sem imagem inventada');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

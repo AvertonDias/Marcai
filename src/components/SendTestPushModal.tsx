@@ -85,7 +85,7 @@ export const SendTestPushModal: React.FC<SendTestPushModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-lg w-full p-4 sm:p-6 text-slate-900 dark:text-white relative my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-lg w-full p-4 sm:p-6 text-slate-900 dark:text-white relative my-auto max-h-[calc(100dvh-2rem)] flex flex-col overflow-y-auto">
         
         {/* Close button */}
         <button

@@ -53,3 +53,14 @@ input[type="time"][class*="bg-slate-900"]::-webkit-calendar-picker-indicator {
   filter: invert(1) brightness(1.5) contrast(1.5) !important;
 }
 
+
+/* iPhone (PWA na tela de início): respeita notch/indicador e não dá zoom ao focar campo */
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; }
+}

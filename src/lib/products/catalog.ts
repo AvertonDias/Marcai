@@ -1,3 +1,4 @@
+import { sanitizeProductImageUrl } from './productImage';
 import {
   collection,
   doc,
@@ -122,7 +123,7 @@ export async function createEstablishmentProduct(params: {
           description: catalogData.description || undefined,
           size: catalogData.size || undefined,
           unit: catalogData.unit || 'un',
-          imageUrl: catalogData.imageUrl || undefined,
+          imageUrl: sanitizeProductImageUrl(catalogData.imageUrl || undefined),
           source: catalogData.source || 'manual',
           verified: false,
           createdAt: now,

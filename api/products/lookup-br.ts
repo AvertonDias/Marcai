@@ -39,6 +39,13 @@ function baseDoc(barcode: string, source: string) {
   };
 }
 
+// Foto genérica do Unsplash nunca é foto do produto.
+function cleanImageUrl(url: any): string | undefined {
+  const clean = typeof url === 'string' ? url.trim() : '';
+  if (!clean || clean.toLowerCase().includes('images.unsplash.com')) return undefined;
+  return clean;
+}
+
 // Formato real da SI5 (OpenAPI global.si5.com.br/openapi.json):
 // { codbar, produto: "Nome", marca: "MARCA", categoria, imagem_url, ... }
 function parseSi5(data: any, barcode: string): any | null {
@@ -51,7 +58,7 @@ function parseSi5(data: any, barcode: string): any | null {
     name: name.trim(),
     brand: typeof p.marca === 'string' ? p.marca.trim() : undefined,
     category: typeof p.categoria === 'string' && p.categoria ? p.categoria.trim() : 'Geral',
-    imageUrl: typeof p.imagem_url === 'string' ? p.imagem_url : (typeof p.foto === 'string' ? p.foto : undefined),
+    imageUrl: cleanImageUrl(p.imagem_url) || cleanImageUrl(p.foto),
     sourceProductUrl: `https://global.si5.com.br/produtos/${barcode}`
   };
 }
@@ -66,7 +73,7 @@ function parseCosmos(data: any, barcode: string): any | null {
     category: data?.gpc?.description || data?.category || 'Geral',
     size: typeof data?.net_weight === 'number' ? data.net_weight : undefined,
     unit: typeof data?.net_weight === 'number' ? 'g' : undefined,
-    imageUrl: typeof data?.thumbnail === 'string' ? data.thumbnail : undefined,
+    imageUrl: cleanImageUrl(data?.thumbnail),
     sourceProductUrl: `https://cosmos.bluesoft.com.br/produtos/${barcode}`
   };
 }
@@ -138,7 +145,7 @@ function parseEanDb(data: any, barcode: string): any | null {
     name: name.trim(),
     brand: tituloLocalizado(p?.manufacturer?.titles)?.trim(),
     category: tituloLocalizado(p?.categories?.[0]?.titles) || 'Geral',
-    imageUrl: img?.url || undefined,
+    imageUrl: cleanImageUrl(img?.url),
     sourceProductUrl: 'https://ean-db.com/'
   };
 }
@@ -184,7 +191,7 @@ export default async function handler(req: Request, res: Response) {
   const doc = (await lookupSi5(barcode)) || (await lookupCosmos(barcode)) || (await lookupPesquisaGtin(barcode)) || (await lookupEanDb(barcode));
   const result = doc
     ? { found: true, source: doc.source, barcode, product: doc, candidates: [doc],
-        sources: [{ source: doc.source, sourceLabel: ({ si5_global: 'SI5 Global (Brasil)', cosmos: 'Bluesoft Cosmos (Brasil)', pesquisagtin: 'PesquisaGTIN (Brasil)', ean_db: 'EAN-DB' } as Record<string, string>)[doc.source] || 'Base de produtos', found: true, name: doc.name, brand: doc.brand, category: doc.category, imageUrl: doc.imageUrl, syncAt: new Date().toISOString() }],
+        sources: [{ source: doc.source, sourceLabel: ({ si5_global: 'SI5 Global (Brasil)', cosmos: 'Bluesoft Cosmos (Brasil)', pesquisagtin: 'PesquisaGTIN (Brasil)', ean_db: 'EAN-DB' } as Record<string, string>)[doc.source] || 'Base de produtos', found: true, name: doc.name, brand: doc.brand, category: doc.category, imageUrl: cleanImageUrl(doc.imageUrl), syncAt: new Date().toISOString() }],
         confidence: 'HIGH', isConflict: false }
     : { found: false, barcode };
   if (doc) cache.set(barcode, result);

@@ -1,3 +1,4 @@
+import { sanitizeProductImageUrl } from './productImage';
 import {
   ProductCatalogDocument,
   ProductLookupResult,
@@ -65,14 +66,14 @@ export async function lookupProductByBarcode(
       try {
         const firestoreDoc = await firestoreCatalogFetcher(gtin);
         if (firestoreDoc && firestoreDoc.name) {
-          const finalImageUrl = firestoreDoc.imageUrl || '';
+          const finalImageUrl = sanitizeProductImageUrl(firestoreDoc.imageUrl);
           const fullDoc: ProductCatalogDocument = {
             ...firestoreDoc,
             barcode: gtin,
             gtin: firestoreDoc.gtin || gtin,
             barcodeType: firestoreDoc.barcodeType || identifyBarcodeType(gtin),
             name: firestoreDoc.name,
-            imageUrl: finalImageUrl,
+            imageUrl: sanitizeProductImageUrl(finalImageUrl),
             source: firestoreDoc.source || 'catalog',
             verified: true,
             confidence: 'HIGH',
@@ -98,7 +99,7 @@ export async function lookupProductByBarcode(
                 name: fullDoc.name,
                 brand: fullDoc.brand,
                 category: fullDoc.category,
-                imageUrl: finalImageUrl,
+                imageUrl: sanitizeProductImageUrl(finalImageUrl),
                 syncAt: now
               }
             ],
@@ -121,9 +122,9 @@ export async function lookupProductByBarcode(
     // 2.1 In-Memory Cache
     if (localCatalogMemory.has(gtin)) {
       const cached = localCatalogMemory.get(gtin)!;
-      const finalImageUrl = cached.imageUrl || '';
+      const finalImageUrl = sanitizeProductImageUrl(cached.imageUrl);
       cacheResults.push({
-        doc: { ...cached, imageUrl: finalImageUrl },
+        doc: { ...cached, imageUrl: sanitizeProductImageUrl(finalImageUrl)},
         sourceInfo: {
           source: cached.source || 'catalog',
           sourceLabel: 'Cache Local',
@@ -131,7 +132,7 @@ export async function lookupProductByBarcode(
           name: cached.name,
           brand: cached.brand,
           category: cached.category,
-          imageUrl: finalImageUrl,
+          imageUrl: sanitizeProductImageUrl(finalImageUrl),
           syncAt: cached.lastExternalSyncAt || now
         }
       });
@@ -140,7 +141,7 @@ export async function lookupProductByBarcode(
     // 2.2 Popular Brazilian Products Catalog
     if (POPULAR_BRAZILIAN_PRODUCTS[gtin]) {
       const item = POPULAR_BRAZILIAN_PRODUCTS[gtin];
-      const popularImageUrl = item.imageUrl || '';
+      const popularImageUrl = sanitizeProductImageUrl(item.imageUrl);
       const popularDoc: ProductCatalogDocument = {
         barcode: gtin,
         gtin,
@@ -151,7 +152,7 @@ export async function lookupProductByBarcode(
         description: item.description,
         size: item.size,
         unit: item.unit || 'un',
-        imageUrl: popularImageUrl,
+        imageUrl: sanitizeProductImageUrl(popularImageUrl),
         source: 'catalog',
         verified: true,
         confidence: 'HIGH',
@@ -168,7 +169,7 @@ export async function lookupProductByBarcode(
           name: popularDoc.name,
           brand: popularDoc.brand,
           category: popularDoc.category,
-          imageUrl: popularImageUrl,
+          imageUrl: sanitizeProductImageUrl(popularImageUrl),
           syncAt: now
         }
       });
@@ -235,7 +236,7 @@ export async function lookupProductByBarcode(
   for (const res of openSettled) {
     if (res.status === 'fulfilled' && res.value && res.value.doc && res.value.doc.name) {
       const { doc, source, sourceLabel } = res.value;
-      const imageUrl = doc.imageUrl || '';
+      const imageUrl = sanitizeProductImageUrl(doc.imageUrl);
       openResults.push({
         doc: { ...doc, imageUrl },
         sourceInfo: {
@@ -272,12 +273,12 @@ export async function lookupProductByBarcode(
     }
     if (brDoc?.name) {
       openResults.push({
-        doc: { ...brDoc, imageUrl: brDoc.imageUrl || '' },
+        doc: { ...brDoc, imageUrl: sanitizeProductImageUrl(brDoc.imageUrl) },
         sourceInfo: {
           source: brDoc.source,
           sourceLabel: ({ si5_global: 'SI5 Global (Brasil)', cosmos: 'Bluesoft Cosmos (Brasil)', pesquisagtin: 'PesquisaGTIN (Brasil)', ean_db: 'EAN-DB' } as Record<string, string>)[brDoc.source] || 'Base de produtos',
           found: true, name: brDoc.name, brand: brDoc.brand, category: brDoc.category,
-          imageUrl: brDoc.imageUrl, sourceUrl: brDoc.sourceProductUrl, syncAt: now
+          imageUrl: sanitizeProductImageUrl(brDoc.imageUrl), sourceUrl: brDoc.sourceProductUrl, syncAt: now
         }
       });
     }
@@ -286,11 +287,11 @@ export async function lookupProductByBarcode(
     const upcDoc = await lookupUPCitemdb(barcode, validGTINs).catch(() => null);
     if (upcDoc?.name) {
       openResults.push({
-        doc: { ...upcDoc, imageUrl: upcDoc.imageUrl || '' },
+        doc: { ...upcDoc, imageUrl: sanitizeProductImageUrl(upcDoc.imageUrl) },
         sourceInfo: {
           source: 'upcitemdb', sourceLabel: 'UPCitemdb Global', found: true,
           name: upcDoc.name, brand: upcDoc.brand, category: upcDoc.category,
-          imageUrl: upcDoc.imageUrl, syncAt: now
+          imageUrl: sanitizeProductImageUrl(upcDoc.imageUrl), syncAt: now
         }
       });
     }
@@ -334,7 +335,7 @@ export async function lookupProductByBarcode(
     try {
       const aiDoc = await lookupServerWebSearch(gtin);
       if (aiDoc && aiDoc.name) {
-        const imageUrl = aiDoc.imageUrl || '';
+        const imageUrl = sanitizeProductImageUrl(aiDoc.imageUrl);
         aiResults.push({
           doc: { ...aiDoc, imageUrl },
           sourceInfo: {

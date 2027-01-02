@@ -1,4 +1,5 @@
 import { ProductCatalogDocument } from './types';
+import { sanitizeProductImageUrl } from './productImage';
 import { POPULAR_BRAZILIAN_PRODUCTS } from './popularCatalog';
 import { identifyBarcodeType } from './barcode';
 
@@ -37,7 +38,7 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
         name: item.name || '',
         brand: item.brand,
         category: item.category,
-        imageUrl: item.imageUrl,
+        imageUrl: sanitizeProductImageUrl(item.imageUrl),
         size: item.size,
         unit: item.unit,
         source: 'popular_catalog'
@@ -86,7 +87,7 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
             name: name.trim(),
             brand: p.brands || p.brand_owner || undefined,
             category: p.categories_tags?.[0]?.replace(/^.+:/, '') || p.categories || 'Cosméticos & Cuidados',
-            imageUrl: p.image_front_url || p.image_url || p.image_front_small_url || undefined,
+            imageUrl: sanitizeProductImageUrl(p.image_front_url || p.image_url || p.image_front_small_url || undefined),
             source: 'open_beauty_facts'
           });
 
@@ -140,7 +141,7 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
               name: name.trim(),
               brand: p.brands || p.brand_owner || undefined,
               category: p.categories_tags?.[0]?.replace(/^.+:/, '') || p.categories || 'Cosméticos & Cuidados',
-              imageUrl: p.image_front_url || p.image_url || p.image_front_small_url || undefined,
+              imageUrl: sanitizeProductImageUrl(p.image_front_url || p.image_url || p.image_front_small_url || undefined),
               source: 'open_products_facts'
             });
 

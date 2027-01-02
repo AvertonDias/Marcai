@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sanitizeProductImageUrl } from '../lib/products/productImage';
 import {
   X,
   ArrowUpRight,
@@ -107,9 +108,9 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/60 sticky top-0 z-10">
           <div className="flex items-center gap-3">
-            {product.imageUrl ? (
+            {sanitizeProductImageUrl(product.imageUrl) ? (
               <img
-                src={product.imageUrl}
+                src={sanitizeProductImageUrl(product.imageUrl)}
                 alt={product.name}
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-2xl object-cover border border-amber-500/40 bg-slate-800 shrink-0 shadow-sm"

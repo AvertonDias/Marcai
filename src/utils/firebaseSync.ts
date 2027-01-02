@@ -24,6 +24,7 @@ import {
   SlotLockEntry
 } from './slotLock';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { sanitizeProductImage, sanitizeProductImageUrl } from '../lib/products/productImage';
 import { EMPTY_SALON_CONFIG } from './storage';
 import {
   generateInviteToken,
@@ -508,9 +509,9 @@ export function subscribeToSalonData(
     onSnapshot(
       getCol(salonId, PATHS.PRODUCTS),
       (snapshot) => {
-        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Product));
+        const list = snapshot.docs.map((d) => sanitizeProductImage({ id: d.id, ...d.data() } as Product));
         if (isDemo && list.length === 0) {
-          callbacks.onProducts(INITIAL_PRODUCTS);
+          callbacks.onProducts(INITIAL_PRODUCTS.map(sanitizeProductImage));
         } else {
           callbacks.onProducts(list);
         }
@@ -678,7 +679,7 @@ export async function saveServiceToFirestore(srv: Service, salonId: string = 'de
 
 export async function saveProductToFirestore(prod: Product, salonId: string = 'default') {
   try {
-    const clean = JSON.parse(JSON.stringify(prod));
+    const clean = JSON.parse(JSON.stringify(sanitizeProductImage(prod)));
     await setDoc(getDocRef(salonId, PATHS.PRODUCTS, prod.id), clean);
   } catch (e) {
     handleFirestoreError(e, OperationType.WRITE, `salons/${salonId}/${PATHS.PRODUCTS}/${prod.id}`);
@@ -741,7 +742,8 @@ export async function fetchCatalogProductFromFirestore(
       const catalogDocRef = doc(db, 'catalog', clean);
       const snap = await getDoc(catalogDocRef);
       if (snap.exists()) {
-        return snap.data();
+        const data = snap.data();
+        return { ...data, imageUrl: sanitizeProductImageUrl(data?.imageUrl) };
       }
     } catch {
       // Continue to next fallback
@@ -758,7 +760,7 @@ export async function fetchCatalogProductFromFirestore(
         brand: prod.brand,
         category: prod.category,
         description: prod.description,
-        imageUrl: prod.imageUrl,
+        imageUrl: sanitizeProductImageUrl(prod.imageUrl),
         source: 'user_products',
         verified: true,
         confidence: 'HIGH',
@@ -780,7 +782,7 @@ export async function fetchCatalogProductFromFirestore(
 export async function saveCatalogProductToFirestore(docData: any): Promise<void> {
   try {
     if (!docData || !docData.barcode) return;
-    const clean = JSON.parse(JSON.stringify(docData));
+    const clean = JSON.parse(JSON.stringify({ ...docData, imageUrl: sanitizeProductImageUrl(docData.imageUrl) }));
     const catalogDocRef = doc(db, 'catalog', String(docData.barcode).trim());
     await setDoc(catalogDocRef, clean, { merge: true });
   } catch (e) {

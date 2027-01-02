@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sanitizeProductImageUrl } from '../lib/products/productImage';
 import { useTheme } from '../context/ThemeContext';
 import {
   Calendar as CalendarIcon,
@@ -1657,9 +1658,9 @@ ${gCalUrl}`;
                         className="flex items-center justify-between text-xs font-medium text-slate-800 py-1"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          {prodObj?.imageUrl ? (
+                          {sanitizeProductImageUrl(prodObj?.imageUrl) ? (
                             <img
-                              src={prodObj.imageUrl}
+                              src={sanitizeProductImageUrl(prodObj.imageUrl)}
                               alt={item.productName}
                               referrerPolicy="no-referrer"
                               className="w-6 h-6 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-100"

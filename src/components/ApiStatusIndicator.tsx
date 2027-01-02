@@ -190,7 +190,7 @@ export const ApiStatusIndicator: React.FC = () => {
               </button>
               <button 
                 onClick={handleReset}
-                className="bg-slate-850 hover:bg-slate-800 text-slate-300 border border-slate-700/60 py-1.5 rounded-lg font-semibold transition-all text-[10px] flex items-center justify-center gap-1"
+                className="bg-slate-800 hover:bg-slate-800 text-slate-300 border border-slate-700/60 py-1.5 rounded-lg font-semibold transition-all text-[10px] flex items-center justify-center gap-1"
               >
                 <RefreshCw className="w-3 h-3" />
                 Limpar Cota

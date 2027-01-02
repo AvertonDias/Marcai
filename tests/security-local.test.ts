@@ -403,4 +403,40 @@ const cssTema = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8
 assert.ok(cssTema.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
 console.log('ok - hover de tabelas legível nos dois temas');
 
+// Hover de linha de tabela legível nos dois temas (print estoque 02/01/2027):
+// nada de hover claro com opacidade sem variante escura.
+for (const f of ['../src/components/InventoryView.tsx', '../src/components/FinancialView.tsx', '../src/components/ProfessionalPanel.tsx']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  for (const linha of txt.split('\n').filter((l) => l.includes('<tr') && l.includes('hover:'))) {
+    assert.ok(linha.includes('dark:hover:'), f + ' linha de tabela sem hover escuro: ' + linha.trim());
+  }
+}
+const cssTema2 = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+assert.ok(cssTema2.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
+console.log('ok - hover de tabelas legível nos dois temas');
+
+
+// Foto inventada do Unsplash nunca é foto de produto (print loção 02/01/2027):
+// cadastro antigo abre sem foto, busca/salvamento/exibição limpam o campo.
+const { sanitizeProductImageUrl, sanitizeProductImage } = await import('../src/lib/products/productImage');
+assert.equal(sanitizeProductImageUrl('https://images.unsplash.com/photo-1599351431202-1e0f0137899a?w=500'), '');
+assert.equal(sanitizeProductImageUrl('https://images.unsplash.com/photo-x'), '');
+assert.equal(sanitizeProductImageUrl('https://cdn.exemplo.com/produto.jpg'), 'https://cdn.exemplo.com/produto.jpg');
+assert.equal(sanitizeProductImageUrl(''), '');
+assert.equal(sanitizeProductImage({ id: '1', imageUrl: 'https://images.unsplash.com/photo-x' }).imageUrl, '');
+for (const f of ['../src/components/ProductFormModal.tsx','../src/components/InventoryView.tsx','../src/utils/firebaseSync.ts','../src/lib/products/lookup.ts','../src/lib/products/search.ts','../api/products/lookup-br.ts']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.ok(txt.includes('sanitizeProductImage') || txt.includes('cleanImageUrl'), f + ' sem bloqueio de foto Unsplash');
+}
+console.log('ok - foto Unsplash bloqueada como foto de produto');
+
+// Leitor legível no tema claro (print 02/01/2027): Macro/Lente brancos
+// sobre o visor, zoom abaixo sem cobrir a dica.
+assert.ok(scanner.includes('keep-dark relative bg-black'), 'visor sem isolamento do tema claro');
+assert.ok(scanner.includes("'bg-white text-slate-950 hover:bg-amber-100'"), 'botão Macro/Lente sem fundo claro legível');
+assert.ok(!scanner.includes("'bg-slate-950/90 text-white'"), 'botão do visor ainda escuro com texto apagado no claro');
+assert.ok(scanner.includes('pb-20'), 'dica do visor sem respiro acima do zoom');
+assert.ok(scanner.includes('bottom-3 left-1/2 -translate-x-1/2'), 'zoom fora do rodapé do visor');
+console.log('ok - leitor com contraste e zoom sem sobrepor a dica');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

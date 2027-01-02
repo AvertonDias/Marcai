@@ -1,3 +1,4 @@
+import { sanitizeProductImageUrl } from './productImage';
 import {
   ProductCatalogDocument,
   ProductSourceInfo,
@@ -97,7 +98,7 @@ function mergeCompatibleGroup(
       category: g.doc.category,
       size: g.doc.size,
       unit: g.doc.unit,
-      imageUrl: g.doc.imageUrl,
+      imageUrl: sanitizeProductImageUrl(g.doc.imageUrl),
       raw: g.doc.sourceData
     };
   });
@@ -123,9 +124,9 @@ function mergeCompatibleGroup(
     description
   });
 
-  const foundImageUrl = group.find((g) => g.doc.imageUrl?.trim())?.doc.imageUrl || best.imageUrl;
+  const foundImageUrl = group.find((g) => sanitizeProductImageUrl(g.doc.imageUrl))?.doc.imageUrl || best.imageUrl;
   // Sem foto da fonte do código exato, fica sem foto: nunca inventar imagem genérica.
-  const imageUrl = foundImageUrl;
+  const imageUrl = sanitizeProductImageUrl(foundImageUrl);
 
   // Calculate confidence score
   let confidence: LookupConfidence = 'MEDIUM';

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sanitizeProductImageUrl } from '../lib/products/productImage';
 import {
   ShoppingBag,
   PlusCircle,
@@ -150,7 +151,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         minStockAlert: directProduct?.minStockAlert || directProduct?.minimumStock || 0,
         brand: directProduct?.brand || '',
         description: directProduct?.description || '',
-        imageUrl: directProduct?.imageUrl || ''
+        imageUrl: sanitizeProductImageUrl(directProduct?.imageUrl)
       });
       setIsProductModalOpen(true);
     }
@@ -498,9 +499,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     <tr key={p.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                       <td className="p-4 font-semibold text-slate-900">
                         <div className="flex items-center gap-3">
-                          {p.imageUrl ? (
+                          {sanitizeProductImageUrl(p.imageUrl) ? (
                             <img
-                              src={p.imageUrl}
+                              src={sanitizeProductImageUrl(p.imageUrl)}
                               alt={p.name}
                               referrerPolicy="no-referrer"
                               className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-100"
@@ -705,9 +706,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     className="flex items-center justify-between text-xs font-medium text-slate-800 py-1.5 gap-2"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      {item.product.imageUrl ? (
+                      {sanitizeProductImageUrl(item.product.imageUrl) ? (
                         <img
-                          src={item.product.imageUrl}
+                          src={sanitizeProductImageUrl(item.product.imageUrl)}
                           alt={item.product.name}
                           referrerPolicy="no-referrer"
                           className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"

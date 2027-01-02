@@ -35,6 +35,7 @@ import { PixPaymentDisplay } from './PixPaymentDisplay';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ProductFormModal } from './ProductFormModal';
 import { StockMovementModal } from './StockMovementModal';
+import { findDuplicateProductByBarcode } from '../utils/productDuplicate';
 
 interface InventoryViewProps {
   products: Product[];
@@ -79,6 +80,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
   const [isProductModalOpen, setIsProductModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isEditingExisting, setIsEditingExisting] = useState<boolean>(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
 
   // Stock Movement Modal State
@@ -93,6 +95,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   // Open fresh product form
   const handleOpenNewProduct = () => {
+    setIsEditingExisting(false);
     setEditingProduct(null);
     setIsProductModalOpen(true);
   };
@@ -101,6 +104,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const handleOpenNewProductWithSearch = (codeOrQuery: string) => {
     const digits = codeOrQuery.replace(/\D/g, '');
     const cleanSku = digits.length >= 6 ? digits : '';
+    setIsEditingExisting(false);
     setEditingProduct({
       id: `prod-new-${Date.now()}`,
       name: cleanSku ? '' : codeOrQuery,
@@ -118,6 +122,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   // Open edit product
   const handleOpenEditProduct = (prod: Product) => {
+    setIsEditingExisting(true);
     setEditingProduct(prod);
     setIsProductModalOpen(true);
   };
@@ -126,13 +131,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const handleScannedBarcode = (barcode: string, directProduct?: any) => {
     setIsScannerOpen(false);
     // Find if product already exists
-    const existing = products.find((p) => (barcode && p.sku === barcode) || (barcode && p.id === barcode));
+    const existing = findDuplicateProductByBarcode(products, barcode || directProduct?.barcode || '');
     if (existing) {
       // Open stock movement for existing product
       setSelectedProductForStock(existing);
     } else {
       // Open new product modal with scanned barcode and data preloaded
       const newSku = barcode || (directProduct?.barcode ? directProduct.barcode : `PRD-${Date.now().toString().slice(-6)}`);
+      setIsEditingExisting(false);
       setEditingProduct({
         id: `prod-${newSku}`,
         name: directProduct?.name || '',
@@ -156,7 +162,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     catalogData?: Partial<ProductCatalogDocument>;
     initialMovementReason?: string;
   }) => {
-    if (editingProduct) {
+    if (isEditingExisting && editingProduct) {
       onUpdateProduct(data.product);
     } else {
       onAddProduct(data.product);
@@ -170,6 +176,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           data.initialMovementReason || 'Estoque Inicial / Cadastro de Produto'
         );
       }
+    }
+  };
+
+  // EAN duplicado: editar o existente ou somar estoque nele
+  const handleEditExistingProduct = (prod: Product) => {
+    setIsEditingExisting(true);
+    setEditingProduct(prod);
+  };
+
+  const handleAddStockToExisting = (prod: Product, quantity: number) => {
+    setIsProductModalOpen(false);
+    if (quantity > 0) {
+      onStockMovement(prod.id, 'in', quantity, 'Entrada pelo cadastro com código de barras já existente');
+    } else {
+      setSelectedProductForStock(prod);
     }
   };
 
@@ -596,6 +617,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         onSaveProduct={handleSaveProductFromModal}
         editingProduct={editingProduct}
         salonId={salonId}
+        existingProducts={products}
+        isEditingExisting={isEditingExisting}
+        onEditExisting={handleEditExistingProduct}
+        onAddStockToExisting={handleAddStockToExisting}
       />
 
       {/* ATOMIC STOCK MOVEMENT MODAL */}

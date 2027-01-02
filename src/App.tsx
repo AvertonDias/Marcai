@@ -27,6 +27,7 @@ import {
   formatDateBR
 } from './utils/storage';
 import { getThemePalette } from './utils/themeEngine';
+import { findDuplicateProductByBarcode } from './utils/productDuplicate';
 import { useTheme } from './context/ThemeContext';
 import { aggregateItems, findShortages, saleTxId, returnTxId, alreadyDeducted, alreadyReturned } from './utils/stockDeduction';
 import {
@@ -1069,12 +1070,22 @@ export default function App() {
 
   // HANDLERS: Products & Stock
   const handleAddProduct = (prod: Product) => {
+    const duplicate = findDuplicateProductByBarcode(products, prod.sku || '');
+    if (duplicate) {
+      showToast(`Já existe "${duplicate.name}" com esse código de barras. Edite o existente ou some ao estoque dele.`, 'error');
+      return;
+    }
     updateProducts([prod, ...products]);
     saveProductToFirestore(prod, activeSalonId);
     showToast('Produto cadastrado com sucesso!', 'success');
   };
 
   const handleUpdateProduct = (prod: Product) => {
+    const duplicate = findDuplicateProductByBarcode(products, prod.sku || '', prod.id);
+    if (duplicate) {
+      showToast(`Já existe "${duplicate.name}" com esse código de barras. Edite o existente ou some ao estoque dele.`, 'error');
+      return;
+    }
     updateProducts(products.map((p) => (p.id === prod.id ? prod : p)));
     saveProductToFirestore(prod, activeSalonId);
     showToast('Produto atualizado com sucesso!', 'success');

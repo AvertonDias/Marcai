@@ -950,7 +950,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                         };
 
                         return (
-                          <tr key={apt.id} className="hover:bg-slate-50/50 transition-colors">
+                          <tr key={apt.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                             <td className="p-4">
                               <span className="font-bold text-slate-900 text-sm flex items-center gap-1">
                                 <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -1195,7 +1195,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                         const comAmount = apt.commissionAmount !== undefined ? apt.commissionAmount : (apt.price * currentPro.commissionRate) / 100;
 
                         return (
-                          <tr key={apt.id} className="hover:bg-slate-50/50 transition-colors">
+                          <tr key={apt.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                             <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">{formatDateBR(apt.date)} às {apt.time}</td>
                             <td className="p-3 text-slate-800 font-bold">{apt.clientName}</td>
                             <td className="p-3 text-slate-700 font-medium">{srv?.name || 'Serviço'}</td>

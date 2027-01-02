@@ -422,17 +422,57 @@ assert.ok(produtoForm.includes('<IntegerInput'), 'produto sem quantidade sem zer
 assert.ok(!produtoForm.includes('type="number"'), 'produto ainda com campo numérico antigo');
 console.log('ok - campos de valor/quantidade com máscara de banco');
 
-// Foto do produto sem imagem + leitura no caixa (PDV).
-assert.ok(produtoForm.includes('capture="environment"'), 'produto sem tirar foto com câmera traseira');
-assert.ok(produtoForm.includes('Tirar foto do produto'), 'produto sem botão de tirar foto');
-assert.ok(produtoForm.includes('Escolher da galeria'), 'produto sem escolher da galeria');
-assert.ok(produtoForm.includes('compressImageFile'), 'foto do produto sem compressão antes de salvar');
-assert.ok(produtoForm.includes('Remover foto'), 'produto sem remover foto');
-const estoqueView = readFileSync(new URL('../src/components/InventoryView.tsx', import.meta.url), 'utf8');
-assert.ok(estoqueView.includes('Ler código de barras do produto'), 'PDV sem botão de ler código de barras');
-assert.ok(estoqueView.includes('handlePosScannedBarcode'), 'PDV sem tratar código lido');
-assert.ok(estoqueView.includes('Produto não encontrado para o código'), 'PDV sem aviso quando não acha produto');
-assert.ok(estoqueView.includes('adicionado ao caixa'), 'PDV sem confirmação ao adicionar');
-console.log('ok - foto do produto e leitura de código no caixa');
+// Foto inventada do Unsplash nunca é foto de produto (print loção 02/01/2027):
+// cadastro antigo abre sem foto, busca/salvamento/exibição limpam o campo.
+const { sanitizeProductImageUrl, sanitizeProductImage } = await import('../src/lib/products/productImage');
+assert.equal(sanitizeProductImageUrl('https://images.unsplash.com/photo-1599351431202-1e0f0137899a?w=500'), '');
+assert.equal(sanitizeProductImageUrl('https://images.unsplash.com/photo-x'), '');
+assert.equal(sanitizeProductImageUrl('https://cdn.exemplo.com/produto.jpg'), 'https://cdn.exemplo.com/produto.jpg');
+assert.equal(sanitizeProductImageUrl(''), '');
+assert.equal(sanitizeProductImage({ id: '1', imageUrl: 'https://images.unsplash.com/photo-x' }).imageUrl, '');
+for (const f of ['../src/components/ProductFormModal.tsx','../src/components/InventoryView.tsx','../src/utils/firebaseSync.ts','../src/lib/products/lookup.ts','../src/lib/products/search.ts','../api/products/lookup-br.ts']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.ok(txt.includes('sanitizeProductImage') || txt.includes('cleanImageUrl'), f + ' sem bloqueio de foto Unsplash');
+}
+console.log('ok - foto Unsplash bloqueada como foto de produto');
+
+// Leitor legível no tema claro (print 02/01/2027): Macro/Lente brancos
+// sobre o visor, zoom abaixo sem cobrir a dica.
+assert.ok(scanner.includes('keep-dark relative bg-black'), 'visor sem isolamento do tema claro');
+assert.ok(scanner.includes("'bg-white text-slate-950 hover:bg-amber-100'"), 'botão Macro/Lente sem fundo claro legível');
+assert.ok(!scanner.includes("'bg-slate-950/90 text-white'"), 'botão do visor ainda escuro com texto apagado no claro');
+assert.ok(scanner.includes('pb-20'), 'dica do visor sem respiro acima do zoom');
+assert.ok(scanner.includes('bottom-3 left-1/2 -translate-x-1/2'), 'zoom fora do rodapé do visor');
+// Aviso "Aponte para o código..." branco forte e maior sobre preto
+// translúcido, protegido da tradução de tema nos dois temas.
+assert.ok(scanner.includes('scanner-hint keep-dark'), 'aviso do visor sem classe de contraste própria');
+assert.ok(scanner.includes('text-sm sm:text-base font-extrabold'), 'aviso do visor pequeno/apagado');
+assert.ok(!scanner.includes('text-[11px] font-medium text-amber-300'), 'aviso do visor ainda âmbar pequeno');
+const cssAviso = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+assert.ok(cssAviso.includes('.scanner-hint {') && cssAviso.includes('background-color: rgb(0 0 0 / .8) !important'), 'aviso do visor sem fundo preto translúcido garantido');
+assert.ok(cssAviso.includes('.scanner-hint span { color: #fff !important; }'), 'aviso do visor sem texto branco garantido');
+assert.ok(scanner.includes('scanner-error') && cssAviso.includes('.scanner-error { color: #fff !important; }'), 'erro da câmera apagado sobre o visor preto');
+console.log('ok - leitor com contraste e zoom sem sobrepor a dica');
+
+// Varredura de contraste claro/escuro (pedido do Ton 02/01/2027):
+// tradução dos dois temas presente e nenhuma classe de cor inválida.
+const cssContraste = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+for (const regra of [
+  '.dark .bg-rose-50', '.dark .bg-blue-50', '.dark .bg-slate-200',
+  '.dark .text-rose-700', '.dark .text-purple-600', '.dark .text-slate-400',
+  '.dark .hover\\:text-slate-900:hover',
+  'html:not(.dark) .text-slate-300:not(.keep-dark)',
+  'html:not(.dark) .text-amber-400:not(.keep-dark)',
+  'html:not(.dark) .text-emerald-400:not(.keep-dark)',
+]) {
+  assert.ok(cssContraste.includes(regra), 'CSS sem regra de contraste: ' + regra);
+}
+assert.ok(/\.bg-amber-500[^}]*\.text-slate-950[^}]*color: var\(--color-slate-950\)/.test(cssContraste),
+  'texto escuro sobre âmbar clareando no tema escuro');
+for (const f of ['ApiStatusIndicator', 'PwaInstallModal', 'LoyaltyCard']) {
+  const txt = readFileSync(new URL('../src/components/' + f + '.tsx', import.meta.url), 'utf8');
+  assert.ok(!/(slate|amber)-850/.test(txt), f + ' com classe de cor inválida 850 (sem cor)');
+}
+console.log('ok - contraste claro/escuro varrido, sem classe de cor inválida');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

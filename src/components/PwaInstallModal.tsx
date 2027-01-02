@@ -61,7 +61,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
             localStorage.setItem('marcat_pwa_prompted', 'true');
             onClose();
           }}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white bg-slate-850 p-1.5 rounded-full border border-slate-800 transition-colors"
+          className="absolute top-4 right-4 text-slate-400 hover:text-white bg-slate-800 p-1.5 rounded-full border border-slate-800 transition-colors"
           aria-label="Fechar"
         >
           <X className="w-4 h-4" />
@@ -143,7 +143,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
                 localStorage.setItem('marcat_pwa_prompted', 'true');
                 onClose();
               }}
-              className="w-full py-2.5 bg-slate-850 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white font-bold text-xs rounded-2xl transition-all"
+              className="w-full py-2.5 bg-slate-800 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white font-bold text-xs rounded-2xl transition-all"
             >
               Continuar no Navegador
             </button>

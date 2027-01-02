@@ -91,7 +91,7 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
               ? 'bg-emerald-500 text-white border border-emerald-400 animate-pulse' 
               : isDark 
                 ? 'bg-amber-400/10 text-amber-300 border border-amber-400/20' 
-                : 'bg-amber-100 text-amber-850 border border-amber-200'
+                : 'bg-amber-100 text-amber-900 border border-amber-200'
           }`}>
             {isCompleted ? (
               <>

@@ -1207,11 +1207,11 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                     <Sparkles className="w-6 h-6" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`block font-bold text-base group-hover:text-[#016d8f] dark:group-hover:text-cyan-300 transition-colors ${tTextPrimary}`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`block font-bold text-base whitespace-nowrap group-hover:text-[#016d8f] dark:group-hover:text-cyan-300 transition-colors ${tTextPrimary}`}>
                         Primeiro Disponível
                       </span>
-                      <span className="text-[11px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-extrabold uppercase">
+                      <span className="text-[11px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-extrabold uppercase whitespace-nowrap shrink-0">
                         Mais Rápido
                       </span>
                     </div>

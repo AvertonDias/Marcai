@@ -130,7 +130,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({
       </div>
 
       {/* Category Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex flex-wrap items-center gap-2 pb-2">
         {[
           { id: 'todos', label: 'Todos os Serviços' },
           { id: 'cabelo', label: 'Cabelo' },

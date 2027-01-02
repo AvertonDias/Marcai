@@ -816,7 +816,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
       </div>
 
       {/* Internal Tabs Switcher */}
-      <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto scrollbar-none">
+      <div className="flex flex-wrap items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 shadow-sm">
         <button
           onClick={() => handleTabClick('agenda')}
           className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${

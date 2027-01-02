@@ -295,11 +295,11 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-3">
           {/* Mode Switch: Solo vs Multi-Pro */}
-          <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
-            <span className="text-xs font-semibold text-slate-600 px-2">Modo:</span>
+          <div className="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200 max-w-full">
+            <span className="text-xs font-semibold text-slate-600 px-2 shrink-0 whitespace-nowrap">Modo:</span>
             <button
               onClick={() => onUpdateSalonConfig({ ...salonConfig, allowMultiPro: false })}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 !salonConfig.allowMultiPro
                   ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -309,7 +309,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
             </button>
             <button
               onClick={() => onUpdateSalonConfig({ ...salonConfig, allowMultiPro: true })}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                 salonConfig.allowMultiPro
                   ? 'bg-amber-500 text-slate-950 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -382,7 +382,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
 
             {/* Actions Footer */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => handleOpenQrModal(pro)}
                   className="text-xs font-semibold text-amber-600 hover:text-amber-700 flex items-center gap-1"
@@ -417,7 +417,7 @@ export const ProfessionalsView: React.FC<ProfessionalsViewProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setProToDelete(pro)}
                   className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"

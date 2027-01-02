@@ -431,7 +431,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       </div>
 
       {/* Sub-Navigation Tabs */}
-      <div className="flex border-b border-slate-200 gap-2 overflow-x-auto pb-1">
+      <div className="flex flex-wrap border-b border-slate-200 gap-2 pb-1">
         <button
           onClick={() => setReportTab('monthly_summary')}
           className={`flex items-center gap-2 px-5 py-3 font-bold text-xs rounded-t-2xl transition-all border-b-2 ${

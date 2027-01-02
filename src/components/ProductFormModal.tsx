@@ -17,7 +17,8 @@ import {
   Image as ImageIcon,
   Link as LinkIcon,
   Trash2,
-  ExternalLink
+  ExternalLink,
+  Images
 } from 'lucide-react';
 import { Product, ProductCategory } from '../types';
 import { ProductCatalogDocument, ProductType } from '../lib/products/types';
@@ -29,6 +30,7 @@ import { fetchCatalogProductFromFirestore, saveCatalogProductToFirestore } from 
 import { formatCurrency } from '../utils/storage';
 import { BarcodeScanner } from './BarcodeScanner';
 import { MoneyInput, IntegerInput } from './NumericInputs';
+import { compressImageFile } from '../utils/imageUtils';
 import { sanitizeProductImageUrl } from '../lib/products/productImage';
 
 interface ProductFormModalProps {
@@ -85,6 +87,26 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [imageUrl, setImageUrl] = useState<string>('');
   const [supplierName, setSupplierName] = useState<string>('');
   const [duplicateProduct, setDuplicateProduct] = useState<Product | null>(null);
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState<boolean>(false);
+  const [photoError, setPhotoError] = useState<string>('');
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  // Foto tirada na hora ou da galeria: comprime e guarda no próprio
+  // cadastro (data URL), sem inventar link externo.
+  const handleProductPhoto = async (file: File | null) => {
+    if (!file) return;
+    setPhotoError('');
+    setIsProcessingPhoto(true);
+    try {
+      const dataUrl = await compressImageFile(file, 800, 800, 0.8);
+      setImageUrl(dataUrl);
+    } catch {
+      setPhotoError('Não consegui usar essa foto. Tente outra imagem.');
+    } finally {
+      setIsProcessingPhoto(false);
+    }
+  };
 
   // Calculations
   const numCost = typeof costPrice === 'number' ? costPrice : Number(costPrice) || 0;
@@ -217,7 +239,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         // Fill fields with primary match
         setName(p.name || '');
         if (p.brand) setBrand(p.brand);
-        if (sanitizeProductImageUrl(p.imageUrl)) setImageUrl(sanitizeProductImageUrl(p.imageUrl));
+        if (p.imageUrl) setImageUrl(p.imageUrl);
         if (p.description) setDescription(p.description);
         if (p.size) setSize(String(p.size));
         if (p.unit) setUnit(p.unit);
@@ -338,7 +360,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     if (item.barcode) setBarcode(item.barcode);
     if (item.name) setName(item.name);
     if (item.brand) setBrand(item.brand);
-    if (sanitizeProductImageUrl(item.imageUrl)) setImageUrl(sanitizeProductImageUrl(item.imageUrl));
+    if (item.imageUrl) setImageUrl(item.imageUrl);
     if (item.description) setDescription(item.description);
     if (item.size) setSize(String(item.size));
     if (item.unit) setUnit(item.unit);
@@ -359,7 +381,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setBarcode(scannedCode);
       setName(directProduct.name || '');
       if (directProduct.brand) setBrand(directProduct.brand);
-      if (sanitizeProductImageUrl(directProduct.imageUrl)) setImageUrl(sanitizeProductImageUrl(directProduct.imageUrl));
+      if (directProduct.imageUrl) setImageUrl(directProduct.imageUrl);
       if (directProduct.description) setDescription(directProduct.description);
       if (directProduct.size) setSize(String(directProduct.size));
       if (directProduct.unit) setUnit(directProduct.unit);
@@ -599,9 +621,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         className="p-2.5 bg-slate-950 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-400 rounded-xl flex items-center justify-between gap-3 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] group shadow-sm"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          {sanitizeProductImageUrl(res.imageUrl) ? (
+                          {res.imageUrl ? (
                             <img
-                              src={sanitizeProductImageUrl(res.imageUrl)}
+                              src={res.imageUrl}
                               alt={res.name}
                               referrerPolicy="no-referrer"
                               className="w-11 h-11 object-cover rounded-lg bg-slate-800 shrink-0 border border-slate-700"
@@ -810,16 +832,62 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </div>
                 )}
 
-                <div className="flex-1 w-full space-y-1.5">
+                <div className="flex-1 w-full space-y-2">
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => { handleProductPhoto(e.target.files?.[0] || null); e.target.value = ''; }}
+                  />
+                  <input
+                    ref={galleryInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => { handleProductPhoto(e.target.files?.[0] || null); e.target.value = ''; }}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={isProcessingPhoto}
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-sm"
+                    >
+                      <Camera className="w-4 h-4" />
+                      {isProcessingPhoto ? 'Processando foto...' : imageUrl ? 'Trocar foto (câmera)' : 'Tirar foto do produto'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isProcessingPhoto}
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-600"
+                    >
+                      <Images className="w-4 h-4" />
+                      Escolher da galeria
+                    </button>
+                    {imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setImageUrl('')}
+                        className="flex items-center gap-1.5 bg-rose-600/15 hover:bg-rose-600/25 text-rose-300 text-xs font-bold px-3.5 py-2.5 rounded-xl border border-rose-500/40"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Remover foto
+                      </button>
+                    )}
+                  </div>
+                  {photoError && <p className="text-[11px] font-semibold text-rose-300">{photoError}</p>}
                   <label className="block text-[11px] font-semibold text-slate-300">
-                    URL da Foto do Produto
+                    Ou URL da Foto do Produto
                   </label>
                   <div className="relative">
                     <input
                       type="url"
-                      value={imageUrl}
+                      value={imageUrl.startsWith('data:') ? '' : imageUrl}
                       onChange={(e) => setImageUrl(e.target.value)}
-                      placeholder="Link da foto do produto"
+                      placeholder={imageUrl.startsWith('data:') ? 'Foto tirada/enviada — salva no cadastro' : 'Link da foto do produto'}
                       className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                     />
                     <LinkIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -827,7 +895,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <p className="text-[10px] text-slate-400">
                     {imageUrl
                       ? 'Esta imagem é salva e exibida no catálogo de estoque, PDV e relatórios.'
-                      : 'Ao buscar no catálogo ou escanear, a foto oficial do cosmético é carregada automaticamente.'}
+                      : 'Sem foto na busca? Tire uma foto do produto ou escolha da galeria; ela fica salva no cadastro.'}
                   </p>
                 </div>
               </div>

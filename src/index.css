@@ -168,26 +168,32 @@ html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950).border-slate-70
 html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950).border-slate-800 { border-color: var(--color-slate-200); }
 
 /* ============================================================
-   Restos do teste profundo (02/01/2027)
-   Claro: superfícies escuras com transparência (seção código de
-   barras bg-slate-950/80) viram claras. Escuro: fundos creme
-   (amber-50 e afins) viram escuros com texto legível; cabeçalho
-   de tabela e gradientes claros acompanham.
+   Sem rolagem lateral / texto cortado (relato do Ton 02/01/2027)
+   A página nunca rola para o lado; quem rola é só a tabela
+   dentro do próprio cartão (overflow-x-auto já existente).
    ============================================================ */
-html:not(.dark) .bg-slate-950\/80:not(.keep-dark) { background-color: var(--color-slate-100); }
-html:not(.dark) .bg-slate-900\/95:not(.keep-dark) { background-color: #fff; }
-html:not(.dark) .bg-slate-950\/80:not(.keep-dark) :is(.text-slate-200, .text-slate-300) { color: var(--color-slate-700); }
-html:not(.dark) .bg-slate-950\/80:not(.keep-dark) .text-slate-400 { color: var(--color-slate-500); }
-
-.dark .bg-amber-50, .dark .bg-amber-100,
-.dark .bg-yellow-50, .dark .bg-orange-50,
-.dark .bg-purple-50, .dark .bg-emerald-50,
-.dark .bg-rose-50, .dark .bg-sky-50 { background-color: var(--color-slate-800); }
-.dark .hover\:bg-amber-50:hover, .dark .hover\:bg-amber-100:hover { background-color: var(--color-slate-700); }
-.dark .bg-amber-50 :is(.text-amber-800, .text-amber-900, .text-amber-950),
-.dark .text-amber-800, .dark .text-amber-900 { color: var(--color-amber-200); }
-.dark .border-amber-200, .dark .border-amber-300 { border-color: rgb(245 158 11 / .35); }
-.dark thead.bg-slate-50 { background-color: var(--color-slate-800); }
-.dark .from-slate-50 { --tw-gradient-from: var(--color-slate-900); }
-.dark .via-white { --tw-gradient-via: var(--color-slate-900); }
-.dark .to-slate-100 { --tw-gradient-to: var(--color-slate-800); }
+html, body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+#root { max-width: 100%; overflow-x: clip; }
+img, video, canvas, svg { max-width: 100%; }
+/* Texto longo sem espaço (e-mail, link, nome comprido) quebra
+   em vez de empurrar o cartão para fora da tela. */
+p, span, a, td, th, li, label, h1, h2, h3, h4 {
+  overflow-wrap: break-word;
+}
+a { word-break: break-word; }
+/* Filho de flex/grid pode encolher abaixo do conteúdo:
+   sem isso, nome comprido estoura o cartão. */
+.flex > *, .grid > * { min-width: 0; }
+/* Modal nunca mais largo que a tela, com rolagem interna. */
+.fixed.inset-0 > * {
+  max-width: min(100%, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+}
+/* Tabela larga: células não forçam a página; a rolagem fica
+   no contêiner overflow-x-auto do cartão. */
+table { max-width: 100%; }
+.overflow-x-auto { max-width: 100%; -webkit-overflow-scrolling: touch; }

@@ -252,3 +252,15 @@ html:not(.dark) :is(.bg-slate-950\/80, .bg-slate-900\/80):not(.keep-dark) .text-
 .dark .border-amber-300 { border-color: var(--color-slate-600); }
 /* Legenda de gráfico: ponto branco some no claro */
 html:not(.dark) .bg-white.border { border-color: var(--color-slate-300); }
+
+/* Avisos sobre a imagem da câmera: o visor é preto nos dois temas,
+   então o texto precisa continuar branco forte. Classe própria para
+   a tradução de tema do modal não escurecer o aviso (print 02/01/2027:
+   fundo preto com texto azul escuro apagado). */
+.scanner-hint {
+  background-color: rgb(0 0 0 / .8) !important;
+  border-color: rgb(255 255 255 / .75) !important;
+  color: #fff !important;
+}
+.scanner-hint span { color: #fff !important; }
+.scanner-error { color: #fff !important; }

@@ -29,6 +29,7 @@ import { fetchCatalogProductFromFirestore, saveCatalogProductToFirestore } from 
 import { formatCurrency } from '../utils/storage';
 import { BarcodeScanner } from './BarcodeScanner';
 import { MoneyInput, IntegerInput } from './NumericInputs';
+import { sanitizeProductImageUrl } from '../lib/products/productImage';
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -127,7 +128,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setStock(editingProduct.stock !== undefined && editingProduct.stock !== null ? editingProduct.stock : '');
         setMinStockAlert(editingProduct.minStockAlert !== undefined && editingProduct.minStockAlert !== null ? editingProduct.minStockAlert : '');
         setDescription(editingProduct.description || '');
-        setImageUrl(editingProduct.imageUrl || '');
+        setImageUrl(sanitizeProductImageUrl(editingProduct.imageUrl));
         setLookupMessage(null);
 
         // If newly opened with preloaded barcode and no name yet, trigger automatic lookup immediately
@@ -216,7 +217,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         // Fill fields with primary match
         setName(p.name || '');
         if (p.brand) setBrand(p.brand);
-        if (p.imageUrl) setImageUrl(p.imageUrl);
+        if (sanitizeProductImageUrl(p.imageUrl)) setImageUrl(sanitizeProductImageUrl(p.imageUrl));
         if (p.description) setDescription(p.description);
         if (p.size) setSize(String(p.size));
         if (p.unit) setUnit(p.unit);
@@ -337,7 +338,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     if (item.barcode) setBarcode(item.barcode);
     if (item.name) setName(item.name);
     if (item.brand) setBrand(item.brand);
-    if (item.imageUrl) setImageUrl(item.imageUrl);
+    if (sanitizeProductImageUrl(item.imageUrl)) setImageUrl(sanitizeProductImageUrl(item.imageUrl));
     if (item.description) setDescription(item.description);
     if (item.size) setSize(String(item.size));
     if (item.unit) setUnit(item.unit);
@@ -358,7 +359,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setBarcode(scannedCode);
       setName(directProduct.name || '');
       if (directProduct.brand) setBrand(directProduct.brand);
-      if (directProduct.imageUrl) setImageUrl(directProduct.imageUrl);
+      if (sanitizeProductImageUrl(directProduct.imageUrl)) setImageUrl(sanitizeProductImageUrl(directProduct.imageUrl));
       if (directProduct.description) setDescription(directProduct.description);
       if (directProduct.size) setSize(String(directProduct.size));
       if (directProduct.unit) setUnit(directProduct.unit);
@@ -409,7 +410,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       minStockAlert: minStockAlert === '' ? 0 : Math.max(0, Number(minStockAlert)),
       brand: brand.trim(),
       description: description.trim(),
-      imageUrl: imageUrl.trim()
+      imageUrl: sanitizeProductImageUrl(imageUrl)
     };
 
     const catalogData: Partial<ProductCatalogDocument> = {
@@ -417,7 +418,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       name: name.trim(),
       brand: brand.trim(),
       category,
-      imageUrl: imageUrl.trim(),
+      imageUrl: sanitizeProductImageUrl(imageUrl),
       description: description.trim(),
       size: size ? Number(size) : undefined,
       unit,
@@ -598,9 +599,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         className="p-2.5 bg-slate-950 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-400 rounded-xl flex items-center justify-between gap-3 cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99] group shadow-sm"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          {res.imageUrl ? (
+                          {sanitizeProductImageUrl(res.imageUrl) ? (
                             <img
-                              src={res.imageUrl}
+                              src={sanitizeProductImageUrl(res.imageUrl)}
                               alt={res.name}
                               referrerPolicy="no-referrer"
                               className="w-11 h-11 object-cover rounded-lg bg-slate-800 shrink-0 border border-slate-700"

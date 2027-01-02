@@ -781,9 +781,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 </div>
 
                 {/* Subtitle helper badge */}
-                <div className="keep-dark mt-3 bg-black px-3.5 py-1.5 rounded-full border border-amber-400/70 text-center shadow-lg">
-                  <span className="text-[11px] font-medium text-amber-300 flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
+                <div className="scanner-hint keep-dark mt-3 max-w-[94%] px-4 py-2 rounded-full border-2 text-center shadow-lg">
+                  <span className="text-sm sm:text-base font-extrabold leading-snug flex items-center justify-center gap-2">
+                    <span className="w-2.5 h-2.5 shrink-0 rounded-full bg-emerald-400 animate-ping inline-block" />
                     Aponte para o código ou para a frente do produto
                   </span>
                 </div>
@@ -903,7 +903,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
               <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
                 <AlertCircle className="w-6 h-6" />
               </div>
-              <p className="text-xs text-slate-300 max-w-xs mx-auto leading-relaxed">
+              <p className="scanner-error text-sm font-semibold max-w-xs mx-auto leading-relaxed">
                 {errorMessage || 'Câmera indisponível. Você pode carregar uma foto, tentar novamente ou digitar o código.'}
               </p>
               <button

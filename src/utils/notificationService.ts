@@ -1,6 +1,8 @@
 import { NotificationItem, NotificationTarget, NotificationType, NotificationSettings } from '../types';
 
-export const DEFAULT_VAPID_KEY = 'BAQwf_s20EFHYowlfAigj1HOJa6SaeKeSiYYoEgC3-Ed58uGn3tzRUmjp7IysDafUOiFB_e7XF88WkImpyKK__8';
+// Chave pública VAPID vem do ambiente (VITE_VAPID_PUBLIC_KEY), nunca fixa no código.
+// Sem ela, o push com app fechado fica desligado e só a notificação interna funciona.
+export const DEFAULT_VAPID_KEY = (import.meta as any).env?.VITE_VAPID_PUBLIC_KEY || '';
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   pushEnabled: true,
@@ -139,4 +141,26 @@ export function createNotificationPayload(
     clientId: options?.clientId,
     actionUrl: options?.actionUrl,
   };
+}
+
+export function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+// Assina o Web Push deste aparelho (push com app fechado). Retorna a
+// assinatura para salvar no Firestore, ou null se não configurado/suportado.
+export async function subscribeToWebPush(): Promise<PushSubscriptionJSON | null> {
+  if (!DEFAULT_VAPID_KEY || !('serviceWorker' in navigator) || !('PushManager' in window)) return null;
+  const permission = await requestPushPermission();
+  if (permission !== 'granted') return null;
+  const registration = await navigator.serviceWorker.ready;
+  const existing = await registration.pushManager.getSubscription();
+  const subscription = existing || await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(DEFAULT_VAPID_KEY) as BufferSource,
+  });
+  return subscription.toJSON();
 }

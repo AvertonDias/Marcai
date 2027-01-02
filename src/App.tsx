@@ -33,8 +33,10 @@ import {
   createNotificationPayload,
   playNotificationChime,
   showSystemPushNotification,
-  getNotificationPermissionStatus
+  getNotificationPermissionStatus,
+  subscribeToWebPush
 } from './utils/notificationService';
+import { serverTokenHeaders, getStoredServerToken } from './utils/serverToken';
 import {
   seedInitialFirestoreDataIfEmpty,
   clearSalonDemoDataInFirestore,
@@ -56,6 +58,8 @@ import {
   savePromotionToFirestore,
   deletePromotionFromFirestore,
   saveNotificationToFirestore,
+  savePushSubscriptionToFirestore,
+  listPushSubscriptionsFromFirestore,
   deleteNotificationFromFirestore,
   clearAllNotificationsFromFirestore,
   markNotificationAsReadInFirestore,
@@ -247,7 +251,31 @@ export default function App() {
     if (notificationSettings?.pushEnabled && getNotificationPermissionStatus() === 'granted') {
       showSystemPushNotification(title, message, options?.actionUrl);
     }
+
+    // Push com app fechado: pede ao servidor (token do dono neste aparelho)
+    // para enviar às assinaturas salvas. Sem token/chaves, não faz nada.
+    if (notificationSettings?.pushEnabled && getStoredServerToken()) {
+      listPushSubscriptionsFromFirestore(activeSalonId)
+        .then((subscriptions) => {
+          if (subscriptions.length === 0) return;
+          return fetch('/api/push/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...serverTokenHeaders() },
+            body: JSON.stringify({ subscriptions, title, body: message, url: options?.actionUrl || '/' })
+          });
+        })
+        .catch(() => { /* push fechado é best-effort; notificação interna já ficou */ });
+    }
   };
+
+  useEffect(() => {
+    if (notificationSettings?.pushEnabled && activeSalonId !== 'demo') {
+      subscribeToWebPush()
+        .then((sub) => { if (sub) return savePushSubscriptionToFirestore(sub, activeSalonId); })
+        .catch(() => { /* sem chave VAPID/permissão: segue só notificação interna */ });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSalonId]);
 
   // Computed Theme Palette from SalonConfig Theme Engine
   const paletteConfig = viewMode === 'public' ? publicProfile?.config : salonConfig;

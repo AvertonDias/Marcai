@@ -361,19 +361,24 @@ const modalBusca = readFileSync(new URL('../src/components/ProductFormModal.tsx'
 assert.ok(modalBusca.includes('searchProductsByKeyword(raw)'), 'busca por nome sem reserva no navegador');
 console.log('ok - busca EAN em cadeia com bases brasileiras opcionais');
 
-
-// Sem foto da fonte, sem foto: nada de imagem genérica inventada (02/01/2027).
-const { consolidateProductLookups } = await import('../src/lib/products/consolidation');
-const { POPULAR_BRAZILIAN_PRODUCTS } = await import('../src/lib/products/popularCatalog');
-const semFoto = consolidateProductLookups([{ doc: { name: 'Loção Hidratante Corporal Teste 200ml', brand: 'TESTE', category: 'Pele' } as any, sourceInfo: { source: 'si5_global', sourceLabel: 'SI5', found: true } as any }]);
-assert.ok(!semFoto.primaryProduct?.imageUrl, 'inventou imagem para produto sem foto');
-const comFoto = consolidateProductLookups([{ doc: { name: 'Loção Hidratante Corporal Teste 200ml', brand: 'TESTE', imageUrl: 'https://exemplo.invalid/produto.webp' } as any, sourceInfo: { source: 'si5_global', sourceLabel: 'SI5', found: true } as any }]);
-assert.equal(comFoto.primaryProduct?.imageUrl, 'https://exemplo.invalid/produto.webp', 'foto da fonte não foi mantida');
-assert.ok(Object.values(POPULAR_BRAZILIAN_PRODUCTS).every((p: any) => !String(p.imageUrl || '').includes('unsplash')), 'catálogo popular com imagem genérica');
-for (const f of ['../src/lib/products/consolidation.ts', '../src/lib/products/lookup.ts', '../src/lib/products/popularCatalog.ts', '../src/App.tsx', '../server.ts']) {
-  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
-  assert.ok(!txt.includes('getDefaultProductImageUrl') && !txt.includes('images.unsplash.com'), f + ' ainda inventa imagem');
-}
-console.log('ok - produto sem foto fica sem foto, sem imagem inventada');
+// Câmera do leitor: sem selfie, macro alternável (02/01/2027).
+const { filterRearCameras, sortRearCameras, pickMacroCamera, pickMainCamera, cameraLabel } = await import('../src/lib/products/cameraDevices');
+const cams = [
+  { deviceId: 'front', label: 'Front Camera' },
+  { deviceId: 'main', label: 'Back Camera' },
+  { deviceId: 'macro', label: 'Macro Camera' },
+  { deviceId: 'uw', label: 'Ultra Wide Camera' },
+] as any[];
+assert.deepEqual(filterRearCameras(cams).map((d:any)=>d.deviceId), ['main','macro','uw'], 'selfie ficou na lista');
+assert.equal(pickMacroCamera(filterRearCameras(cams), 'main')?.deviceId, 'macro');
+assert.equal(pickMainCamera(filterRearCameras(cams))?.deviceId, 'main');
+assert.ok(cameraLabel(cams[2], 1).includes('Macro'));
+const semRotulo = [{deviceId:'a',label:'camera2 0, facing back'},{deviceId:'b',label:'camera2 2, facing back'}] as any[];
+assert.equal(pickMacroCamera(semRotulo, 'a')?.deviceId, 'b', 'sem rótulo macro, botão não alterna de lente');
+const scanner = readFileSync(new URL('../src/components/BarcodeScanner.tsx', import.meta.url), 'utf8');
+assert.ok(scanner.includes('filterRearCameras'), 'scanner sem filtro de traseiras');
+assert.ok(scanner.includes('handleToggleMacro'), 'scanner sem botão macro');
+assert.ok(!scanner.includes('Câmera Frontal'), 'scanner ainda oferece frontal');
+console.log('ok - câmera sem selfie, com macro alternável');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

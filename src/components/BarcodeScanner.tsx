@@ -17,6 +17,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { normalizeBarcode } from '../lib/products/barcode';
+import { filterRearCameras, sortRearCameras, cameraLabel, pickMacroCamera, pickMainCamera, isMacroCamera, isUltraWideCamera } from '../lib/products/cameraDevices';
 
 interface BarcodeScannerProps {
   onDetected: (barcode: string, productData?: any) => void;
@@ -49,6 +50,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
   const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [showCameraMenu, setShowCameraMenu] = useState<boolean>(false);
+  const [macroOn, setMacroOn] = useState<boolean>(false);
+  const [trackZoomSupported, setTrackZoomSupported] = useState<boolean>(false);
+  const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
   const [scanMethod, setScanMethod] = useState<'realtime' | 'ai'>('realtime');
   const [aiStatusMessage, setAiStatusMessage] = useState<string | null>(null);
 
@@ -139,7 +143,8 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
       if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-        setVideoDevices(videoInputs);
+        // Sem selfie/frontal: só lentes traseiras (normal, macro, ultra-wide...).
+        setVideoDevices(sortRearCameras(filterRearCameras(videoInputs)));
       }
     } catch (e) {
       console.warn('Could not enumerate devices', e);
@@ -256,26 +261,23 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
             setTorchAvailable(false);
           }
 
+          // Foco contínuo sempre que a lente suportar (código de perto).
+          if (capabilities.focusMode?.includes('continuous')) {
+            try { await (track as any).applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
+          }
           if (capabilities.zoom) {
             setZoomAvailable(true);
+            setTrackZoomSupported(true);
             setMinZoom(capabilities.zoom.min || 1);
             setMaxZoom(capabilities.zoom.max || 4);
-            const initialZoom = Math.min(capabilities.zoom.max || 1, 1.5);
-            setCurrentZoom(initialZoom);
-            try {
-              await (track as any).applyConstraints({
-                advanced: [
-                  { zoom: initialZoom },
-                  ...(capabilities.focusMode?.includes('continuous') ? [{ focusMode: 'continuous' }] : [])
-                ]
-              });
-            } catch {
-              // Constraint application failed silently
-            }
+            setCurrentZoom(capabilities.zoom.min || 1);
           } else {
+            // Sem zoom da lente: zoom digital por escala da imagem.
             setZoomAvailable(true);
+            setTrackZoomSupported(false);
             setMinZoom(1);
             setMaxZoom(3);
+            setCurrentZoom(1);
           }
         }
 
@@ -633,43 +635,44 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
 
   // Change Zoom Level
   const handleZoomChange = async (nextZoom: number) => {
-    if (!mediaStream) return;
+    const clamped = Math.min(maxZoom, Math.max(minZoom, nextZoom));
+    setCurrentZoom(clamped);
+    if (!mediaStream || !trackZoomSupported) return;
     try {
       const track = mediaStream.getVideoTracks()[0];
-      if (track) {
-        await (track as any).applyConstraints({
-          advanced: [{ zoom: nextZoom }]
-        });
-        setCurrentZoom(nextZoom);
-      }
-    } catch {
-      // Zoom failed
-    }
+      if (track) await (track as any).applyConstraints({ advanced: [{ zoom: clamped }] });
+    } catch {}
   };
 
-  // Friendly Camera Name Helper
-  const getCameraLabel = (device: MediaDeviceInfo, index: number) => {
-    const label = device.label.toLowerCase();
-    if (label.includes('macro') || label.includes('close-up')) {
-      return `Lente Macro 🔍 (${device.label || `Câmera ${index + 1}`})`;
+  // Pinça para zoom no visor.
+  const handlePinch = (e: React.TouchEvent) => {
+    if (e.touches.length !== 2) { pinchRef.current = null; return; }
+    const [a, b] = [e.touches[0], e.touches[1]];
+    const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!pinchRef.current) { pinchRef.current = { dist, zoom: currentZoom }; return; }
+    handleZoomChange(pinchRef.current.zoom * (dist / pinchRef.current.dist));
+  };
+
+  const getCameraLabel = (device: MediaDeviceInfo, index: number) => cameraLabel(device, index);
+
+  // Botão Macro: alterna principal <-> macro (ou ultra-wide/outra traseira).
+  const macroCandidate = pickMacroCamera(videoDevices, macroOn ? null : selectedDeviceId);
+  const handleToggleMacro = () => {
+    if (!macroOn) {
+      const macro = pickMacroCamera(videoDevices, selectedDeviceId);
+      if (macro) { setSelectedDeviceId(macro.deviceId); setMacroOn(true); }
+    } else {
+      const main = pickMainCamera(videoDevices);
+      if (main) setSelectedDeviceId(main.deviceId);
+      setMacroOn(false);
     }
-    if (label.includes('wide') || label.includes('ultra')) {
-      return `Lente Ultra-Wide 🌐 (${device.label || `Câmera ${index + 1}`})`;
-    }
-    if (label.includes('telephoto') || label.includes('tele') || label.includes('zoom')) {
-      return `Lente Teleobjetiva / Zoom 🔭 (${device.label || `Câmera ${index + 1}`})`;
-    }
-    if (label.includes('back') || label.includes('rear') || label.includes('traseira') || label.includes('environment')) {
-      return `Câmera Traseira Principal 📷 (${device.label || `Câmera ${index + 1}`})`;
-    }
-    if (label.includes('front') || label.includes('frontal') || label.includes('user')) {
-      return `Câmera Frontal 🤳 (${device.label || `Câmera ${index + 1}`})`;
-    }
-    return device.label || `Câmera / Lente ${index + 1}`;
+    setShowCameraMenu(false);
   };
 
   // Switch to specific camera
   const handleSelectCamera = (deviceId: string) => {
+    const dev = videoDevices.find((d) => d.deviceId === deviceId);
+    setMacroOn(!!dev && (isMacroCamera(dev) || isUltraWideCamera(dev)));
     setSelectedDeviceId(deviceId);
     setShowCameraMenu(false);
   };
@@ -734,7 +737,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
         </div>
 
         {/* Viewfinder & Video Box */}
-        <div className="relative bg-black w-full aspect-4/3 sm:aspect-16/10 flex items-center justify-center overflow-hidden">
+        <div className="relative bg-black w-full aspect-4/3 sm:aspect-16/10 flex items-center justify-center overflow-hidden touch-none" onTouchMove={handlePinch} onTouchEnd={() => { pinchRef.current = null; }}>
           {hasPermission !== false ? (
             <>
               <video
@@ -743,7 +746,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 muted
                 autoPlay
                 style={{
-                  transform: currentZoom > 1 ? `scale(${currentZoom})` : 'none',
+                  transform: !trackZoomSupported && currentZoom > 1 ? `scale(${currentZoom})` : 'none',
                   transformOrigin: 'center center',
                   transition: 'transform 0.2s ease'
                 }}
@@ -804,6 +807,13 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                   </button>
                 )}
 
+                {videoDevices.length > 1 && (
+                  <button type="button" onClick={handleToggleMacro}
+                    className={`h-9 px-2.5 rounded-xl flex items-center gap-1.5 border backdrop-blur-md text-xs font-bold shadow-lg ${macroOn ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-900/85 text-slate-200 border-slate-700'}`}
+                    title="Lente macro para código pequeno, bem de perto">
+                    <span>{macroOn ? 'Macro ✓' : 'Macro'}</span>
+                  </button>
+                )}
                 {/* Multiple Cameras / Lenses Menu Button */}
                 {videoDevices.length > 1 && (
                   <div className="relative">
@@ -811,7 +821,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                       type="button"
                       onClick={() => setShowCameraMenu(!showCameraMenu)}
                       className="h-9 px-2.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 text-slate-200 hover:text-white flex items-center gap-1.5 border border-slate-700 backdrop-blur-md transition-all text-xs font-semibold shadow-lg"
-                      title="Escolher Câmera ou Lente (Macro / Traseira / Frontal)"
+                      title="Escolher lente traseira (principal / macro)"
                     >
                       <SwitchCamera className="w-3.5 h-3.5 text-amber-400" />
                       <span>Lente ({videoDevices.length})</span>
@@ -821,7 +831,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                     {showCameraMenu && (
                       <div className="absolute right-0 top-11 w-64 bg-slate-900/95 border border-slate-700 rounded-2xl p-2 shadow-2xl backdrop-blur-xl z-50 animate-in fade-in zoom-in-95 duration-150">
                         <div className="text-[11px] font-bold text-slate-400 px-2 py-1 flex items-center justify-between border-b border-slate-800 mb-1">
-                          <span>Selecione a Câmera / Lente</span>
+                          <span>Lentes traseiras</span>
                           <button
                             type="button"
                             onClick={() => setShowCameraMenu(false)}
@@ -875,6 +885,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                       {z}x
                     </button>
                   ))}
+                  <input type="range" min={minZoom} max={maxZoom} step={0.1} value={currentZoom}
+                    onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+                    className="w-20 accent-amber-400" aria-label="Zoom" />
                 </div>
               )}
             </>

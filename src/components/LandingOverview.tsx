@@ -115,7 +115,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             <p className="text-xs text-slate-400 mt-1">Cálculo automático por profissional</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
-            <p className="text-xl sm:text-2xl font-black text-purple-400">PDV & Estoque</p>
+            <p className="text-xl sm:text-2xl font-black text-purple-400">Estoque e Vendas</p>
             <p className="text-xs text-slate-400 mt-1">Venda de produtos com baixa de estoque</p>
           </div>
         </div>
@@ -183,7 +183,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
               <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                 <Package className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-white mb-2">5. Estoque & Venda Direta (PDV)</h3>
+              <h3 className="text-lg font-bold text-white mb-2">5. Estoque e Vendas</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
                 Controle o estoque de shampoos, pomadas e insumos. Venda produtos junto do serviço ou no balcão com baixa automática.
               </p>

@@ -748,7 +748,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   onChange={(e) => setProductType(e.target.value as ProductType)}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400 cursor-pointer"
                 >
-                  <option value="RETAIL">Venda ao Cliente (Revenda / PDV)</option>
+                  <option value="RETAIL">Venda ao Cliente (Revenda)</option>
                   <option value="PROFESSIONAL">Uso Profissional no Salão</option>
                   <option value="CONSUMABLE">Consumo / Insumo Interno do Salão (Lavatório / Bancada)</option>
                   <option value="OTHER">Outro</option>
@@ -894,7 +894,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </div>
                   <p className="text-[10px] text-slate-400">
                     {imageUrl
-                      ? 'Esta imagem é salva e exibida no catálogo de estoque, PDV e relatórios.'
+                      ? 'Esta imagem é salva e exibida no catálogo de estoque, vendas e relatórios.'
                       : 'Sem foto na busca? Tire uma foto do produto ou escolha da galeria; ela fica salva no cadastro.'}
                   </p>
                 </div>

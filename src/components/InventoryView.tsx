@@ -233,7 +233,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     addProductToPosCart(prod);
   };
 
-  // PDV: ler código de barras e já colocar o produto no caixa
+  // Caixa: ler código de barras e já colocar o produto no caixa
   const handlePosScannedBarcode = (barcode: string) => {
     setIsPosScannerOpen(false);
     const prod = findDuplicateProductByBarcode(products, barcode || '');
@@ -296,7 +296,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           <div className="flex items-center gap-2">
             <span className="bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold text-[10px] px-3 py-1 rounded-full border border-amber-500/30 flex items-center gap-1.5">
               <Boxes className="w-3.5 h-3.5" />
-              Gestão de Estoque & Catálogo Global
+              Gestão de Estoque e Catálogo Global
             </span>
             {lowStockCount > 0 && (
               <span className="bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-[10px] px-3 py-1 rounded-full border border-rose-500/30 flex items-center gap-1">
@@ -341,7 +341,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-3 rounded-2xl shadow-md transition-all active:scale-95 flex items-center gap-2"
           >
             <ShoppingCart className="w-4 h-4" />
-            <span>Venda Balcão (PDV)</span>
+            <span>Venda Balcão</span>
           </button>
         </div>
       </div>
@@ -667,7 +667,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <ShoppingCart className="w-5 h-5 text-emerald-600" />
-                Venda Rápida de Produtos (PDV Balcão)
+                Venda Rápida de Produtos (Balcão)
               </h3>
               <button
                 onClick={() => setIsPosModalOpen(false)}
@@ -850,7 +850,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
         </div>
       )}
 
-      {/* PDV BARCODE SCANNER */}
+      {/* CAIXA BARCODE SCANNER */}
       {isPosScannerOpen && (
         <BarcodeScanner
           onDetected={handlePosScannedBarcode}

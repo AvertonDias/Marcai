@@ -475,4 +475,12 @@ for (const f of ['ApiStatusIndicator', 'PwaInstallModal', 'LoyaltyCard']) {
 }
 console.log('ok - contraste claro/escuro varrido, sem classe de cor inválida');
 
+// Nome visível pedido pelo dono: Estoque e Vendas, sem PDV no app.
+for (const f of ['../src/App.tsx','../src/components/Navbar.tsx','../src/components/DashboardView.tsx','../src/components/InventoryView.tsx','../src/components/LandingOverview.tsx','../src/components/ProductFormModal.tsx']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.ok(!txt.includes('PDV'), f + ' ainda mostra PDV');
+}
+assert.ok(readFileSync(new URL('../src/components/Navbar.tsx', import.meta.url), 'utf8').includes("label: 'Estoque e Vendas'"), 'menu sem Estoque e Vendas');
+console.log('ok - Estoque e Vendas sem PDV visível');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

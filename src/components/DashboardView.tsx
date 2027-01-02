@@ -162,7 +162,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm dark:shadow-none transition-all active:scale-95"
           >
             <ShoppingBag className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            Venda Rápida (PDV)
+            Venda Rápida
           </button>
           <button
             onClick={() => onNavigateTab('marketing')}

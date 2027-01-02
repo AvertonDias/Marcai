@@ -77,7 +77,7 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
               <span className={`text-[9px] font-black tracking-widest uppercase ${
                 isCompleted ? 'text-emerald-400' : (isDark ? 'text-amber-400' : 'text-amber-600')
               }`}>
-                Fidelity Club Member
+                <span className="whitespace-nowrap">Fidelity Club Member</span>
               </span>
             </div>
             <h4 className="text-sm font-black tracking-tight leading-tight uppercase">

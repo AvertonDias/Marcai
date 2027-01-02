@@ -135,7 +135,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar cliente por nome ou número de telefone..."
+            placeholder="Buscar cliente..."
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:border-amber-500"
           />
         </div>

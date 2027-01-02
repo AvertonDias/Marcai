@@ -180,10 +180,14 @@ html, body {
 img, video, canvas, svg { max-width: 100%; }
 /* Texto longo sem espaço (e-mail, link, nome comprido) quebra
    em vez de empurrar o cartão para fora da tela. */
-p, span, a, td, th, li, label, h1, h2, h3, h4 {
-  overflow-wrap: break-word;
+/* Palavra comum e nome de pessoa NÃO partem no meio.
+   Só quebra o que é realmente longo e sem espaço (link/e-mail). */
+p, span, td, th, li, label, h1, h2, h3, h4 {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
-a { word-break: break-word; }
+a { overflow-wrap: anywhere; }
 /* Filho de flex/grid pode encolher abaixo do conteúdo:
    sem isso, nome comprido estoura o cartão. */
 .flex > *, .grid > * { min-width: 0; }
@@ -197,3 +201,44 @@ a { word-break: break-word; }
    no contêiner overflow-x-auto do cartão. */
 table { max-width: 100%; }
 .overflow-x-auto { max-width: 100%; -webkit-overflow-scrolling: touch; }
+
+/* ============================================================
+   Mobile sem corte (reteste 342px, 02/01/2027)
+   ============================================================ */
+/* Botão nunca encolhe a ponto de cortar ícone/texto */
+button svg { flex-shrink: 0; }
+/* Fileira rolável (chips/abas): item inteiro, rolagem limpa */
+.overflow-x-auto > button,
+.overflow-x-auto > a { flex: 0 0 auto; }
+.overflow-x-auto { scrollbar-width: none; }
+.overflow-x-auto::-webkit-scrollbar { display: none; }
+/* Tabela larga rola só dentro do cartão, sem esmagar coluna */
+.overflow-x-auto > table { min-width: 560px; }
+@media (max-width: 640px) {
+  /* Placeholder menor: não corta no campo estreito */
+  input::placeholder, textarea::placeholder { font-size: 13px; }
+  /* Selo/etiqueta curta não parte no meio */
+  span[class*="rounded-full"], span[class*="rounded-md"] { white-space: nowrap; }
+}
+/* Superfícies claras coloridas acompanham o tema escuro */
+.dark .bg-emerald-50, .dark .bg-green-50 { background-color: rgb(6 78 59 / .35); }
+.dark .bg-purple-50, .dark .bg-violet-50 { background-color: rgb(76 29 149 / .35); }
+.dark .bg-amber-50 { background-color: rgb(120 53 15 / .35); }
+.dark .bg-red-50 { background-color: rgb(127 29 29 / .35); }
+.dark .hover\:bg-emerald-100:hover, .dark .hover\:bg-amber-100:hover { background-color: rgb(30 41 59); }
+.dark .text-emerald-700, .dark .text-emerald-800 { color: var(--color-emerald-300); }
+.dark .text-purple-700 { color: var(--color-purple-300); }
+.dark .text-amber-700 { color: var(--color-amber-300); }
+.dark .border-emerald-100, .dark .border-emerald-200,
+.dark .border-purple-100, .dark .border-amber-200 { border-color: var(--color-slate-700); }
+/* Cartão escuro com transparência (código de barras) vira claro no tema claro */
+html:not(.dark) .bg-slate-950\/80:not(.keep-dark),
+html:not(.dark) .bg-slate-900\/80:not(.keep-dark) { background-color: var(--color-slate-100); }
+html:not(.dark) :is(.bg-slate-950\/80, .bg-slate-900\/80):not(.keep-dark) :is(.text-white, .text-slate-50, .text-slate-100, .text-slate-200, .text-slate-300) { color: var(--color-slate-900); }
+html:not(.dark) :is(.bg-slate-950\/80, .bg-slate-900\/80):not(.keep-dark) .text-slate-400 { color: var(--color-slate-600); }
+
+.dark .bg-amber-100 { background-color: rgb(120 53 15 / .45); }
+.dark .text-amber-900, .dark .text-amber-800 { color: var(--color-amber-200); }
+.dark .border-amber-300 { border-color: var(--color-slate-600); }
+/* Legenda de gráfico: ponto branco some no claro */
+html:not(.dark) .bg-white.border { border-color: var(--color-slate-300); }

@@ -307,7 +307,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">Total de Produtos</span>
-            <span className="text-lg font-bold text-slate-900">{products.length} cadastrados</span>
+            <span className="text-lg font-bold text-slate-900 whitespace-nowrap">{products.length} cadastrados</span>
             <span className="text-[10px] text-slate-400 block">{totalStockItems} unidades em estoque</span>
           </div>
         </div>
@@ -318,7 +318,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
           </div>
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">Valor de Venda</span>
-            <span className="text-lg font-bold text-emerald-600">{formatCurrency(totalStockSaleValue)}</span>
+            <span className="text-lg font-bold text-emerald-600 whitespace-nowrap">{formatCurrency(totalStockSaleValue)}</span>
             <span className="text-[10px] text-slate-400 block">Custo: {formatCurrency(totalStockCost)}</span>
           </div>
         </div>
@@ -365,7 +365,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Categories */}
-          <div className="flex items-center gap-1.5 overflow-x-auto max-w-xl pb-1">
+          <div className="flex flex-wrap items-center gap-1.5 max-w-xl pb-1">
             {[
               { id: 'todos', label: 'Todos' },
               { id: 'cabelo', label: 'Cabelo' },

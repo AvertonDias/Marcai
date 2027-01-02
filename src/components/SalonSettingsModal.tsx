@@ -305,7 +305,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 min-[480px]:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Telefone Principal
@@ -509,14 +509,14 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
 
           {/* THEME & BRAND COLOR SYSTEM WITH LIVE REAL-TIME PREVIEW */}
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5 min-w-0">
                 <Palette className="w-4 h-4 text-amber-500" />
                 Identidade Visual, Temas & Cor da Marca
               </h4>
 
               {/* Light / Dark Mode Toggle */}
-              <div className="flex bg-slate-200/80 p-0.5 rounded-xl text-xs font-bold">
+              <div className="flex shrink-0 bg-slate-200/80 p-0.5 rounded-xl text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setThemeMode('light')}
@@ -620,7 +620,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
                         className="w-4 h-4 rounded-full border border-black/10 shrink-0 shadow-2xs"
                         style={{ backgroundColor: colorSample }}
                       />
-                      <span className="truncate flex-1">{preset.name}</span>
+                      <span className="flex-1 leading-tight">{preset.name}</span>
                       {isSelected && <Check className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                     </button>
                   );

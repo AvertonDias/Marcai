@@ -373,7 +373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         }`}>
           <div className="w-full px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
           {/* Mobile Hamburger & Salon Brand */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setIsMobileOpen(true)}
               className="lg:hidden p-2 text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl hover:bg-amber-500/20 transition-all cursor-pointer"
@@ -390,9 +390,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover" />
                 )}
               </div>
-              <div className="leading-tight">
-                <h1 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <span className="text-amber-600 dark:text-amber-400">{salonConfig?.name || 'Marcaí'}</span>
+              <div className="leading-tight min-w-0">
+                <h1 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5 min-w-0">
+                  <span className="text-amber-600 dark:text-amber-400 truncate">{salonConfig?.name || 'Marcaí'}</span>
                   {isDemoMode && (
                     <span className="text-[9px] uppercase font-bold bg-amber-500/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded-md hidden xs:inline-block">
                       Demo
@@ -411,7 +411,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Desktop Right Header Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Notification Bell / Push Center */}
             {notificationCenter}
 
@@ -454,7 +454,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onOpenSettings}
                 title="Configurações do Salão"
-                className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
+                className="p-2 shrink-0 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>

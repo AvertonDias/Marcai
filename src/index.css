@@ -64,3 +64,75 @@ body {
 @media (max-width: 640px) {
   input, select, textarea { font-size: 16px; }
 }
+
+/* ============================================================
+   Contraste e facilidade de uso (auditoria visual 02/01/2027)
+   Muitos cartões/textos foram escritos só para o tema claro
+   (bg-white, text-slate-900/500, border-slate-200) sem variante
+   dark:. No tema escuro a página ficava escura com cartões
+   brancos e textos secundários apagados. As regras abaixo
+   traduzem essas cores no tema escuro sem tocar no tema claro.
+   ============================================================ */
+
+/* Superfícies claras viram cartões escuros */
+.dark .bg-white { background-color: var(--color-slate-900); }
+.dark .bg-slate-50 { background-color: var(--color-slate-800); }
+.dark .bg-slate-100 { background-color: var(--color-slate-800); }
+.dark .hover\:bg-slate-50:hover { background-color: var(--color-slate-800); }
+.dark .hover\:bg-slate-100:hover { background-color: var(--color-slate-700); }
+.dark .hover\:bg-white:hover { background-color: var(--color-slate-800); }
+
+/* QR Code precisa continuar branco para a câmera ler */
+.dark .keep-light { background-color: #fff; }
+
+/* Textos: principais claros, secundários legíveis (nada de slate-500 apagado) */
+.dark .text-slate-950,
+.dark .text-slate-900 { color: var(--color-slate-50); }
+.dark .text-slate-800 { color: var(--color-slate-100); }
+.dark .text-slate-700 { color: var(--color-slate-200); }
+.dark .text-slate-600 { color: var(--color-slate-300); }
+.dark .text-slate-500 { color: var(--color-slate-400); }
+/* text-slate-400 já tem contraste suficiente sobre slate-900: mantém */
+
+/* Bordas e divisórias visíveis no escuro */
+.dark .border-slate-100 { border-color: var(--color-slate-800); }
+.dark .border-slate-200 { border-color: var(--color-slate-700); }
+.dark .border-slate-300 { border-color: var(--color-slate-600); }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-slate-800); }
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-slate-700); }
+
+/* Placeholder legível nos dois temas */
+.dark input::placeholder,
+.dark textarea::placeholder { color: var(--color-slate-400); opacity: 1; }
+
+/* Desabilitado continua distinguível, mas sem sumir */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Foco visível para quem navega tocando/teclado */
+:focus-visible {
+  outline: 2px solid var(--color-amber-500);
+  outline-offset: 2px;
+}
+
+/* Texto miúdo sobe para o mínimo legível no celular */
+.text-\[9px\] { font-size: 11px; }
+.text-\[10px\] { font-size: 11px; }
+.text-\[11px\] { font-size: 12px; }
+
+/* Alvo de toque mínimo ~44px em telas de toque */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  select,
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-height: 44px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    min-width: 24px;
+  }
+}

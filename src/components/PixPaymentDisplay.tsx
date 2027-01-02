@@ -100,7 +100,7 @@ export const PixPaymentDisplay: React.FC<PixPaymentDisplayProps> = ({
       {/* Main Grid: QR Code + Key/Details */}
       <div className="flex flex-col sm:flex-row items-center gap-4 py-1">
         {/* QR Code Container */}
-        <div className="bg-white p-2.5 rounded-2xl border-2 border-emerald-500/30 shrink-0 shadow-md flex flex-col items-center justify-center">
+        <div className="bg-white keep-light p-2.5 rounded-2xl border-2 border-emerald-500/30 shrink-0 shadow-md flex flex-col items-center justify-center">
           {qrCodeUrl ? (
             <img
               src={qrCodeUrl}

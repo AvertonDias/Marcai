@@ -12,6 +12,8 @@ export type ProductSource =
   | 'open_beauty_facts'
   | 'open_products_facts'
   | 'upcitemdb'
+  | 'si5_global'
+  | 'cosmos'
   | 'web_search'
   | 'gemini_ai'
   | 'manual';

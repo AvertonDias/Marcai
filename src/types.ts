@@ -122,6 +122,8 @@ export interface Appointment {
   decidedAt?: string;
   /** Motivo opcional informado pelo dono ao recusar o pedido. */
   rejectionReason?: string;
+  stockDeductedAt?: string; // baixa de estoque já feita (idempotência)
+  stockReturnedAt?: string; // devolução ao estoque já feita
 }
 
 export type ProductCategory = 'cabelo' | 'barba' | 'unhas' | 'skincare' | 'acessorios' | 'outros';
@@ -148,6 +150,7 @@ export interface StockTransaction {
   quantity: number;
   date: string; // YYYY-MM-DD HH:mm
   note?: string;
+  appointmentId?: string; // vínculo com o atendimento (baixa/devolução)
 }
 
 export type TransactionType = 'income' | 'expense';

@@ -475,6 +475,15 @@ for (const f of ['ApiStatusIndicator', 'PwaInstallModal', 'LoyaltyCard']) {
 }
 console.log('ok - contraste claro/escuro varrido, sem classe de cor inválida');
 
+// Botão primário em gradiente (Escanear Código de Barras): fundo vira
+// cor da marca, texto/ícone precisam acompanhar (preto sobre azul não).
+const appTema = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+assert.ok(appTema.includes('.from-amber-300, .from-amber-400, .from-amber-500, .from-amber-600 {\n          color: var(--brand-button-text'),
+  'gradiente primário sem texto na cor do botão da marca');
+assert.ok(!cssContraste.includes('.from-amber-400, .from-amber-500):is(.text-slate-950'),
+  'tema escuro forçando texto preto sobre gradiente da marca');
+console.log('ok - botão gradiente primário com texto legível nos dois temas');
+
 // Nome visível pedido pelo dono: Estoque e Vendas, sem PDV no app.
 for (const f of ['../src/App.tsx','../src/components/Navbar.tsx','../src/components/DashboardView.tsx','../src/components/InventoryView.tsx','../src/components/LandingOverview.tsx','../src/components/ProductFormModal.tsx']) {
   const txt = readFileSync(new URL(f, import.meta.url), 'utf8');

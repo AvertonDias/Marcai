@@ -307,7 +307,7 @@ html:not(.dark) .bg-white.border { border-color: var(--color-slate-300); }
 
 /* Botão/selo colorido com texto escuro continua escuro no tema escuro:
    a tradução geral clareava text-slate-950/900 e apagava sobre o âmbar */
-.dark :is(.bg-amber-300, .bg-amber-400, .bg-amber-500, .bg-emerald-400, .bg-emerald-500, .bg-teal-500, .from-amber-400, .from-amber-500):is(.text-slate-950, .text-slate-900) { color: var(--color-slate-950); }
+.dark :is(.bg-amber-300, .bg-amber-400, .bg-amber-500, .bg-emerald-400, .bg-emerald-500, .bg-teal-500):is(.text-slate-950, .text-slate-900) { color: var(--color-slate-950); }
 .dark :is(.bg-amber-300, .bg-amber-400, .bg-amber-500, .bg-emerald-400, .bg-emerald-500) :is(.text-slate-950, .text-slate-900) { color: var(--color-slate-950); }
 
 /* Bordas claras com opacidade e coloridas claras no escuro */

@@ -93,6 +93,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [posCart, setPosCart] = useState<{ product: Product; qty: number }[]>([]);
   const [posPaymentMethod, setPosPaymentMethod] = useState<PaymentMethod>('pix');
   const [posProductSelectId, setPosProductSelectId] = useState<string>('');
+  const [isPosScannerOpen, setIsPosScannerOpen] = useState<boolean>(false);
+  const [posScanMessage, setPosScanMessage] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
 
   // Open fresh product form
   const handleOpenNewProduct = () => {
@@ -214,19 +216,41 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   };
 
   // POS Cart Add
+  const addProductToPosCart = (prod: Product) => {
+    setPosCart((cart) => {
+      const existingIndex = cart.findIndex((item) => item.product.id === prod.id);
+      if (existingIndex >= 0) {
+        return cart.map((item, i) => (i === existingIndex ? { ...item, qty: item.qty + 1 } : item));
+      }
+      return [...cart, { product: prod, qty: 1 }];
+    });
+  };
+
   const handleAddToCart = () => {
     if (!posProductSelectId) return;
     const prod = products.find((p) => p.id === posProductSelectId);
     if (!prod) return;
+    addProductToPosCart(prod);
+  };
 
-    const existingIndex = posCart.findIndex((item) => item.product.id === prod.id);
-    if (existingIndex >= 0) {
-      const updated = [...posCart];
-      updated[existingIndex].qty += 1;
-      setPosCart(updated);
-    } else {
-      setPosCart([...posCart, { product: prod, qty: 1 }]);
+  // PDV: ler código de barras e já colocar o produto no caixa
+  const handlePosScannedBarcode = (barcode: string) => {
+    setIsPosScannerOpen(false);
+    const prod = findDuplicateProductByBarcode(products, barcode || '');
+    if (!prod) {
+      setPosScanMessage({
+        text: `Produto não encontrado para o código ${barcode}. Cadastre o produto ou escolha na lista.`,
+        type: 'warning'
+      });
+      return;
     }
+    if (prod.stock <= 0) {
+      setPosScanMessage({ text: `${prod.name} está esgotado no estoque e não foi adicionado.`, type: 'warning' });
+      return;
+    }
+    addProductToPosCart(prod);
+    setPosProductSelectId(prod.id);
+    setPosScanMessage({ text: `${prod.name} adicionado ao caixa.`, type: 'success' });
   };
 
   // POS Finalize
@@ -236,6 +260,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     setIsPosModalOpen(false);
     setPosCart([]);
     setPosClientName('Cliente Balcão');
+    setPosScanMessage(null);
   };
 
   // Filtered Products
@@ -692,6 +717,19 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   Adicionar
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => { setPosScanMessage(null); setIsPosScannerOpen(true); }}
+                className="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs px-4 py-3 rounded-xl shadow-sm"
+              >
+                <Barcode className="w-4 h-4" />
+                Ler código de barras do produto
+              </button>
+              {posScanMessage && (
+                <p className={`text-xs font-bold rounded-xl px-3 py-2 border ${posScanMessage.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-900 border-amber-300'}`}>
+                  {posScanMessage.text}
+                </p>
+              )}
             </div>
 
             {/* Cart Items List */}
@@ -810,6 +848,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             })()}
           </div>
         </div>
+      )}
+
+      {/* PDV BARCODE SCANNER */}
+      {isPosScannerOpen && (
+        <BarcodeScanner
+          onDetected={handlePosScannedBarcode}
+          onClose={() => setIsPosScannerOpen(false)}
+        />
       )}
 
       {/* DELETE PRODUCT CONFIRMATION MODAL */}

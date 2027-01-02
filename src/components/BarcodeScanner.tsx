@@ -17,6 +17,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { normalizeBarcode } from '../lib/products/barcode';
+import { ScanConfirmer } from '../lib/products/scanStability';
 import { filterRearCameras, sortRearCameras, cameraLabel, pickMacroCamera, pickMainCamera, isMacroCamera, isUltraWideCamera } from '../lib/products/cameraDevices';
 
 interface BarcodeScannerProps {
@@ -55,6 +56,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
   const pinchRef = useRef<{ dist: number; zoom: number } | null>(null);
   const [scanMethod, setScanMethod] = useState<'realtime' | 'ai'>('realtime');
   const [aiStatusMessage, setAiStatusMessage] = useState<string | null>(null);
+  // Foco + confirmação: não aceita a primeira leitura (código incompleto).
+  const confirmerRef = useRef<ScanConfirmer>(new ScanConfirmer());
+  const [scanFeedback, setScanFeedback] = useState<string>('Focando…');
 
   // Stop active camera tracks and clean up resources immediately
   const stopCurrentStream = useCallback(() => {
@@ -240,6 +244,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
           throw new Error('Não foi possível iniciar a transmissão de vídeo da câmera.');
         }
 
+        confirmerRef.current.reset(Date.now());
+        setScanFeedback('Focando…');
+        setTimeout(() => { if (isMountedRef.current) setScanFeedback((f) => f.startsWith('Focando') ? 'Aponte para o código ou para a frente do produto' : f); }, 850);
         activeStreamRef.current = stream;
         setMediaStream(stream);
         setHasPermission(true);
@@ -351,6 +358,15 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
     [onDetected, stopCurrentStream]
   );
 
+  // Alimenta o confirmador: só aceita após foco + leituras iguais válidas.
+  const feedScan = useCallback((raw: string): boolean => {
+    const r = confirmerRef.current.feed(raw, Date.now());
+    if (r.status === 'focusing') setScanFeedback('Focando… segure o código no quadro');
+    else if (r.status === 'confirming') setScanFeedback(`Confirmando código… ${r.reads}/${r.required}`);
+    else if (r.status === 'accepted') { handleSuccessDetection(r.code); return true; }
+    return false;
+  }, [handleSuccessDetection]);
+
   // Real-time Optical Loop (Hardware Native BarcodeDetector + ZXing Fallback)
   useEffect(() => {
     if (!videoRef.current || hasPermission === false || isProcessing || isAiProcessing) {
@@ -416,10 +432,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
               const barcodes = await nativeDetector.detect(videoRef.current);
               if (barcodes && barcodes.length > 0) {
                 const rawValue = barcodes[0].rawValue;
-                if (rawValue) {
-                  handleSuccessDetection(rawValue);
-                  return;
-                }
+                if (rawValue && feedScan(rawValue)) return;
               }
             } catch {
               // Frame dropped or not ready
@@ -438,9 +451,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
             (result, error) => {
               if (result && !isProcessing && !isAiProcessing) {
                 const text = result.getText();
-                if (text) {
-                  handleSuccessDetection(text);
-                }
+                if (text) feedScan(text);
               }
             }
           );
@@ -468,7 +479,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
         } catch {}
       }
     };
-  }, [hasPermission, isProcessing, isAiProcessing, handleSuccessDetection]);
+  }, [hasPermission, isProcessing, isAiProcessing, feedScan]);
 
   // Capture Photo & Analyze with Gemini AI Vision (Guaranteed 100% reading)
   const handleCaptureAndAiScan = async (base64Image?: string) => {
@@ -784,7 +795,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 <div className="keep-dark mt-3 bg-black px-3.5 py-1.5 rounded-full border border-amber-400/70 text-center shadow-lg">
                   <span className="text-[11px] font-medium text-amber-300 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping inline-block" />
-                    Aponte para o código ou para a frente do produto
+                    {scanFeedback}
                   </span>
                 </div>
               </div>

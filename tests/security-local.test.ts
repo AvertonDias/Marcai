@@ -539,4 +539,13 @@ assert.equal((formTxt.match(/applyFoundCategory\(/g) || []).length, 3,
   'categoria não aplicada nos 3 caminhos de busca (código, nome, câmera)');
 console.log('ok - categoria acompanha busca automática sem sobrescrever escolha manual');
 
+// Venda Rápida da tela inicial abre direto a janela de venda.
+assert.ok(appTxt.includes("setAutoOpenSale(true); setCurrentTab('inventory')"),
+  'Venda Rápida só abre o estoque, sem intenção de venda');
+assert.ok(estoqueTxt.includes('if (!autoOpenSale) return;') && estoqueTxt.includes('setIsPosModalOpen(true)'),
+  'estoque não abre a janela de venda pela intenção');
+assert.ok(estoqueTxt.includes('onAutoOpenSaleConsumed?.()'),
+  'intenção de venda não é consumida (reabriria ao voltar)');
+console.log('ok - Venda Rápida abre direto a janela de venda');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

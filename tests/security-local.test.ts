@@ -291,4 +291,28 @@ assert.ok(alreadyDeducted({ id: 'apt-1', stockDeductedAt: '2027-01-01' } as any,
 assert.ok(!alreadyReturned({ id: 'apt-1' } as any, []));
 console.log('ok - baixa de estoque: sem negativo, agregada e idempotente');
 
+// Página pública: validação do cliente, horário passado e cupom
+// que deixa de valer ao trocar de serviço (salão fictício).
+const { validateBookingClient, isPastSlot, couponProblem, addDaysStr } =
+  await import('../src/utils/publicBooking');
+assert.deepEqual(validateBookingClient('Maria Fictícia', '(11) 99999-8888', ''), {});
+assert.ok(validateBookingClient('M', '(11) 99999-8888').name, 'nome de 1 letra passou');
+assert.ok(validateBookingClient('Maria Fictícia', '99999-8888').phone, 'telefone sem DDD passou');
+assert.ok(validateBookingClient('Maria Fictícia', '(11) 89999-8888').phone, 'celular sem 9 passou');
+assert.ok(validateBookingClient('Maria Fictícia', '(11) 99999-8888', 'maria@').email, 'e-mail inválido passou');
+const agoraFicticio = new Date(2027, 0, 10, 14, 30);
+assert.ok(isPastSlot('2027-01-10', '14:30', agoraFicticio), 'horário de agora não é passado');
+assert.ok(isPastSlot('2027-01-09', '23:00', agoraFicticio), 'ontem não é passado');
+assert.ok(!isPastSlot('2027-01-10', '15:00', agoraFicticio), 'horário futuro marcado passado');
+assert.equal(addDaysStr('2027-01-31', 1), '2027-02-01');
+const cupomFicticio = {
+  id: 'promo-1', code: 'FICTICIO10', active: true, discountType: 'percentage',
+  discountValue: 10, applicableServiceIds: ['srv-1'], validUntil: '2027-12-31'
+} as any;
+const srvFicticio = { id: 'srv-1', price: 80 } as any;
+assert.equal(couponProblem(cupomFicticio, srvFicticio, '2027-01-10'), null);
+assert.ok(couponProblem(cupomFicticio, { id: 'srv-2', price: 80 } as any, '2027-01-10'), 'cupom valeu em serviço fora da lista');
+assert.ok(couponProblem(cupomFicticio, srvFicticio, '2028-01-01'), 'cupom vencido valeu');
+console.log('ok - página pública valida cliente, horário passado e cupom por serviço');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

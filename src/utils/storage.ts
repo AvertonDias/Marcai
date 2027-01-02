@@ -238,7 +238,7 @@ export function getProDateStatus(
   }
 
   // 4. Regular weekday schedule check
-  const worksOnWeekday = professional.workingDays.includes(dayOfWeek);
+  const worksOnWeekday = (professional.workingDays || []).includes(dayOfWeek);
   if (!worksOnWeekday) {
     return {
       isWorking: false,
@@ -395,7 +395,7 @@ export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL'
-  }).format(amount || 0);
+  }).format(Number.isFinite(amount) ? amount : 0);
 }
 
 /**

@@ -30,6 +30,7 @@ import { getThemePalette } from './utils/themeEngine';
 import { findDuplicateProductByBarcode } from './utils/productDuplicate';
 import { useTheme } from './context/ThemeContext';
 import { aggregateItems, findShortages, saleTxId, returnTxId, alreadyDeducted, alreadyReturned } from './utils/stockDeduction';
+import { DirectSaleResult } from './utils/saleReceipt';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   createNotificationPayload,
@@ -1172,17 +1173,19 @@ export default function App() {
     clientName: string,
     items: { product: Product; qty: number }[],
     paymentMethod: PaymentMethod
-  ) => {
-    const pdvShortages = findShortages(products, items.map((i) => ({ productId: i.product.id, productName: i.product.name, quantity: i.qty, unitPrice: i.product.sellingPrice })));
-    if (pdvShortages.length > 0) {
-      showToast(`Estoque insuficiente de ${pdvShortages[0].productName}: pediu ${pdvShortages[0].requested}, tem ${pdvShortages[0].available}. Não é permitido saldo negativo.`, 'error');
-      return;
+  ): DirectSaleResult => {
+    const shortages = findShortages(products, items.map((i) => ({ productId: i.product.id, productName: i.product.name, quantity: i.qty, unitPrice: i.product.sellingPrice })));
+    if (shortages.length > 0) {
+      const error = `Estoque insuficiente de ${shortages[0].productName}: pediu ${shortages[0].requested}, tem ${shortages[0].available}. Não é permitido saldo negativo.`;
+      showToast(error, 'error');
+      return { ok: false, error };
     }
     const totalSale = items.reduce((acc, curr) => acc + curr.product.sellingPrice * curr.qty, 0);
+    const saleId = 'venda-' + Date.now();
 
     // 1. Financial Income Entry
     const newFin: FinancialRecord = {
-      id: 'fin-pdv-' + Date.now(),
+      id: 'fin-' + saleId,
       type: 'income',
       category: 'venda_produtos',
       description: `Venda Direta (${items.map((i) => `${i.qty}x ${i.product.name}`).join(', ')}) - ${clientName}`,
@@ -1204,7 +1207,7 @@ export default function App() {
         saveProductToFirestore(updatedProds[pIdx], activeSalonId);
 
         const stTx: StockTransaction = {
-          id: 'st-pdv-' + Date.now() + '-' + i.product.id,
+          id: 'st-' + saleId + '-' + i.product.id,
           productId: i.product.id,
           productName: i.product.name,
           type: 'sale',
@@ -1219,6 +1222,7 @@ export default function App() {
 
     updateProducts(updatedProds);
     updateStockTxList(newTxList);
+    return { ok: true, saleId, total: totalSale };
   };
 
   // HANDLERS: Team & Services

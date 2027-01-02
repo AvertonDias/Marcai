@@ -343,3 +343,17 @@ html:not(.dark) .placeholder-slate-400::placeholder { color: var(--color-slate-5
 /* Desabilitado distinguível sem apagar o texto */
 button:disabled, input:disabled, select:disabled, textarea:disabled { opacity: .72; }
 .disabled\:opacity-50:disabled { opacity: .72; }
+
+/* Imprimir só o recibo da venda, não a tela toda */
+@media print {
+  body * { visibility: hidden; }
+  #recibo-venda, #recibo-venda * { visibility: visible; }
+  #recibo-venda {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: none !important;
+    color: #000 !important;
+    background: #fff !important;
+  }
+}

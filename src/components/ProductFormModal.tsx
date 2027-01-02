@@ -441,7 +441,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 </button>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={barcode}
@@ -452,7 +452,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       handleUniversalSearch(barcode);
                     }
                   }}
-                  placeholder="Digite o código EAN (ex: 7898625791556) ou nome do cosmético..."
+                  placeholder="Código EAN ou nome do produto"
                   className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-amber-300 placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
                 <button
@@ -602,7 +602,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: Shampoo Reconstrutor 500ml, Pomada Modeladora, Óleo Capilar..."
+                  placeholder="Ex: Shampoo Reconstrutor 500ml"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -615,7 +615,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   type="text"
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
-                  placeholder="Ex: Truss, L'Oréal, Keune, Wella, Salon Line, Haskell..."
+                  placeholder="Ex: Truss, Keune, Wella"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
@@ -738,7 +738,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       type="url"
                       value={imageUrl}
                       onChange={(e) => setImageUrl(e.target.value)}
-                      placeholder="https://exemplo.com/foto-do-cosmetico.jpg"
+                      placeholder="Link da foto do produto"
                       className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                     />
                     <LinkIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -843,7 +843,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ex: Modo de aplicação nos fios, ativos capilares, tempo de pausa ou observações..."
+                placeholder="Observações do produto"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-none"
               />
             </div>

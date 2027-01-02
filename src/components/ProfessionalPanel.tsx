@@ -771,9 +771,9 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
             </div>
           )}
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-slate-900">{currentPro.name}</h2>
-              <span className="bg-amber-50 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-md border border-amber-200/80">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-bold text-slate-900 break-words">{currentPro.name}</h2>
+              <span className="bg-amber-50 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-md border border-amber-200/80 whitespace-normal break-words max-w-full">
                 {currentPro.role}
               </span>
             </div>
@@ -785,7 +785,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {professionals.length > 1 && !isTeamMember && (
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+            <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 max-w-full flex-1 sm:flex-none">
               <UserCheck className="w-4 h-4 text-amber-500 shrink-0" />
               <span className="text-xs font-bold text-slate-600 hidden sm:inline">Ver como:</span>
               <select
@@ -794,7 +794,7 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
                   setSessionProId(e.target.value);
                   localStorage.setItem('beauty_salon_pro_session_id', e.target.value);
                 }}
-                className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-2xs"
+                className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-2xs max-w-full min-w-0 flex-1 sm:flex-none"
               >
                 {professionals.map((p) => (
                   <option key={p.id} value={p.id}>

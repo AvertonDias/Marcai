@@ -382,7 +382,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex lg:hidden items-center justify-center text-slate-950 font-bold overflow-hidden shadow-xs shrink-0">
                 {salonConfig?.logoUrl ? (
                   <img src={salonConfig.logoUrl} alt={salonConfig?.name} className="w-full h-full object-cover" />
@@ -392,7 +392,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
               <div className="leading-tight min-w-0">
                 <h1 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5 min-w-0">
-                  <span className="text-amber-600 dark:text-amber-400 truncate">{salonConfig?.name || 'Marcaí'}</span>
+                  <span className="text-amber-600 dark:text-amber-400 break-words leading-tight">{salonConfig?.name || 'Marcaí'}</span>
                   {isDemoMode && (
                     <span className="text-[9px] uppercase font-bold bg-amber-500/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded-md hidden xs:inline-block">
                       Demo

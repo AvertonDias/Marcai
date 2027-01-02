@@ -747,7 +747,7 @@ ${gCalUrl}`;
       {/* Date Navigation & Filters Bar */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Date Selector with Previous/Next Day Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => handleDateChange(-1)}
             className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
@@ -760,7 +760,7 @@ ${gCalUrl}`;
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-bold text-xs focus:outline-none focus:border-amber-500"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-slate-900 font-bold text-xs focus:outline-none focus:border-amber-500 min-w-[148px] flex-1 sm:flex-none"
           />
 
           <button

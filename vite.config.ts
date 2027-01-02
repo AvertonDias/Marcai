@@ -13,25 +13,29 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
         manifest: {
-          name: 'Salão de Beleza',
-          short_name: 'Salão',
-          description: 'Aplicativo de Gestão para Salão de Beleza',
-          theme_color: '#0f172a',
+          name: 'Marcaí',
+          short_name: 'Marcaí',
+          description: 'Gestão e agendamento para salões e barbearias',
+          theme_color: '#0183ad',
           icons: [
             {
-              src: '/favicon.ico',
+              src: '/icon-192.png',
               sizes: '192x192',
               type: 'image/png'
             },
             {
-              src: '/favicon.ico',
+              src: '/icon-512.png',
               sizes: '512x512',
               type: 'image/png'
             }
           ]
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5000000 // 5MB limit
+          maximumFileSizeToCacheInBytes: 5000000, // 5MB limit
+          // Login Google: /__/auth/* é do Firebase, nunca da SPA.
+          // Sem isto o service worker serve o index.html no popup
+          // e o login trava sem chegar ao Google.
+          navigateFallbackDenylist: [/^\/__\//, /^\/api\//]
         }
       })
     ],

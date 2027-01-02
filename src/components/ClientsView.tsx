@@ -148,16 +148,16 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             key={client.id}
             className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 hover:shadow-md transition-shadow"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-bold text-slate-900 text-base">{client.name}</h3>
-                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-bold text-slate-900 text-base break-words">{client.name}</h3>
+                <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5 whitespace-nowrap">
                   <Phone className="w-3.5 h-3.5 text-amber-500" />
                   {client.phone}
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   onClick={() => handleOpenEditModal(client)}
                   className="flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs px-2.5 py-1.5 rounded-xl border border-amber-200/80 transition-colors"

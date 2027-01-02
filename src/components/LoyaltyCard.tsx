@@ -68,7 +68,7 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
         <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px]" />
 
         {/* Card Header */}
-        <div className={`p-4 sm:p-5 flex items-start justify-between border-b ${
+        <div className={`p-4 sm:p-5 flex flex-wrap items-start justify-between gap-2 border-b ${
           isDark ? 'border-slate-800/80' : 'border-slate-100'
         }`}>
           <div className="space-y-1">
@@ -77,7 +77,7 @@ export const LoyaltyCard: React.FC<LoyaltyCardProps> = ({
               <span className={`text-[9px] font-black tracking-widest uppercase ${
                 isCompleted ? 'text-emerald-400' : (isDark ? 'text-amber-400' : 'text-amber-600')
               }`}>
-                <span className="whitespace-nowrap">Fidelity Club Member</span>
+                <span>Clube de Fidelidade</span>
               </span>
             </div>
             <h4 className="text-sm font-black tracking-tight leading-tight uppercase">

@@ -26,17 +26,17 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
   onOpenAuth
 }) => {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
+    <div className="keep-dark min-h-screen bg-slate-950 text-slate-100 font-sans">
       {/* Top Banner Navigation */}
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 shadow-md font-black">
               <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover rounded-2xl" />
             </div>
             <div>
               <span className="text-lg font-black tracking-tight text-white">Marcaí</span>
-              <span className="ml-2 text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full">
+              <span className="ml-2 hidden sm:inline-block text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full">
                 SaaS Gestão
               </span>
             </div>
@@ -48,7 +48,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
               className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold border border-slate-700 transition-all flex items-center gap-1.5"
             >
               <Zap className="w-4 h-4 text-amber-400" />
-              <span className="hidden xs:inline">Testar</span> Modo Demo
+              <span>Modo Demo</span>
             </button>
             <button
               onClick={() => onOpenAuth('login')}
@@ -58,7 +58,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             </button>
             <button
               onClick={() => onOpenAuth('signup')}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5"
+              className="px-3 sm:px-4 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 whitespace-nowrap"
             >
               Cadastrar Salão
               <ArrowRight className="w-4 h-4" />
@@ -71,9 +71,9 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
       <section className="relative pt-12 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center overflow-hidden">
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold mb-6">
+        <div className="inline-flex max-w-full items-center gap-2 px-3.5 py-1.5 rounded-2xl sm:rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold mb-6 text-left">
           <Sparkles className="w-4 h-4" />
-          <span>Sistema Completo para Salões, Barbearias & Clínicas de Estética</span>
+          <span>Sistema para Salões e Barbearias</span>
         </div>
 
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight max-w-4xl mx-auto">
@@ -81,13 +81,13 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
         </h1>
 
         <p className="mt-5 text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
-          Sua agenda lotada, financeiro sob controle, cálculo automatizado de comissões por profissional e com o seu próprio link público de agendamentos via WhatsApp.
+          Financeiro sob controle, cálculo automatizado de comissões por profissional e link público próprio para o cliente pedir horário, com confirmação do salão.
         </p>
 
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
           <button
             onClick={() => onOpenAuth('signup')}
-            className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-base transition-all shadow-lg hover:shadow-amber-500/25 flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-base transition-all shadow-lg hover:shadow-amber-500/25 flex items-center justify-center gap-2"
           >
             Criar Conta do Meu Salão
             <ArrowRight className="w-5 h-5" />
@@ -97,26 +97,26 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base transition-all border border-slate-700 flex items-center justify-center gap-2"
           >
             <Zap className="w-5 h-5 text-amber-400" />
-            Explorar no Modo Demonstração
+            Explorar a Demonstração (dados fictícios)
           </button>
         </div>
 
         <div className="mt-12 grid grid-cols-2 md:grid-cols-4 gap-4 text-left max-w-4xl mx-auto pt-8 border-t border-slate-800/80">
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
-            <p className="text-2xl font-black text-amber-400">24h / 7 dias</p>
+            <p className="text-xl sm:text-2xl font-black text-amber-400">24h / 7 dias</p>
             <p className="text-xs text-slate-400 mt-1">Agendamento online sem interrupção</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
-            <p className="text-2xl font-black text-emerald-400">Fácil de Usar</p>
+            <p className="text-xl sm:text-2xl font-black text-emerald-400">Fácil de Usar</p>
             <p className="text-xs text-slate-400 mt-1">Interface intuitiva e moderna</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
-            <p className="text-2xl font-black text-blue-400">Comissões</p>
+            <p className="text-xl sm:text-2xl font-black text-blue-400">Comissões</p>
             <p className="text-xs text-slate-400 mt-1">Cálculo automático por profissional</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-900/50 border border-slate-800">
-            <p className="text-2xl font-black text-purple-400">PDV & Estoque</p>
-            <p className="text-xs text-slate-400 mt-1">Venda de produtos e alertas de reposição</p>
+            <p className="text-xl sm:text-2xl font-black text-purple-400">PDV & Estoque</p>
+            <p className="text-xs text-slate-400 mt-1">Venda de produtos com baixa de estoque</p>
           </div>
         </div>
       </section>
@@ -163,7 +163,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
               </div>
               <h3 className="text-lg font-bold text-white mb-2">3. Financeiro & Fluxo de Caixa</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Acompanhamento em tempo real de receitas, despesas, faturamento por Pix/Cartão/Dinheiro e relatórios de lucratividade.
+                Acompanhamento de receitas, despesas, faturamento por Pix/Cartão/Dinheiro e relatórios de lucratividade.
               </p>
             </div>
 
@@ -196,7 +196,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
               </div>
               <h3 className="text-lg font-bold text-white mb-2">6. Convite de Profissionais</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Gere um link exclusivo nas Configurações para convidar os profissionais da sua equipe para acessar a própria agenda e relatórios.
+                Gere um convite na tela da Equipe para cada profissional acessar a própria agenda e relatórios.
               </p>
             </div>
           </div>
@@ -216,7 +216,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             </span>
             <h4 className="text-base font-bold text-white mb-2">Crie sua Conta</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Informe seu e-mail ou utilize o login rápido com Google. Seu salão recebe um identificador único e totalmente isolado.
+              Entre com e-mail ou com sua conta Google. Cada salão tem seus dados separados dos demais.
             </p>
           </div>
 
@@ -226,7 +226,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             </span>
             <h4 className="text-base font-bold text-white mb-2">Configure o Salão & Serviços</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Complete nosso assistente de inicialização de 3 passos: nome do salão, WhatsApp, seus primeiros serviços e perfil profissional.
+              Siga o assistente de inicialização: nome do salão, WhatsApp, seus primeiros serviços e perfil profissional.
             </p>
           </div>
 
@@ -236,7 +236,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             </span>
             <h4 className="text-base font-bold text-white mb-2">Compartilhe o Link com Clientes</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Envie o link público para seus clientes e divulgue o QR Code no seu estabelecimento. Receba agendamentos no automático!
+              Envie o link público para seus clientes e divulgue o QR Code no seu estabelecimento. Cada pedido chega aguardando a sua confirmação.
             </p>
           </div>
         </div>
@@ -246,20 +246,20 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
             Pronto para transformar a gestão do seu salão?
           </h3>
           <p className="text-xs sm:text-sm text-slate-300 mb-6">
-            Leva menos de 1 minuto para configurar. Você também pode testar gratuitamente no modo demonstração.
+            Configure em poucos minutos ou conheça primeiro pelo modo demonstração, sem compromisso.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
             <button
               onClick={() => onOpenAuth('signup')}
-              className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-all shadow-md"
+              className="px-6 py-3 rounded-2xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-sm transition-all shadow-md"
             >
-              Começar Agora Gratuitamente
+              Começar Agora
             </button>
             <button
               onClick={onStartDemo}
               className="px-6 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition-all border border-slate-700"
             >
-              Acessar Modo Demonstração
+              Ver Demonstração (dados fictícios)
             </button>
           </div>
         </div>
@@ -267,7 +267,7 @@ export const LandingOverview: React.FC<LandingOverviewProps> = ({
 
       {/* Footer */}
       <footer className="border-t border-slate-800 py-8 text-center text-xs text-slate-500">
-        <p>© {new Date().getFullYear()} Marcaí SaaS - Gestão Inteligente para Salões e Estética.</p>
+        <p>© {new Date().getFullYear()} Marcaí - Gestão para Salões, Barbearias e Estética.</p>
       </footer>
     </div>
   );

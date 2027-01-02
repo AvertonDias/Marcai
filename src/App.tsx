@@ -27,6 +27,7 @@ import {
   formatDateBR
 } from './utils/storage';
 import { getThemePalette } from './utils/themeEngine';
+import { aggregateItems, findShortages, saleTxId, returnTxId, alreadyDeducted, alreadyReturned } from './utils/stockDeduction';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   createNotificationPayload,
@@ -782,6 +783,36 @@ export default function App() {
     const updated = appointments.map((a) => (a.id === updatedApt.id ? updatedApt : a));
     updateAppointments(updated);
 
+    // Cancelar atendimento com baixa feita devolve o estoque uma única vez.
+    if (originalApt && updatedApt.status === 'cancelled' && originalApt.status !== 'cancelled'
+        && alreadyDeducted(originalApt, stockTransactions) && !alreadyReturned(originalApt, stockTransactions)) {
+      const items = aggregateItems(originalApt.itemsPurchased || []);
+      if (items.length > 0) {
+        const returnedApt = { ...updatedApt, stockReturnedAt: new Date().toISOString() };
+        updateAppointments(appointments.map((a) => (a.id === returnedApt.id ? returnedApt : a)));
+        saveAppointmentToFirestore(returnedApt, activeSalonId);
+        let prods = [...products];
+        let txs = [...stockTransactions];
+        items.forEach((item) => {
+          const idx = prods.findIndex((p) => p.id === item.productId);
+          if (idx >= 0) {
+            prods[idx] = { ...prods[idx], stock: prods[idx].stock + item.quantity };
+            saveProductToFirestore(prods[idx], activeSalonId);
+            const tx: StockTransaction = {
+              id: returnTxId(originalApt.id, item.productId),
+              productId: item.productId, productName: item.productName, type: 'in',
+              quantity: item.quantity,
+              date: new Date().toISOString().replace('T', ' ').substring(0, 16),
+              note: `Devolução por cancelamento do agendamento ${originalApt.id}`,
+              appointmentId: originalApt.id
+            };
+            txs.unshift(tx); saveStockTxToFirestore(tx, activeSalonId);
+          }
+        });
+        updateProducts(prods); updateStockTxList(txs);
+      }
+    }
+
     if (originalApt && originalApt.status !== updatedApt.status) {
       const srvName = services.find((s) => s.id === updatedApt.serviceId)?.name || 'Serviço';
       const statusLabel = APPOINTMENT_STATUS_LABELS[updatedApt.status] || updatedApt.status;
@@ -856,6 +887,19 @@ export default function App() {
       );
       return;
     }
+    // Baixa uma vez só: checkout repetido não baixa de novo nem duplica financeiro.
+    if (appointment.status === 'completed' || alreadyDeducted(appointment, stockTransactions)) {
+      showToast('Este atendimento já foi finalizado e o estoque já foi baixado.', 'warning');
+      return;
+    }
+    // Estoque insuficiente bloqueia ANTES de gravar qualquer coisa
+    // (mesmo padrão do StockMovementModal: sem saldo negativo).
+    const shortages = findShortages(products, itemsPurchased);
+    if (shortages.length > 0) {
+      const first = shortages[0];
+      showToast(`Estoque insuficiente de ${first.productName}: pediu ${first.requested}, tem ${first.available}. Não é permitido saldo negativo.`, 'error');
+      return;
+    }
     const pro = professionals.find((p) => p.id === appointment.professionalId);
     const serviceFee = appointment.price;
     const commissionPct = pro ? pro.commissionRate : 50;
@@ -874,7 +918,8 @@ export default function App() {
       isPaid: true,
       paymentMethod,
       itemsPurchased,
-      commissionAmount
+      commissionAmount,
+      stockDeductedAt: itemsPurchased.length > 0 ? new Date().toISOString() : appointment.stockDeductedAt
     };
 
     try {
@@ -941,20 +986,21 @@ export default function App() {
       let updatedProds = [...products];
       let newStockTxs = [...stockTransactions];
 
-      itemsPurchased.forEach((item) => {
+      aggregateItems(itemsPurchased).forEach((item) => {
         const prodIndex = updatedProds.findIndex((p) => p.id === item.productId);
         if (prodIndex >= 0) {
-          updatedProds[prodIndex].stock = Math.max(0, updatedProds[prodIndex].stock - item.quantity);
+          updatedProds[prodIndex] = { ...updatedProds[prodIndex], stock: updatedProds[prodIndex].stock - item.quantity };
           saveProductToFirestore(updatedProds[prodIndex], activeSalonId);
 
           const stTx: StockTransaction = {
-            id: 'st-' + Date.now() + Math.floor(Math.random() * 1000),
+            id: saleTxId(appointment.id, item.productId),
             productId: item.productId,
             productName: item.productName,
             type: 'sale',
             quantity: item.quantity,
             date: new Date().toISOString().replace('T', ' ').substring(0, 16),
-            note: `Venda atrelada ao agendamento ${appointment.id}`
+            note: `Venda atrelada ao agendamento ${appointment.id}`,
+            appointmentId: appointment.id
           };
           newStockTxs.unshift(stTx);
           saveStockTxToFirestore(stTx, activeSalonId);
@@ -1079,6 +1125,11 @@ export default function App() {
     items: { product: Product; qty: number }[],
     paymentMethod: PaymentMethod
   ) => {
+    const pdvShortages = findShortages(products, items.map((i) => ({ productId: i.product.id, productName: i.product.name, quantity: i.qty, unitPrice: i.product.sellingPrice })));
+    if (pdvShortages.length > 0) {
+      showToast(`Estoque insuficiente de ${pdvShortages[0].productName}: pediu ${pdvShortages[0].requested}, tem ${pdvShortages[0].available}. Não é permitido saldo negativo.`, 'error');
+      return;
+    }
     const totalSale = items.reduce((acc, curr) => acc + curr.product.sellingPrice * curr.qty, 0);
 
     // 1. Financial Income Entry
@@ -1105,7 +1156,7 @@ export default function App() {
         saveProductToFirestore(updatedProds[pIdx], activeSalonId);
 
         const stTx: StockTransaction = {
-          id: 'st-' + Date.now() + Math.floor(Math.random() * 1000),
+          id: 'st-pdv-' + Date.now() + '-' + i.product.id,
           productId: i.product.id,
           productName: i.product.name,
           type: 'sale',

@@ -22,6 +22,7 @@ import {
 import { Product, ProductCategory } from '../types';
 import { ProductCatalogDocument, ProductType } from '../lib/products/types';
 import { normalizeBarcode } from '../lib/products/barcode';
+import { findDuplicateProductByBarcode } from '../utils/productDuplicate';
 import { lookupProductByBarcode } from '../lib/products/lookup';
 import { fetchCatalogProductFromFirestore, saveCatalogProductToFirestore } from '../utils/firebaseSync';
 import { formatCurrency } from '../utils/storage';
@@ -37,6 +38,10 @@ interface ProductFormModalProps {
   }) => void;
   editingProduct?: Product | null;
   salonId?: string;
+  existingProducts?: Product[];
+  isEditingExisting?: boolean;
+  onEditExisting?: (product: Product) => void;
+  onAddStockToExisting?: (product: Product, quantity: number) => void;
 }
 
 export const ProductFormModal: React.FC<ProductFormModalProps> = ({
@@ -44,7 +49,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   onClose,
   onSaveProduct,
   editingProduct,
-  salonId = 'default'
+  salonId = 'default',
+  existingProducts = [],
+  isEditingExisting = false,
+  onEditExisting,
+  onAddStockToExisting
 }) => {
   // Barcode & Lookup State
   const [barcode, setBarcode] = useState<string>('');
@@ -72,6 +81,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [description, setDescription] = useState<string>('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [supplierName, setSupplierName] = useState<string>('');
+  const [duplicateProduct, setDuplicateProduct] = useState<Product | null>(null);
 
   // Calculations
   const numCost = typeof costPrice === 'number' ? costPrice : Number(costPrice) || 0;
@@ -102,6 +112,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // Initialize or reset when opening modal
   useEffect(() => {
     if (isOpen) {
+      setDuplicateProduct(null);
       lastLookedUpBarcodeRef.current = '';
       if (editingProduct) {
         setBarcode(editingProduct.sku || '');
@@ -353,6 +364,19 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     }
 
     const cleanBarcode = normalizeBarcode(barcode) || `PRD-${Date.now().toString().slice(-6)}`;
+
+    // EAN já cadastrado: nunca sobrescrever o produto existente
+    // (o id novo seria prod-{EAN}, igual ao dele, e o Firestore
+    // grava por id). Bloqueia e oferece editar ou somar estoque.
+    const duplicate = findDuplicateProductByBarcode(
+      existingProducts,
+      cleanBarcode,
+      isEditingExisting ? editingProduct?.id : null
+    );
+    if (duplicate) {
+      setDuplicateProduct(duplicate);
+      return;
+    }
     const finalProductId = editingProduct ? editingProduct.id : `prod-${cleanBarcode}`;
 
     const formattedProduct: Product = {
@@ -424,6 +448,41 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
           {/* Form Content */}
           <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
+            {duplicateProduct && (
+              <div className="bg-red-500/10 border border-red-500/40 rounded-2xl p-4 space-y-3" role="alert">
+                <p className="text-sm font-bold text-red-300 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  Já existe produto com esse código de barras
+                </p>
+                <p className="text-xs text-slate-300">
+                  “{duplicateProduct.name}” já está cadastrado com o código {duplicateProduct.sku || barcode}.
+                  Salvar como novo substituiria nome, preço e estoque dele, por isso o cadastro foi bloqueado.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onEditExisting?.(duplicateProduct)}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl text-xs"
+                  >
+                    Editar o existente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAddStockToExisting?.(duplicateProduct, stock === '' ? 0 : Math.max(0, Number(stock)))}
+                    className="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs border border-slate-600"
+                  >
+                    Somar ao estoque dele
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateProduct(null)}
+                    className="text-slate-300 font-bold px-3.5 py-2 rounded-xl text-xs border border-slate-700"
+                  >
+                    Voltar e corrigir o código
+                  </button>
+                </div>
+              </div>
+            )}
             {/* Barcode & Universal Search Box */}
             <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">

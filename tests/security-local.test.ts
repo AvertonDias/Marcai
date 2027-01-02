@@ -328,4 +328,17 @@ assert.ok(appTsx.includes('returnStockForAppointment(aptToDelete'), 'excluir age
 assert.ok(alreadyReturned({ id: 'apt-1', stockReturnedAt: '2027-01-02' } as any, []), 'devolução duplicaria');
 console.log('ok - vínculo de profissionais, estoque inicial e devolução única');
 
+// EAN duplicado não sobrescreve produto existente (02/01/2027).
+const { findDuplicateProductByBarcode } = await import('../src/utils/productDuplicate');
+const granado = { id: 'prod-7896512904621', name: 'Sabonete Granado', sku: '7896512904621' } as any;
+const legado = { id: 'prod-7890000000000', name: 'Legado', sku: 'OUTRO' } as any;
+assert.equal(findDuplicateProductByBarcode([granado], '7896512904621')?.name, 'Sabonete Granado');
+assert.equal(findDuplicateProductByBarcode([legado], '7890000000000')?.name, 'Legado', 'EAN só no id não achou');
+assert.equal(findDuplicateProductByBarcode([granado], '7896512904621', granado.id), null, 'editar o próprio mantendo EAN bloqueou');
+assert.equal(findDuplicateProductByBarcode([granado], '7891111111111'), null);
+const productModal = readFileSync(new URL('../src/components/ProductFormModal.tsx', import.meta.url), 'utf8');
+assert.ok(productModal.includes('Já existe produto com esse código de barras'), 'modal sem aviso de duplicado');
+assert.ok(appTsx.includes('findDuplicateProductByBarcode(products, prod.sku'), 'App sem trava de duplicado');
+console.log('ok - EAN duplicado bloqueia sem sobrescrever');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

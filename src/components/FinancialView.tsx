@@ -945,7 +945,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                     </tr>
                   ) : (
                     teamPerformanceList.map(({ pro, appointmentsCount, servicesRevenue, productsRevenue, totalCommission, netForSalon }) => (
-                      <tr key={pro.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={pro.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                         <td className="p-3 font-bold text-slate-900 flex items-center gap-2.5">
                           <img
                             src={pro.avatar}
@@ -1105,7 +1105,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                           const commVal = apt.commissionAmount !== undefined ? apt.commissionAmount : (apt.price * activePro.commissionRate) / 100;
 
                           return (
-                            <tr key={apt.id} className="hover:bg-slate-50/80 transition-colors">
+                            <tr key={apt.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                               <td className="p-3 font-semibold text-slate-900 whitespace-nowrap">
                                 {formatDateBR(apt.date)} às {apt.time}
                               </td>
@@ -1279,7 +1279,7 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                       const isIncome = r.type === 'income';
 
                       return (
-                        <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                        <tr key={r.id} className="hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                           <td className="p-4 font-semibold text-slate-900">{formatDateBR(r.date)}</td>
                           <td className="p-4">
                             <span

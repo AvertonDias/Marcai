@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     },
     {
       id: 'inventory',
-      label: 'Estoque & PDV',
+      label: 'Estoque e Vendas',
       icon: <ShoppingBag className="w-5 h-5" />,
       category: 'vendas'
     },

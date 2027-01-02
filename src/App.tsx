@@ -1167,7 +1167,7 @@ export default function App() {
     showToast(`Movimentação de estoque (${typeLabel}) realizada! Saldo atualizado: ${nextStock}`, 'success');
   };
 
-  // Direct Product Sale (PDV)
+  // Direct Product Sale
   const handleDirectSale = (
     clientName: string,
     items: { product: Product; qty: number }[],
@@ -1185,7 +1185,7 @@ export default function App() {
       id: 'fin-pdv-' + Date.now(),
       type: 'income',
       category: 'venda_produtos',
-      description: `Venda Direta PDV (${items.map((i) => `${i.qty}x ${i.product.name}`).join(', ')}) - ${clientName}`,
+      description: `Venda Direta (${items.map((i) => `${i.qty}x ${i.product.name}`).join(', ')}) - ${clientName}`,
       amount: totalSale,
       date: TODAY_STR,
       paymentMethod
@@ -1210,7 +1210,7 @@ export default function App() {
           type: 'sale',
           quantity: i.qty,
           date: new Date().toISOString().replace('T', ' ').substring(0, 16),
-          note: `Venda Direta PDV para ${clientName}`
+          note: `Venda Direta para ${clientName}`
         };
         newTxList.unshift(stTx);
         saveStockTxToFirestore(stTx, activeSalonId);

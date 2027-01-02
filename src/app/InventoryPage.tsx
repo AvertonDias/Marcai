@@ -18,6 +18,8 @@ interface InventoryPageProps {
     qty: number,
     note?: string
   ) => void;
+  autoOpenSale?: boolean;
+  onAutoOpenSaleConsumed?: () => void;
   onDirectSale?: (
     clientName: string,
     items: { product: Product; qty: number }[],
@@ -36,6 +38,8 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
   onDeleteProduct,
   onStockTransaction,
   onStockMovement,
+  autoOpenSale,
+  onAutoOpenSaleConsumed,
   onDirectSale
 }) => {
   const handleStockMovement = (
@@ -80,6 +84,8 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
       onDeleteProduct={onDeleteProduct}
       onStockMovement={handleStockMovement}
       onDirectSale={onDirectSale || (() => {})}
+      autoOpenSale={autoOpenSale}
+      onAutoOpenSaleConsumed={onAutoOpenSaleConsumed}
     />
   );
 };

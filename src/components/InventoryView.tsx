@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { sanitizeProductImageUrl } from '../lib/products/productImage';
 import {
   ShoppingBag,
@@ -63,6 +63,8 @@ interface InventoryViewProps {
     qty: number,
     note?: string
   ) => void;
+  autoOpenSale?: boolean;
+  onAutoOpenSaleConsumed?: () => void;
   onDirectSale: (
     clientName: string,
     items: { product: Product; qty: number }[],
@@ -80,6 +82,8 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   onUpdateProduct,
   onDeleteProduct,
   onStockMovement,
+  autoOpenSale,
+  onAutoOpenSaleConsumed,
   onDirectSale
 }) => {
   // Search & Filter State
@@ -107,6 +111,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [posScanMessage, setPosScanMessage] = useState<{ text: string; type: 'success' | 'warning' } | null>(null);
   const [posSaleError, setPosSaleError] = useState<string | null>(null);
   const [saleReceipt, setSaleReceipt] = useState<SaleReceipt | null>(null);
+
+  // Venda Rápida da tela inicial: abre direto a janela de venda (carrinho limpo)
+  useEffect(() => {
+    if (!autoOpenSale) return;
+    setPosCart([]);
+    setPosSaleError(null);
+    setPosScanMessage(null);
+    setIsPosModalOpen(true);
+    onAutoOpenSaleConsumed?.();
+  }, [autoOpenSale, onAutoOpenSaleConsumed]);
 
   // Open fresh product form
   const handleOpenNewProduct = () => {

@@ -293,6 +293,7 @@ export default function App() {
   );
 
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [autoOpenSale, setAutoOpenSale] = useState<boolean>(false);
   const [preSelectedProId, setPreSelectedProId] = useState<string | undefined>(undefined);
   const [showClearDemoConfirm, setShowClearDemoConfirm] = useState<boolean>(false);
   const [appointmentIdToDelete, setAppointmentIdToDelete] = useState<string | null>(null);
@@ -1696,7 +1697,7 @@ export default function App() {
                   onNavigateTab={setCurrentTab}
                   onUpdateAppointment={handleUpdateAppointment}
                   onOpenNewAppointment={() => setCurrentTab('agenda')}
-                  onOpenQuickSale={() => setCurrentTab('inventory')}
+                  onOpenQuickSale={() => { setAutoOpenSale(true); setCurrentTab('inventory'); }}
                 />
               )}
 
@@ -1755,6 +1756,8 @@ export default function App() {
                   onDeleteProduct={handleDeleteProduct}
                   onStockMovement={handleStockMovement}
                   onDirectSale={handleDirectSale}
+                  autoOpenSale={autoOpenSale}
+                  onAutoOpenSaleConsumed={() => setAutoOpenSale(false)}
                 />
               )}
 

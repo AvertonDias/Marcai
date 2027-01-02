@@ -262,8 +262,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }}
                       className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-xs transition-all cursor-pointer group ${
                         isActive
-                          ? 'text-amber-300 font-bold'
-                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/60'
+                          ? 'text-amber-700 dark:text-amber-300 font-bold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900/60'
                       }`}
                       title={isCollapsed ? item.label : undefined}
                     >
@@ -276,7 +276,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         />
                       )}
 
-                      <span className={`relative z-10 transition-transform group-hover:scale-110 ${isActive ? 'text-amber-400' : 'text-slate-400 group-hover:text-amber-400'}`}>
+                      <span className={`relative z-10 transition-transform group-hover:scale-110 ${isActive ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400 group-hover:text-amber-600 dark:group-hover:text-amber-400'}`}>
                         {item.icon}
                       </span>
 
@@ -287,7 +287,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       )}
 
                       {!isCollapsed && item.badge && (
-                        <span className="relative z-10 text-[9px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded-md">
+                        <span className="relative z-10 text-[9px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-400/40 dark:border-amber-400/30 px-1.5 py-0.5 rounded-md">
                           {item.badge}
                         </span>
                       )}
@@ -310,7 +310,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl font-bold transition-all ${
                     viewMode === 'admin'
                       ? 'bg-amber-500 text-slate-950 shadow-md'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   <Settings className="w-3.5 h-3.5" />
@@ -322,7 +322,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl font-bold transition-all ${
                     viewMode === 'professional'
                       ? 'bg-purple-600 text-white shadow-md'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5 text-purple-300" />
@@ -334,7 +334,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl font-bold transition-all ${
                     viewMode === 'public'
                       ? 'bg-emerald-500 text-slate-950 shadow-md'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   <Globe className="w-3.5 h-3.5 text-emerald-400" />
@@ -346,14 +346,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex flex-col items-center gap-2">
               <button
                 onClick={() => setViewMode('admin')}
-                className={`p-2 rounded-xl transition-all ${viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:bg-slate-900'}`}
+                className={`p-2 rounded-xl transition-all ${viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900'}`}
                 title="Painel Admin"
               >
                 <Settings className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setViewMode('public')}
-                className={`p-2 rounded-xl transition-all ${viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:bg-slate-900'}`}
+                className={`p-2 rounded-xl transition-all ${viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900'}`}
                 title="Página Pública"
               >
                 <Globe className="w-4 h-4" />
@@ -454,7 +454,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onOpenSettings}
                 title="Configurações do Salão"
-                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all border border-slate-800 hover:border-slate-700 cursor-pointer"
+                className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
               >
                 <Settings className="w-4 h-4" />
               </button>
@@ -464,7 +464,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={onResetDemo}
                 title="Restaurar Dados de Exemplo"
-                className="hidden md:flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-400 hover:text-amber-300 hover:bg-slate-800 rounded-xl border border-slate-800 transition-colors cursor-pointer"
+                className="hidden md:flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset Demo</span>
@@ -481,13 +481,13 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       {viewMode === 'admin' && (
-        <nav className="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 dark:bg-slate-950/95 border-t border-slate-800/80 backdrop-blur-lg lg:hidden flex justify-around items-center px-1 py-1.5 shadow-2xl safe-area-bottom">
+        <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-950/95 border-t border-slate-200 dark:border-slate-800/80 backdrop-blur-lg lg:hidden flex justify-around items-center px-1 py-1.5 shadow-2xl safe-area-bottom">
           <button
             onClick={() => handleTabSelect('dashboard')}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
               currentTab === 'dashboard'
-                ? 'text-amber-400 font-bold scale-105'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-amber-600 dark:text-amber-400 font-bold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <LayoutDashboard className="w-5 h-5 mb-0.5" />
@@ -498,8 +498,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => handleTabSelect('agenda')}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
               currentTab === 'agenda'
-                ? 'text-amber-400 font-bold scale-105'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-amber-600 dark:text-amber-400 font-bold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Calendar className="w-5 h-5 mb-0.5" />
@@ -510,8 +510,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => handleTabSelect('inventory')}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
               currentTab === 'inventory'
-                ? 'text-amber-400 font-bold scale-105'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-amber-600 dark:text-amber-400 font-bold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <ShoppingBag className="w-5 h-5 mb-0.5" />
@@ -522,8 +522,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => handleTabSelect('financial')}
             className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
               currentTab === 'financial'
-                ? 'text-amber-400 font-bold scale-105'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'text-amber-600 dark:text-amber-400 font-bold scale-105'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <TrendingUp className="w-5 h-5 mb-0.5" />
@@ -532,7 +532,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={() => setIsMobileOpen(true)}
-            className="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-400 hover:text-slate-200 transition-all"
+            className="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-all"
           >
             <Menu className="w-5 h-5 mb-0.5" />
             <span className="text-[10px]">Menu</span>
@@ -560,10 +560,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="absolute top-0 left-0 bottom-0 w-80 max-w-[85vw] bg-slate-950 border-r border-slate-800 text-white flex flex-col shadow-2xl z-10"
+              className="absolute top-0 left-0 bottom-0 w-80 max-w-[85vw] bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white flex flex-col shadow-2xl z-10"
             >
               {/* Header */}
-              <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+              <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-slate-950 font-bold overflow-hidden">
                     {salonConfig?.logoUrl ? (
@@ -573,27 +573,27 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </div>
                   <div>
-                    <h3 className="font-extrabold text-sm text-white">{salonConfig?.name || 'Marcaí'}</h3>
-                    <p className="text-[10px] text-amber-400">{salonConfig?.slogan}</p>
+                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">{salonConfig?.name || 'Marcaí'}</h3>
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400">{salonConfig?.slogan}</p>
                   </div>
                 </div>
 
                 <button
                   onClick={() => setIsMobileOpen(false)}
-                  className="p-2 text-slate-400 hover:text-white bg-slate-900 rounded-xl border border-slate-800"
+                  className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               {/* Mode Selector Mobile */}
-              <div className="p-3 bg-slate-900 border-b border-slate-800 space-y-1.5">
+              <div className="p-3 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 space-y-1.5">
                 <p className="text-[10px] font-bold uppercase text-slate-500 px-1">Modo de Visualização</p>
                 <div className="grid grid-cols-1 gap-1 text-xs">
                   <button
                     onClick={() => { setViewMode('admin'); setIsMobileOpen(false); }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold ${
-                      viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300'
+                      viewMode === 'admin' ? 'bg-amber-500 text-slate-950' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent'
                     }`}
                   >
                     <Settings className="w-4 h-4" />
@@ -602,7 +602,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     onClick={() => { setViewMode('professional'); setIsMobileOpen(false); }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold ${
-                      viewMode === 'professional' ? 'bg-purple-600 text-white' : 'bg-slate-900 text-slate-300'
+                      viewMode === 'professional' ? 'bg-purple-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent'
                     }`}
                   >
                     <Users className="w-4 h-4" />
@@ -611,7 +611,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     onClick={() => { setViewMode('public'); setIsMobileOpen(false); }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-xl font-bold ${
-                      viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-300'
+                      viewMode === 'public' ? 'bg-emerald-500 text-slate-950' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-transparent'
                     }`}
                   >
                     <Globe className="w-4 h-4" />
@@ -641,7 +641,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all ${
                               isActive
                                 ? 'bg-amber-500 text-slate-950 shadow-md'
-                                : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
                             <div className="flex items-center gap-2.5">
@@ -650,7 +650,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             </div>
                             {item.badge && (
                               <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black ${
-                                isActive ? 'bg-slate-950 text-amber-300' : 'bg-amber-400/20 text-amber-300'
+                                isActive ? 'bg-slate-950 text-amber-300' : 'bg-amber-400/20 text-amber-700 dark:text-amber-300'
                               }`}>
                                 {item.badge}
                               </span>
@@ -664,9 +664,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
 
               {/* Mobile Drawer Footer */}
-              <div className="p-4 border-t border-slate-800 space-y-2.5">
+              <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
                 <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold text-slate-400">Aparência</span>
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Aparência</span>
                   <ThemeToggle showLabel />
                 </div>
                 <button

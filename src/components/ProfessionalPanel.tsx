@@ -1137,12 +1137,12 @@ export const ProfessionalPanel: React.FC<ProfessionalPanelProps> = ({
               </span>
             </div>
 
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm bg-gradient-to-br from-slate-900 to-slate-800 text-white">
-              <span className="text-[10px] text-slate-300 font-bold uppercase tracking-wider block">Minha Comissão Real</span>
-              <span className="text-2xl font-black text-emerald-400 mt-1 block">
+            <div className="rounded-2xl p-5 border border-amber-200/80 dark:border-slate-200/80 shadow-sm bg-gradient-to-br from-amber-50 to-white dark:from-slate-900 dark:to-slate-800 text-slate-900 dark:text-white">
+              <span className="text-[10px] text-slate-500 dark:text-slate-300 font-bold uppercase tracking-wider block">Minha Comissão Real</span>
+              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
                 {formatCurrency(commissionsStats.totalCommissions)}
               </span>
-              <span className="text-[10px] text-slate-400 block mt-1">
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1">
                 Sua parcela de repasse de {currentPro.commissionRate}%
               </span>
             </div>

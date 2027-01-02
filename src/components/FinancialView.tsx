@@ -802,17 +802,17 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
             </div>
 
             {/* Card 3: Net Profit */}
-            <div className="bg-slate-950 text-white rounded-3xl p-5 border border-slate-800 shadow-sm">
-              <div className="flex items-center justify-between text-slate-300 mb-2">
+            <div className="bg-amber-50 dark:bg-slate-950 text-slate-900 dark:text-white rounded-3xl p-5 border border-amber-200/80 dark:border-slate-800 shadow-sm">
+              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300 mb-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider">Lucro Líquido</span>
-                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                   <DollarSign className="w-4 h-4" />
                 </div>
               </div>
-              <div className={`text-xl font-black ${netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              <div className={`text-xl font-black ${netProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                 {formatCurrency(netProfit)}
               </div>
-              <p className="text-[10px] text-slate-400 mt-1">
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
                 Sobra real do salão
               </p>
             </div>
@@ -1054,14 +1054,14 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                   <p className="text-[10px] text-slate-400 mt-0.5">Vendidos nos atendimentos</p>
                 </div>
 
-                <div className="bg-slate-950 text-white rounded-3xl p-5 border border-slate-800 shadow-sm">
-                  <span className="text-[10px] font-extrabold uppercase text-amber-400 tracking-wider block">
+                <div className="bg-amber-50 dark:bg-slate-950 text-slate-900 dark:text-white rounded-3xl p-5 border border-amber-200/80 dark:border-slate-800 shadow-sm">
+                  <span className="text-[10px] font-extrabold uppercase text-amber-700 dark:text-amber-400 tracking-wider block">
                     Comissão Total a Receber
                   </span>
-                  <div className="text-2xl font-black text-amber-400 mt-1">
+                  <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
                     {formatCurrency(activeProStats.commissionTotal)}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Taxa de repasse: {activePro.commissionRate}%</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Taxa de repasse: {activePro.commissionRate}%</p>
                 </div>
               </div>
 

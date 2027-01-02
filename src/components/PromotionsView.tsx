@@ -422,20 +422,20 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   return (
     <div className="space-y-6 pb-12">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+      <div className="bg-gradient-to-r from-amber-50 via-white to-amber-100 dark:from-slate-900 dark:via-slate-800 dark:to-amber-950 text-slate-900 dark:text-white rounded-3xl border border-amber-200/80 dark:border-transparent p-6 sm:p-8 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 -mr-12 -mt-12 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className="bg-amber-400/20 text-amber-300 text-xs font-bold px-3 py-1 rounded-full border border-amber-400/30 flex items-center gap-1.5">
-                <Gift className="w-3.5 h-3.5 text-amber-400" />
+              <span className="bg-amber-400/20 text-amber-700 dark:text-amber-300 text-xs font-bold px-3 py-1 rounded-full border border-amber-400/30 flex items-center gap-1.5">
+                <Gift className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 Aumente Suas Vendas & Fidelize Clientes
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
               Promoções, Cupons & Programa de Fidelidade
             </h2>
-            <p className="text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
+            <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
               Crie cupons de desconto, cartão de fidelidade digital, desconto para horários de pouco movimento (Happy Hour), ofertas de aniversariante e bônus de indicação.
             </p>
           </div>
@@ -450,20 +450,20 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         </div>
 
         {/* Quick Metrics Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-slate-700/60">
-          <div className="bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-slate-700/50">
-            <p className="text-[11px] font-medium text-slate-400">Promoções Ativas</p>
-            <p className="text-xl sm:text-2xl font-black text-amber-400 mt-0.5">{activeCount}</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-amber-200/80 dark:border-slate-700/60">
+          <div className="bg-white/70 dark:bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-amber-200/80 dark:border-slate-700/50">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Promoções Ativas</p>
+            <p className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{activeCount}</p>
           </div>
 
-          <div className="bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-slate-700/50">
-            <p className="text-[11px] font-medium text-slate-400">Total de Usos / Cupons</p>
-            <p className="text-xl sm:text-2xl font-black text-emerald-400 mt-0.5">{totalRedemptions}</p>
+          <div className="bg-white/70 dark:bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-amber-200/80 dark:border-slate-700/50">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total de Usos / Cupons</p>
+            <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{totalRedemptions}</p>
           </div>
 
-          <div className="bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-slate-700/50">
-            <p className="text-[11px] font-medium text-slate-400">Programa Fidelidade</p>
-            <p className="text-sm font-bold text-purple-300 mt-1 flex items-center gap-1">
+          <div className="bg-white/70 dark:bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-amber-200/80 dark:border-slate-700/50">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Programa Fidelidade</p>
+            <p className="text-sm font-bold text-purple-700 dark:text-purple-300 mt-1 flex items-center gap-1">
               {loyaltyPromotion ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-purple-400" />
@@ -475,9 +475,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </p>
           </div>
 
-          <div className="bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-slate-700/50">
-            <p className="text-[11px] font-medium text-slate-400">Modalidade Desconto</p>
-            <p className="text-xs font-bold text-sky-300 mt-1">
+          <div className="bg-white/70 dark:bg-slate-950/40 backdrop-blur-md p-3.5 rounded-2xl border border-amber-200/80 dark:border-slate-700/50">
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Modalidade Desconto</p>
+            <p className="text-xs font-bold text-sky-700 dark:text-sky-300 mt-1">
               Cupons, Happy Hour, Combo & Indique
             </p>
           </div>
@@ -485,19 +485,19 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       </div>
 
       {/* Cartão Fidelidade Digital - Interactive Showcase Card */}
-      <div className="bg-gradient-to-br from-purple-900 via-slate-900 to-slate-950 text-white rounded-3xl p-6 sm:p-8 border border-purple-500/30 shadow-xl relative overflow-hidden">
+      <div className="bg-gradient-to-br from-purple-50 via-white to-purple-100 dark:from-purple-900 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-white rounded-3xl p-6 sm:p-8 border border-purple-200 dark:border-purple-500/30 shadow-xl relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 max-w-xl">
             <div className="flex items-center gap-2">
-              <span className="bg-purple-500/20 text-purple-300 border border-purple-400/30 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5">
-                <Award className="w-4 h-4 text-purple-400" />
+              <span className="bg-purple-500/15 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-400/40 dark:border-purple-400/30 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5">
+                <Award className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                 Cartão Fidelidade Digital do Cliente
               </span>
             </div>
-            <h3 className="text-xl sm:text-2xl font-black text-white">
+            <h3 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
               {loyaltyPromotion ? loyaltyPromotion.title : 'Ative o Cartão Fidelidade no Seu Salão'}
             </h3>
-            <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
+            <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm leading-relaxed">
               {loyaltyPromotion
                 ? loyaltyPromotion.description
                 : 'A cada agendamento concluído, o cliente acumula 1 selo/carimbo automático. Ao completar a meta, ganha o presente configurado!'}
@@ -525,13 +525,13 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           </div>
 
           {/* Interactive Visual Stamp Card Preview */}
-          <div className="bg-slate-950/80 border border-purple-500/40 p-5 rounded-2xl w-full max-w-md shadow-2xl space-y-4 shrink-0">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="bg-white/80 dark:bg-slate-950/80 border border-purple-200 dark:border-purple-500/40 p-5 rounded-2xl w-full max-w-md shadow-2xl space-y-4 shrink-0">
+            <div className="flex items-center justify-between border-b border-purple-100 dark:border-slate-800 pb-3">
               <div>
-                <p className="text-[10px] uppercase font-bold tracking-widest text-purple-400">Cartão de Selos VIP</p>
-                <p className="text-xs font-bold text-white">Acumule e Ganhe Prêmios</p>
+                <p className="text-[10px] uppercase font-bold tracking-widest text-purple-600 dark:text-purple-400">Cartão de Selos VIP</p>
+                <p className="text-xs font-bold text-slate-900 dark:text-white">Acumule e Ganhe Prêmios</p>
               </div>
-              <span className="text-xs font-black bg-purple-500/20 text-purple-300 px-2.5 py-1 rounded-lg border border-purple-500/30">
+              <span className="text-xs font-black bg-purple-500/15 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-lg border border-purple-500/30">
                 10 Selos = Próximo Grátis
               </span>
             </div>
@@ -546,7 +546,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     className={`aspect-square rounded-xl border flex flex-col items-center justify-center relative transition-all ${
                       isStamped
                         ? 'bg-gradient-to-tr from-purple-600 to-indigo-500 border-purple-400 text-white shadow-md scale-102'
-                        : 'bg-slate-900 border-slate-800 text-slate-600'
+                        : 'bg-purple-50 dark:bg-slate-900 border-purple-100 dark:border-slate-800 text-slate-400 dark:text-slate-600'
                     }`}
                   >
                     {stampNum === 10 ? (
@@ -561,8 +561,8 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               })}
             </div>
 
-            <div className="bg-purple-950/50 border border-purple-500/30 p-2.5 rounded-xl text-center">
-              <p className="text-[11px] text-purple-200">
+            <div className="bg-purple-100/70 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-500/30 p-2.5 rounded-xl text-center">
+              <p className="text-[11px] text-purple-800 dark:text-purple-200">
                 🎁 Prêmio Atual: <strong>{loyaltyPromotion?.loyaltyRewardDescription || '1 Serviço Grátis a cada 10 visitas'}</strong>
               </p>
             </div>
@@ -718,10 +718,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
                   {/* Code Display or Discount Badge */}
                   {promo.code && (
-                    <div className="bg-slate-900 text-white rounded-xl p-3 flex items-center justify-between gap-2 shadow-inner">
+                    <div className="bg-amber-50 dark:bg-slate-900 text-slate-900 dark:text-white border border-amber-200/80 dark:border-transparent rounded-xl p-3 flex items-center justify-between gap-2 shadow-inner">
                       <div>
-                        <p className="text-[9px] uppercase font-bold text-amber-400 tracking-wider">Código do Cupom</p>
-                        <p className="text-sm font-mono font-black tracking-wider text-white">{promo.code}</p>
+                        <p className="text-[9px] uppercase font-bold text-amber-700 dark:text-amber-400 tracking-wider">Código do Cupom</p>
+                        <p className="text-sm font-mono font-black tracking-wider text-slate-900 dark:text-white">{promo.code}</p>
                       </div>
                       <button
                         onClick={() => handleCopyCode(promo.code!)}

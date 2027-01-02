@@ -242,26 +242,26 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner & Fast Actions */}
-      <div className="bg-slate-900 text-white rounded-3xl p-6 border border-slate-800 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div className="bg-gradient-to-r from-amber-50 via-white to-amber-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 text-slate-900 dark:text-white rounded-3xl p-6 border border-amber-200/80 dark:border-slate-800 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <span className="bg-amber-500/20 text-amber-300 font-bold text-[10px] px-3 py-1 rounded-full border border-amber-500/30 flex items-center gap-1.5">
+            <span className="bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold text-[10px] px-3 py-1 rounded-full border border-amber-500/30 flex items-center gap-1.5">
               <Boxes className="w-3.5 h-3.5" />
               Gestão de Estoque & Catálogo Global
             </span>
             {lowStockCount > 0 && (
-              <span className="bg-rose-500/20 text-rose-300 font-bold text-[10px] px-3 py-1 rounded-full border border-rose-500/30 flex items-center gap-1">
+              <span className="bg-rose-500/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-[10px] px-3 py-1 rounded-full border border-rose-500/30 flex items-center gap-1">
                 <AlertTriangle className="w-3.5 h-3.5" />
                 {lowStockCount} {lowStockCount === 1 ? 'item baixo' : 'itens baixos'}
               </span>
             )}
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
-            <ShoppingBag className="w-6 h-6 text-amber-400" />
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+            <ShoppingBag className="w-6 h-6 text-amber-600 dark:text-amber-400" />
             Produtos, Código de Barras & Estoque
           </h2>
-          <p className="text-xs text-slate-400 max-w-xl leading-relaxed">
+          <p className="text-xs text-slate-600 dark:text-slate-400 max-w-xl leading-relaxed">
             Cadastre cosméticos e produtos instantaneamente escaneando o código de barras com a câmera, com busca automática em catálogo global e controle atômico de movimentações.
           </p>
         </div>
@@ -278,9 +278,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
           <button
             onClick={handleOpenNewProduct}
-            className="bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-4 py-3 rounded-2xl border border-slate-700 shadow-md transition-all active:scale-95 flex items-center gap-2"
+            className="bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-slate-700 text-slate-800 dark:text-white font-bold text-xs px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-md transition-all active:scale-95 flex items-center gap-2"
           >
-            <PlusCircle className="w-4 h-4 text-amber-400" />
+            <PlusCircle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             <span>+ Novo Produto</span>
           </button>
 
@@ -761,10 +761,10 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     />
                   )}
 
-                  <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
+                  <div className="bg-amber-50 dark:bg-slate-900 text-slate-900 dark:text-white border border-amber-200/80 dark:border-transparent p-4 rounded-2xl flex items-center justify-between">
                     <div>
-                      <span className="text-xs text-slate-400 block">Total a Pagar</span>
-                      <span className="text-xl font-extrabold text-amber-400">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 block">Total a Pagar</span>
+                      <span className="text-xl font-extrabold text-amber-600 dark:text-amber-400">
                         {formatCurrency(total)}
                       </span>
                     </div>

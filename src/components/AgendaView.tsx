@@ -1740,10 +1740,10 @@ ${gCalUrl}`;
                     />
                   )}
 
-                  <div className="bg-slate-900 text-white p-4 rounded-2xl flex items-center justify-between">
+                  <div className="bg-amber-50 dark:bg-slate-900 text-slate-900 dark:text-white border border-amber-200/80 dark:border-transparent p-4 rounded-2xl flex items-center justify-between">
                     <div>
-                      <span className="text-xs text-slate-400 block">Total a Cobrar</span>
-                      <span className="text-xl font-extrabold text-amber-400">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 block">Total a Cobrar</span>
+                      <span className="text-xl font-extrabold text-amber-600 dark:text-amber-400">
                         {formatCurrency(grandTotal)}
                       </span>
                     </div>

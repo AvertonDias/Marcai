@@ -345,9 +345,12 @@ console.log('ok - EAN duplicado bloqueia sem sobrescrever');
 // Busca EAN em cadeia: bases brasileiras opcionais normalizam e a
 // UPCitemdb (cota grátis) só entra se as bases abertas não acharem.
 const { parseSi5Product, parseCosmosProduct } = await import('../src/lib/products/providers/brazilianCatalogs');
-const si5 = parseSi5Product({ nome: 'Pomada Teste 100g', marca: 'Marca Teste', foto: 'https://exemplo.invalid/f.webp' }, '7890000000000');
-assert.equal(si5?.brand, 'Marca Teste'); assert.equal(si5?.source, 'si5_global');
+// Formato REAL da SI5: produto=nome (string), marca/categoria strings, imagem_url.
+const si5 = parseSi5Product({ codbar: '7890000000000', produto: 'Pomada Teste 100g', marca: 'MARCA TESTE', categoria: 'COSMETICOS', imagem_url: 'https://exemplo.invalid/f.webp' }, '7890000000000');
+assert.equal(si5?.name?.includes('Pomada'), true); assert.equal(si5?.brand, 'MARCA TESTE'); assert.equal(si5?.source, 'si5_global');
 assert.ok(si5?.imageUrl?.includes('f.webp'));
+const rotaBr = readFileSync(new URL('../api/products/lookup-br.ts', import.meta.url), 'utf8');
+assert.ok(!rotaBr.includes("from '../../src/"), 'rota lookup-br importando de src quebra na Vercel (ESM sem extensao)');
 const cosmos = parseCosmosProduct({ description: 'SABONETE TESTE 90G', brand: { name: 'TESTE' }, thumbnail: 'https://exemplo.invalid/t.jpg', net_weight: 90 }, '7890000000000');
 assert.equal(cosmos?.brand, 'TESTE'); assert.equal(cosmos?.size, 90);
 assert.equal(parseSi5Product({}, '7890000000000'), null);

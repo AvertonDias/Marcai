@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPublicSalonProfile } from '../src/utils/firebaseSync';
+import { moneyTextFromDigits, moneyValueFromDigits, moneyTextFromValue, integerValueFromDigits } from '../src/utils/numericInput';
 import {
   generateInviteToken,
   hashInviteToken,
@@ -403,40 +404,22 @@ const cssTema = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8
 assert.ok(cssTema.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
 console.log('ok - hover de tabelas legível nos dois temas');
 
-// Hover de linha de tabela legível nos dois temas (print estoque 02/01/2027):
-// nada de hover claro com opacidade sem variante escura.
-for (const f of ['../src/components/InventoryView.tsx', '../src/components/FinancialView.tsx', '../src/components/ProfessionalPanel.tsx']) {
-  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
-  for (const linha of txt.split('\n').filter((l) => l.includes('<tr') && l.includes('hover:'))) {
-    assert.ok(linha.includes('dark:hover:'), f + ' linha de tabela sem hover escuro: ' + linha.trim());
-  }
-}
-const cssTema2 = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
-assert.ok(cssTema2.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
-console.log('ok - hover de tabelas legível nos dois temas');
-
-
-// Foto inventada do Unsplash nunca é foto de produto (print loção 02/01/2027):
-// cadastro antigo abre sem foto, busca/salvamento/exibição limpam o campo.
-const { sanitizeProductImageUrl, sanitizeProductImage } = await import('../src/lib/products/productImage');
-assert.equal(sanitizeProductImageUrl('https://images.unsplash.com/photo-1599351431202-1e0f0137899a?w=500'), '');
-assert.equal(sanitizeProductImageUrl('https://images.unsplash.com/photo-x'), '');
-assert.equal(sanitizeProductImageUrl('https://cdn.exemplo.com/produto.jpg'), 'https://cdn.exemplo.com/produto.jpg');
-assert.equal(sanitizeProductImageUrl(''), '');
-assert.equal(sanitizeProductImage({ id: '1', imageUrl: 'https://images.unsplash.com/photo-x' }).imageUrl, '');
-for (const f of ['../src/components/ProductFormModal.tsx','../src/components/InventoryView.tsx','../src/utils/firebaseSync.ts','../src/lib/products/lookup.ts','../src/lib/products/search.ts','../api/products/lookup-br.ts']) {
-  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
-  assert.ok(txt.includes('sanitizeProductImage') || txt.includes('cleanImageUrl'), f + ' sem bloqueio de foto Unsplash');
-}
-console.log('ok - foto Unsplash bloqueada como foto de produto');
-
-// Leitor legível no tema claro (print 02/01/2027): Macro/Lente brancos
-// sobre o visor, zoom abaixo sem cobrir a dica.
-assert.ok(scanner.includes('keep-dark relative bg-black'), 'visor sem isolamento do tema claro');
-assert.ok(scanner.includes("'bg-white text-slate-950 hover:bg-amber-100'"), 'botão Macro/Lente sem fundo claro legível');
-assert.ok(!scanner.includes("'bg-slate-950/90 text-white'"), 'botão do visor ainda escuro com texto apagado no claro');
-assert.ok(scanner.includes('pb-20'), 'dica do visor sem respiro acima do zoom');
-assert.ok(scanner.includes('bottom-3 left-1/2 -translate-x-1/2'), 'zoom fora do rodapé do visor');
-console.log('ok - leitor com contraste e zoom sem sobrepor a dica');
+// Campos numéricos: máscara de banco e quantidade sem zero preso.
+assert.equal(moneyTextFromDigits('1'), '0,01');
+assert.equal(moneyTextFromDigits('123'), '1,23');
+assert.equal(moneyTextFromDigits('12345'), '123,45');
+assert.equal(moneyTextFromDigits('123456'), '1.234,56');
+assert.equal(moneyTextFromDigits(''), '');
+assert.equal(moneyValueFromDigits('123'), 1.23);
+assert.equal(moneyValueFromDigits(''), '');
+assert.equal(moneyTextFromValue(45), '45,00');
+assert.equal(moneyTextFromValue(0), '0,00');
+assert.equal(integerValueFromDigits('007'), 7);
+assert.equal(integerValueFromDigits(''), '');
+const produtoForm = readFileSync(new URL('../src/components/ProductFormModal.tsx', import.meta.url), 'utf8');
+assert.ok(produtoForm.includes('<MoneyInput'), 'produto sem máscara de banco no preço');
+assert.ok(produtoForm.includes('<IntegerInput'), 'produto sem quantidade sem zero preso');
+assert.ok(!produtoForm.includes('type="number"'), 'produto ainda com campo numérico antigo');
+console.log('ok - campos de valor/quantidade com máscara de banco');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

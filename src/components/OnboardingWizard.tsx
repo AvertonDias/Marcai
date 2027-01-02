@@ -16,6 +16,7 @@ import {
 import { SalonConfig, Professional, Service, ServiceCategory, DailySchedule } from '../types';
 import { formatPhone } from '../utils/phoneMask';
 import { RoleSelector } from './RoleSelector';
+import { MoneyInput, IntegerInput } from './NumericInputs';
 import { WorkScheduleSelector } from './WorkScheduleSelector';
 import { WorkTypeCommissionSelector } from './WorkTypeCommissionSelector';
 
@@ -475,12 +476,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">Preço (R$) *</label>
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder="0.00"
+                  <MoneyInput
+                    placeholder="0,00"
                     value={newSrvPrice}
-                    onChange={(e) => setNewSrvPrice(e.target.value ? Number(e.target.value) : '')}
+                    onChange={setNewSrvPrice}
                     className={`w-full bg-slate-900 border rounded-xl px-3 py-2 text-xs text-white focus:outline-none ${
                       touchedAddService && newSrvPrice === ''
                         ? 'border-rose-500 bg-rose-950/25 ring-1 ring-rose-500'
@@ -493,12 +492,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">Duração (Minutos) *</label>
-                  <input
-                    type="number"
+                  <IntegerInput
                     min={5}
                     placeholder="30"
                     value={newSrvDuration}
-                    onChange={(e) => setNewSrvDuration(e.target.value ? Number(e.target.value) : '')}
+                    onChange={setNewSrvDuration}
                     className={`w-full bg-slate-900 border rounded-xl px-3 py-2 text-xs text-white focus:outline-none ${
                       touchedAddService && newSrvDuration === ''
                         ? 'border-rose-500 bg-rose-950/25 ring-1 ring-rose-500'

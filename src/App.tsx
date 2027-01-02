@@ -1837,7 +1837,7 @@ export default function App() {
       {/* RESET/CLEAR DEMO DATA CONFIRMATION MODAL */}
       {showClearDemoConfirm && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center text-white my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center text-white my-auto max-h-[calc(100dvh-2rem)] flex flex-col overflow-y-auto">
             <div className="space-y-2">
               <div className="w-12 h-12 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto">
                 <AlertCircle className="w-6 h-6 text-amber-500 animate-pulse" />
@@ -1873,7 +1873,7 @@ export default function App() {
       {/* DELETE APPOINTMENT CONFIRMATION MODAL */}
       {appointmentIdToDelete && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[200] flex items-start sm:items-center justify-center p-2 sm:p-4 overflow-y-auto py-4 sm:py-8 my-auto">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center text-white my-auto max-h-[calc(100vh-2rem)] flex flex-col overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 text-center text-white my-auto max-h-[calc(100dvh-2rem)] flex flex-col overflow-y-auto">
             <div className="space-y-2">
               <div className="w-12 h-12 bg-rose-500/10 text-rose-500 rounded-full flex items-center justify-center mx-auto">
                 <AlertCircle className="w-6 h-6 text-rose-500 animate-pulse" />

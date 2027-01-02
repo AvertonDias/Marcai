@@ -260,7 +260,7 @@ export const SalonSettingsModal: React.FC<SalonSettingsModalProps> = ({
       }}
       className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 overflow-y-auto p-2 sm:p-4 flex items-start sm:items-center justify-center my-auto py-4 sm:py-8"
     >
-      <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100vh-2rem)] sm:max-h-[92vh] flex flex-col">
+      <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 border border-slate-200 my-auto max-h-[calc(100dvh-2rem)] sm:max-h-[92dvh] flex flex-col">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
           <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
             <Settings className="w-5 h-5 text-amber-500" />

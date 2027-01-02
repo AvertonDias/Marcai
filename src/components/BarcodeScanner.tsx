@@ -808,11 +808,18 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                 )}
 
                 {videoDevices.length > 1 && (
-                  <button type="button" onClick={handleToggleMacro}
-                    className={`h-9 px-2.5 rounded-xl flex items-center gap-1.5 border backdrop-blur-md text-xs font-bold shadow-lg ${macroOn ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-900/85 text-slate-200 border-slate-700'}`}
-                    title="Lente macro para código pequeno, bem de perto">
-                    <span>{macroOn ? 'Macro ✓' : 'Macro'}</span>
-                  </button>
+                  <div className="flex rounded-xl overflow-hidden border border-slate-600 shadow-lg" role="group" aria-label="Lente principal ou macro">
+                    <button type="button" onClick={() => { if (macroOn) handleToggleMacro(); }}
+                      className={`h-9 px-2.5 text-xs font-bold ${!macroOn ? 'bg-amber-400 text-slate-950' : 'bg-slate-950/90 text-white'}`}
+                      title="Câmera traseira principal">
+                      Principal
+                    </button>
+                    <button type="button" onClick={() => { if (!macroOn) handleToggleMacro(); }}
+                      className={`h-9 px-2.5 text-xs font-bold ${macroOn ? 'bg-amber-400 text-slate-950' : 'bg-slate-950/90 text-white'}`}
+                      title="Lente macro para código pequeno, bem de perto">
+                      Macro
+                    </button>
+                  </div>
                 )}
                 {/* Multiple Cameras / Lenses Menu Button */}
                 {videoDevices.length > 1 && (
@@ -820,7 +827,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                     <button
                       type="button"
                       onClick={() => setShowCameraMenu(!showCameraMenu)}
-                      className="h-9 px-2.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 text-slate-200 hover:text-white flex items-center gap-1.5 border border-slate-700 backdrop-blur-md transition-all text-xs font-semibold shadow-lg"
+                      className="h-9 px-2.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 text-white flex items-center gap-1.5 border border-slate-700 backdrop-blur-md transition-all text-xs font-semibold shadow-lg"
                       title="Escolher lente traseira (principal / macro)"
                     >
                       <SwitchCamera className="w-3.5 h-3.5 text-amber-400" />
@@ -829,7 +836,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
 
                     {/* Camera Selector Dropdown Menu */}
                     {showCameraMenu && (
-                      <div className="absolute right-0 top-11 w-64 bg-slate-900/95 border border-slate-700 rounded-2xl p-2 shadow-2xl backdrop-blur-xl z-50 animate-in fade-in zoom-in-95 duration-150">
+                      <div className="absolute right-0 top-11 w-52 bg-slate-950 border border-slate-600 rounded-2xl p-2 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
                         <div className="text-[11px] font-bold text-slate-400 px-2 py-1 flex items-center justify-between border-b border-slate-800 mb-1">
                           <span>Lentes traseiras</span>
                           <button
@@ -852,7 +859,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                                 className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition-colors ${
                                   isSelected
                                     ? 'bg-amber-500 text-slate-950 font-bold'
-                                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                                    : 'text-white hover:bg-slate-800'
                                 }`}
                               >
                                 <span className="truncate pr-2">{friendlyName}</span>
@@ -868,8 +875,8 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
               </div>
 
               {/* Floating Zoom Switcher Bottom-Left */}
-              {zoomAvailable && (
-                <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-slate-900/80 backdrop-blur-md p-1 rounded-xl border border-slate-700/80 z-20">
+              {zoomAvailable && !showCameraMenu && (
+                <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-600 z-20">
                   <ZoomIn className="w-3.5 h-3.5 text-slate-400 ml-1 mr-0.5" />
                   {[1, 1.5, 2, 3].map((z) => (
                     <button
@@ -879,7 +886,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({ onDetected, onCl
                       className={`text-[10px] px-2 py-0.5 rounded-lg font-bold transition-colors ${
                         Math.abs(currentZoom - z) < 0.2
                           ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-300 hover:bg-slate-800'
+                          : 'text-white hover:bg-slate-800'
                       }`}
                     >
                       {z}x

@@ -376,9 +376,31 @@ assert.ok(cameraLabel(cams[2], 1).includes('Macro'));
 const semRotulo = [{deviceId:'a',label:'camera2 0, facing back'},{deviceId:'b',label:'camera2 2, facing back'}] as any[];
 assert.equal(pickMacroCamera(semRotulo, 'a')?.deviceId, 'b', 'sem rótulo macro, botão não alterna de lente');
 const scanner = readFileSync(new URL('../src/components/BarcodeScanner.tsx', import.meta.url), 'utf8');
+const rotulosReais = [
+  { deviceId: 'f1', label: 'Câmera Frontal (camera 1, facing front)' },
+  { deviceId: 'f3', label: 'camera 3, facing front' },
+  { deviceId: 'cap', label: 'camera2 1', getCapabilities: () => ({ facingMode: ['user'] }) },
+  { deviceId: 'main2', label: 'camera2 0, facing back', getCapabilities: () => ({ facingMode: ['environment'] }) },
+  { deviceId: 'uw2', label: 'camera2 2, facing back' },
+] as any[];
+assert.deepEqual(filterRearCameras(rotulosReais).map((d:any)=>d.deviceId), ['main2','uw2'], 'frontal por rótulo real/capabilities ficou na lista');
+assert.equal(cameraLabel(rotulosReais[3], 0), 'Principal');
+assert.ok(!/🤳|📷/.test(cameraLabel(rotulosReais[4], 1)), 'rótulo de lente com emoji');
 assert.ok(scanner.includes('filterRearCameras'), 'scanner sem filtro de traseiras');
 assert.ok(scanner.includes('handleToggleMacro'), 'scanner sem botão macro');
 assert.ok(!scanner.includes('Câmera Frontal'), 'scanner ainda oferece frontal');
 console.log('ok - câmera sem selfie, com macro alternável');
+
+// Hover de linha de tabela legível nos dois temas (print estoque 02/01/2027):
+// nada de hover claro com opacidade sem variante escura.
+for (const f of ['../src/components/InventoryView.tsx', '../src/components/FinancialView.tsx', '../src/components/ProfessionalPanel.tsx']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  for (const linha of txt.split('\n').filter((l) => l.includes('<tr') && l.includes('hover:'))) {
+    assert.ok(linha.includes('dark:hover:'), f + ' linha de tabela sem hover escuro: ' + linha.trim());
+  }
+}
+const cssTema = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+assert.ok(cssTema.includes('.dark .hover\\:bg-slate-50\\/80:hover'), 'CSS sem tradução do hover com opacidade no escuro');
+console.log('ok - hover de tabelas legível nos dois temas');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

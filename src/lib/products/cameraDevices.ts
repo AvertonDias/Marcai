@@ -11,15 +11,28 @@
 export interface CameraDeviceLike {
   deviceId: string;
   label: string;
+  // Chrome/Android expõe facingMode nas capabilities do dispositivo.
+  facingMode?: string | string[];
+  getCapabilities?: () => { facingMode?: string | string[] } | undefined;
 }
 
-const FRONT_RE = /front|frontal|selfie|user|face\s?time/i;
+const FRONT_RE = /facing\s*front|front[\s-]?facing|front\s*camera|camera\s*front|frontal|selfie|face\s?time|\buser\b/i;
 const MACRO_RE = /macro|close[-\s]?up|super\s?macro/i;
 const ULTRAWIDE_RE = /ultra[-\s]?wide|ultrawide|grande[-\s]?angular|0[.,]5\s?x/i;
 const TELE_RE = /tele(photo)?|teleobjetiva|zoom/i;
 const MAIN_RE = /back|rear|traseira|environment|main|principal/i;
 
-export const isFrontCamera = (d: CameraDeviceLike): boolean => FRONT_RE.test(d.label || '');
+export const isFrontCamera = (d: CameraDeviceLike): boolean => {
+  if (FRONT_RE.test(d.label || '')) return true;
+  // Rótulos reais do aparelho do dono: "camera 1, facing front".
+  // Sem rótulo claro, capabilities decidem: user = selfie, environment = traseira.
+  try {
+    const modes = d.facingMode ?? d.getCapabilities?.()?.facingMode;
+    const list = Array.isArray(modes) ? modes : modes ? [modes] : [];
+    if (list.includes('user') && !list.includes('environment')) return true;
+  } catch { /* capabilities indisponíveis: vale o rótulo */ }
+  return false;
+};
 export const isMacroCamera = (d: CameraDeviceLike): boolean => MACRO_RE.test(d.label || '');
 export const isUltraWideCamera = (d: CameraDeviceLike): boolean => ULTRAWIDE_RE.test(d.label || '');
 
@@ -43,11 +56,11 @@ export function sortRearCameras<T extends CameraDeviceLike>(devices: T[]): T[] {
 }
 
 export function cameraLabel(d: CameraDeviceLike, index: number): string {
-  if (isMacroCamera(d)) return 'Macro (código pequeno, de perto)';
-  if (isUltraWideCamera(d)) return 'Ultra-wide (serve de macro de perto)';
-  if (TELE_RE.test(d.label || '')) return 'Teleobjetiva / Zoom';
-  if (MAIN_RE.test(d.label || '') || index === 0) return 'Traseira principal';
-  return d.label ? `Traseira — ${d.label}` : `Traseira ${index + 1}`;
+  if (isMacroCamera(d)) return 'Macro';
+  if (isUltraWideCamera(d)) return 'Ultra-wide';
+  if (TELE_RE.test(d.label || '')) return 'Teleobjetiva';
+  if (MAIN_RE.test(d.label || '') || index === 0) return 'Principal';
+  return `Traseira ${index + 1}`;
 }
 
 /**

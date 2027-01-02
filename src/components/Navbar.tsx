@@ -203,7 +203,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <Scissors className="w-5 h-5" />
+                <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover" />
               )}
             </motion.div>
 
@@ -387,7 +387,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 {salonConfig?.logoUrl ? (
                   <img src={salonConfig.logoUrl} alt={salonConfig?.name} className="w-full h-full object-cover" />
                 ) : (
-                  <Scissors className="w-4 h-4" />
+                  <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover" />
                 )}
               </div>
               <div className="leading-tight">
@@ -569,7 +569,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {salonConfig?.logoUrl ? (
                       <img src={salonConfig.logoUrl} alt={salonConfig?.name} className="w-full h-full object-cover" />
                     ) : (
-                      <Scissors className="w-5 h-5" />
+                      <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover" />
                     )}
                   </div>
                   <div>

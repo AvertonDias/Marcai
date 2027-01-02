@@ -136,3 +136,33 @@ textarea:disabled { opacity: .55; cursor: not-allowed; }
     min-width: 24px;
   }
 }
+
+/* ============================================================
+   Cartões escuros fixos no tema claro (varredura 02/01/2027)
+   Espelho da tradução acima: telas/modais escritos só para o
+   tema escuro (bg-slate-800/900/950 sólidos, texto branco)
+   ficavam pretos no tema claro. Aqui viram superfícies claras
+   com texto escuro. Overlays com transparência (bg-slate-950/70),
+   câmera (bg-black) e .keep-dark ficam como estão.
+   ============================================================ */
+html:not(.dark) .bg-slate-950:not(.keep-dark) { background-color: var(--color-slate-50); }
+html:not(.dark) .bg-slate-900:not(.keep-dark) { background-color: #fff; }
+html:not(.dark) .bg-slate-800:not(.keep-dark) { background-color: var(--color-slate-100); }
+html:not(.dark) .hover\:bg-slate-800:hover { background-color: var(--color-slate-200); }
+html:not(.dark) .hover\:bg-slate-700:hover { background-color: var(--color-slate-200); }
+html:not(.dark) .from-slate-950 { --tw-gradient-from: var(--color-slate-50); }
+html:not(.dark) .from-slate-900 { --tw-gradient-from: #fff; }
+html:not(.dark) .via-slate-900 { --tw-gradient-via: var(--color-slate-50); }
+html:not(.dark) .via-slate-800 { --tw-gradient-via: var(--color-slate-100); }
+html:not(.dark) .to-slate-950 { --tw-gradient-to: var(--color-slate-100); }
+html:not(.dark) .to-slate-900 { --tw-gradient-to: var(--color-slate-50); }
+html:not(.dark) .to-slate-800 { --tw-gradient-to: var(--color-slate-100); }
+
+/* Texto claro dentro dessas superfícies vira texto escuro legível */
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950, .from-slate-900, .from-slate-950):not(.keep-dark),
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950, .from-slate-900, .from-slate-950):not(.keep-dark) :is(.text-white, .text-slate-50, .text-slate-100) { color: var(--color-slate-900); }
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950, .from-slate-900, .from-slate-950):not(.keep-dark) :is(.text-slate-200, .text-slate-300) { color: var(--color-slate-700); }
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950, .from-slate-900, .from-slate-950):not(.keep-dark) .text-slate-400 { color: var(--color-slate-500); }
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950, .from-slate-900, .from-slate-950):not(.keep-dark) :is(.border-slate-700, .border-slate-800) { border-color: var(--color-slate-200); }
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950).border-slate-700,
+html:not(.dark) :is(.bg-slate-800, .bg-slate-900, .bg-slate-950).border-slate-800 { border-color: var(--color-slate-200); }

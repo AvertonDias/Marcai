@@ -1,6 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark';
+export type Theme = 'light' | 'dark';
+
+export const THEME_STORAGE_KEY = 'marcat_theme';
+
+/** Escolha salva no aparelho manda; sem escolha, segue o sistema. */
+export function resolveInitialTheme(saved: string | null, prefersDark: boolean): Theme {
+  if (saved === 'light' || saved === 'dark') return saved;
+  return prefersDark ? 'dark' : 'light';
+}
 
 interface ThemeContextType {
   theme: Theme;
@@ -13,10 +21,10 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = localStorage.getItem('marcat_theme');
-    if (saved === 'light' || saved === 'dark') return saved;
-    // Default to dark for premium salon feel if preferred, or check system
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return resolveInitialTheme(
+      localStorage.getItem(THEME_STORAGE_KEY),
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
   });
 
   const isDark = theme === 'dark';
@@ -30,7 +38,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       root.classList.remove('dark');
       root.style.colorScheme = 'light';
     }
-    localStorage.setItem('marcat_theme', theme);
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme, isDark]);
 
   const setTheme = (newTheme: Theme) => {

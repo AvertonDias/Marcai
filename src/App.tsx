@@ -27,6 +27,7 @@ import {
   formatDateBR
 } from './utils/storage';
 import { getThemePalette } from './utils/themeEngine';
+import { useTheme } from './context/ThemeContext';
 import { aggregateItems, findShortages, saleTxId, returnTxId, alreadyDeducted, alreadyReturned } from './utils/stockDeduction';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -277,21 +278,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSalonId]);
 
-  // Computed Theme Palette from SalonConfig Theme Engine
+  // Paleta: cor/preset vem do salao, mas claro/escuro e a escolha
+  // salva no aparelho (botao de tema). Antes o mode salvo na config
+  // do salao sobrescrevia a classe dark na abertura e o tema claro
+  // escolhido nao persistia ao fechar/abrir.
+  const { theme: deviceTheme } = useTheme();
   const paletteConfig = viewMode === 'public' ? publicProfile?.config : salonConfig;
   const appPalette = getThemePalette(
-    paletteConfig?.theme,
+    { ...paletteConfig?.theme, mode: deviceTheme },
     paletteConfig?.primaryColor
   );
-
-  // Sync document dark mode class automatically with active theme mode
-  useEffect(() => {
-    if (appPalette.mode === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [appPalette.mode]);
 
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [preSelectedProId, setPreSelectedProId] = useState<string | undefined>(undefined);

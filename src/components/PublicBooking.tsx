@@ -55,6 +55,7 @@ import { findMatchingHappyHour, calculateDiscount } from '../utils/promoUtils';
 import { LoyaltyCard } from './LoyaltyCard';
 import { isSlotTakenError } from '../utils/slotLock';
 import { PixPaymentDisplay } from './PixPaymentDisplay';
+import { useTheme } from '../context/ThemeContext';
 
 interface PublicBookingProps {
   salonConfig: SalonConfig;
@@ -643,7 +644,8 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
     return `https://wa.me/${formattedPhone}?text=${encoded}`;
   };
 
-  const isLight = salonConfig?.theme?.mode === 'light';
+  const { isDark } = useTheme();
+  const isLight = !isDark;
 
   const renderSlotButton = (slot: string) => {
     const isOccupied = occupiedSlots.has(slot);
@@ -720,7 +722,7 @@ Por favor, confirmem o meu agendamento! Obrigado.`;
                   className="w-full h-full object-cover rounded-2xl"
                 />
               ) : (
-                <Scissors className="w-10 h-10" />
+                <img src="/icon-192.png" alt="Marcaí" className="w-full h-full object-cover rounded-2xl" />
               )}
             </div>
             <div>

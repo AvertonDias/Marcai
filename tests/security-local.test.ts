@@ -315,4 +315,17 @@ assert.ok(couponProblem(cupomFicticio, { id: 'srv-2', price: 80 } as any, '2027-
 assert.ok(couponProblem(cupomFicticio, srvFicticio, '2028-01-01'), 'cupom vencido valeu');
 console.log('ok - página pública valida cliente, horário passado e cupom por serviço');
 
+// Teste profundo 02/01/2027: vínculo serviço↔profissional, estoque
+// inicial sem dobrar e devolução ao excluir lançamento/agendamento.
+const appTsx = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const servicesPage = readFileSync(new URL('../src/app/ServicesPage.tsx', import.meta.url), 'utf8');
+const inventoryView = readFileSync(new URL('../src/components/InventoryView.tsx', import.meta.url), 'utf8');
+assert.ok(servicesPage.includes('professionals: Professional[]'), 'ServicesPage sem professionals');
+assert.ok(appTsx.includes('professionals={professionals}'), 'App não passa professionals à tela de Serviços');
+assert.ok(inventoryView.includes("'adjustment',"), 'estoque inicial dobraria com entrada');
+assert.ok(appTsx.includes('returnStockForAppointment(apt, \'por exclusão do lançamento de venda\')'), 'excluir lançamento não devolve estoque');
+assert.ok(appTsx.includes('returnStockForAppointment(aptToDelete'), 'excluir agendamento não devolve estoque');
+assert.ok(alreadyReturned({ id: 'apt-1', stockReturnedAt: '2027-01-02' } as any, []), 'devolução duplicaria');
+console.log('ok - vínculo de profissionais, estoque inicial e devolução única');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import {
   Calendar as CalendarIcon,
   PlusCircle,
@@ -88,6 +89,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   onUpdateAppointment,
   onCheckoutAppointment
 }) => {
+  const { isDark } = useTheme();
   // Filters State
   const [selectedDate, setSelectedDate] = useState<string>(TODAY_STR);
   const [selectedProFilter, setSelectedProFilter] = useState<string>('all');
@@ -1536,7 +1538,7 @@ ${gCalUrl}`;
                     (apt.clientPhone || '').replace(/\D/g, '') === (checkoutApt.clientPhone || '').replace(/\D/g, '')
                 ).length}
                 loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
-                theme="light"
+                theme={isDark ? 'dark' : 'light'}
               />
               <p className="text-[10px] text-slate-500 mt-2 text-center">
                 * O selo desta visita será adicionado automaticamente após clicar em "Confirmar Recebimento".

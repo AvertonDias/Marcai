@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTheme } from '../context/ThemeContext';
 import { UserCheck, Search, Phone, Mail, PlusCircle, MessageCircle, Calendar, Pencil, Edit3, Trash2 } from 'lucide-react';
 import { Client, SalonConfig, Promotion, Appointment } from '../types';
 import { formatCurrency, formatDateBR, formatWhatsAppNumber } from '../utils/storage';
@@ -24,6 +25,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   appointments = [],
   promotions = []
 }) => {
+  const { isDark } = useTheme();
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
@@ -214,7 +216,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                     (apt.clientPhone || '').replace(/\D/g, '') === (client.phone || '').replace(/\D/g, '')
                 ).length)}
                 loyaltyPromotion={promotions.find((p) => p.active && p.type === 'loyalty')}
-                theme="light"
+                theme={isDark ? 'dark' : 'light'}
               />
             </div>
           </div>

@@ -361,4 +361,19 @@ const modalBusca = readFileSync(new URL('../src/components/ProductFormModal.tsx'
 assert.ok(modalBusca.includes('searchProductsByKeyword(raw)'), 'busca por nome sem reserva no navegador');
 console.log('ok - busca EAN em cadeia com bases brasileiras opcionais');
 
+
+// Sem foto da fonte, sem foto: nada de imagem genérica inventada (02/01/2027).
+const { consolidateProductLookups } = await import('../src/lib/products/consolidation');
+const { POPULAR_BRAZILIAN_PRODUCTS } = await import('../src/lib/products/popularCatalog');
+const semFoto = consolidateProductLookups([{ doc: { name: 'Loção Hidratante Corporal Teste 200ml', brand: 'TESTE', category: 'Pele' } as any, sourceInfo: { source: 'si5_global', sourceLabel: 'SI5', found: true } as any }]);
+assert.ok(!semFoto.primaryProduct?.imageUrl, 'inventou imagem para produto sem foto');
+const comFoto = consolidateProductLookups([{ doc: { name: 'Loção Hidratante Corporal Teste 200ml', brand: 'TESTE', imageUrl: 'https://exemplo.invalid/produto.webp' } as any, sourceInfo: { source: 'si5_global', sourceLabel: 'SI5', found: true } as any }]);
+assert.equal(comFoto.primaryProduct?.imageUrl, 'https://exemplo.invalid/produto.webp', 'foto da fonte não foi mantida');
+assert.ok(Object.values(POPULAR_BRAZILIAN_PRODUCTS).every((p: any) => !String(p.imageUrl || '').includes('unsplash')), 'catálogo popular com imagem genérica');
+for (const f of ['../src/lib/products/consolidation.ts', '../src/lib/products/lookup.ts', '../src/lib/products/popularCatalog.ts', '../src/App.tsx', '../server.ts']) {
+  const txt = readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.ok(!txt.includes('getDefaultProductImageUrl') && !txt.includes('images.unsplash.com'), f + ' ainda inventa imagem');
+}
+console.log('ok - produto sem foto fica sem foto, sem imagem inventada');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

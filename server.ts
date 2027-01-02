@@ -22,7 +22,6 @@ import {
 import { searchProductsByKeyword } from './src/lib/products/search';
 import { POPULAR_BRAZILIAN_PRODUCTS } from './src/lib/products/popularCatalog';
 import { buildEnrichedProductName } from './src/lib/products/nameEnricher';
-import { getDefaultProductImageUrl } from './src/lib/products/consolidation';
 import { ProductType, StockMovementType } from './src/lib/products/types';
 
 const app = express();
@@ -1031,7 +1030,7 @@ async function serverFirestoreCatalogFetcher(barcode: string): Promise<any | nul
           brand: p.brand,
           category: p.category,
           description: p.description,
-          imageUrl: p.imageUrl || getDefaultProductImageUrl(p.category, p.name),
+          imageUrl: p.imageUrl,
           source: 'user_products',
           verified: true,
           confidence: 'HIGH',
@@ -1082,11 +1081,6 @@ app.post('/api/products/lookup', async (req, res) => {
     // Centralized lookup: Firestore first, then local cache fallback, and Google/Gemini only if not found
     const result =
       await lookupProductByBarcode(clean, serverFirestoreCatalogFetcher, serverFirestoreCatalogSaver);
-
-    // Guarantee imageUrl in response
-    if (result && result.product && !result.product.imageUrl) {
-      result.product.imageUrl = getDefaultProductImageUrl(result.product.category, result.product.name);
-    }
 
     return res.status(200).json(result);
   } catch (error: any) {
@@ -1270,7 +1264,7 @@ app.post('/api/products/web-lookup', async (req, res) => {
     // 1. Centralized lookup: Firestore first
     const firestoreFound = await serverFirestoreCatalogFetcher(barcode);
     if (firestoreFound && firestoreFound.name) {
-      const finalImageUrl = firestoreFound.imageUrl || getDefaultProductImageUrl(firestoreFound.category, firestoreFound.name);
+      const finalImageUrl = firestoreFound.imageUrl;
       const productObj = {
         ...firestoreFound,
         barcode,
@@ -1297,7 +1291,7 @@ app.post('/api/products/web-lookup', async (req, res) => {
         POPULAR_BRAZILIAN_PRODUCTS[
           barcode
         ];
-      const finalImageUrl = p.imageUrl || getDefaultProductImageUrl(p.category, p.name);
+      const finalImageUrl = p.imageUrl;
 
       const catalogDoc = {
         barcode,
@@ -1346,10 +1340,6 @@ app.post('/api/products/web-lookup', async (req, res) => {
           description:
             openBeautyProduct.description,
         });
-
-      openBeautyProduct.imageUrl =
-        openBeautyProduct.imageUrl ||
-        getDefaultProductImageUrl(openBeautyProduct.category, openBeautyProduct.name);
 
       openBeautyProduct.verified = true;
 
@@ -1514,7 +1504,7 @@ Quando não encontrado:
               unit: p.unit,
               description: p.description,
             });
-            const imageUrl = p.imageUrl || getDefaultProductImageUrl(p.category, enrichedName);
+            const imageUrl = p.imageUrl;
 
             return {
               barcode,

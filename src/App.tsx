@@ -77,7 +77,6 @@ import {
   unlinkProfessionalAccount
 } from './utils/firebaseSync';
 import { appointmentsOverlap, isSlotTakenError, SlotTakenError } from './utils/slotLock';
-import { getDefaultProductImageUrl } from './lib/products/consolidation';
 import {
   APPOINTMENT_STATUS_LABELS,
   canTransitionAppointmentStatus,
@@ -1116,11 +1115,6 @@ export default function App() {
     if (!targetProd) {
       showToast('Produto não encontrado para movimentação.', 'error');
       return;
-    }
-
-    // Always ensure product has an imageUrl
-    if (!targetProd.imageUrl) {
-      targetProd.imageUrl = getDefaultProductImageUrl(targetProd.category, targetProd.name);
     }
 
     const previousStock = Number(targetProd.stock) || 0;

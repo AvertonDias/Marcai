@@ -234,6 +234,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             ? 'SI5 Global (Brasil)'
             : data.source === 'cosmos'
             ? 'Bluesoft Cosmos (Brasil)'
+            : data.source === 'pesquisagtin'
+            ? 'PesquisaGTIN (Brasil)'
+            : data.source === 'ean_db'
+            ? 'EAN-DB'
             : data.source === 'gemini_ai'
             ? 'Identificação IA'
             : 'Base Global GS1';

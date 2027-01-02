@@ -512,13 +512,19 @@ assert.ok(estoqueTxt.includes('Venda realizada') && estoqueTxt.includes('recibo-
 assert.ok(estoqueTxt.includes('Recibo da venda') && !estoqueTxt.includes('Comprovante'),
   'recibo ainda chamado de comprovante');
 assert.ok(textoRecibo.includes('Recibo da venda') && !textoRecibo.includes('Comprovante'));
-assert.ok(estoqueTxt.includes('Imprimir') && estoqueTxt.includes('Compartilhar') && estoqueTxt.includes('Nova venda'));
+assert.ok(estoqueTxt.includes('Imprimir') && estoqueTxt.includes('Compartilhar imagem') && estoqueTxt.includes('Compartilhar PDF') && estoqueTxt.includes('Texto no WhatsApp') && estoqueTxt.includes('Nova venda'));
 assert.ok(estoqueTxt.includes('if (!result.ok)') && estoqueTxt.includes('setPosSaleError(result.error)'),
   'erro de venda fechando a janela ou limpando o carrinho');
 const appTxt = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 assert.ok(appTxt.includes('return { ok: false, error }') && appTxt.includes('return { ok: true, saleId, total: totalSale }'));
 assert.ok(readFileSync(new URL('../src/index.css', import.meta.url), 'utf8').includes('#recibo-venda'),
   'impressão sem isolar o recibo');
-console.log('ok - recibo da venda com imprimir/compartilhar, erro mantém janela');
+const { buildReceiptPdf, receiptFileName } = await import('../src/utils/receiptFile');
+const pdfTeste = buildReceiptPdf(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), 640, 800);
+assert.equal(pdfTeste.type, 'application/pdf');
+const pdfTxt = Buffer.from(await pdfTeste.arrayBuffer()).toString('latin1');
+assert.ok(pdfTxt.startsWith('%PDF-1.4') && pdfTxt.includes('/DCTDecode') && pdfTxt.includes('%%EOF'));
+assert.equal(receiptFileName({ saleId: 'venda/123' } as never, 'png'), 'recibo-venda123.png');
+console.log('ok - recibo da venda com imprimir/compartilhar imagem e PDF, erro mantém janela');
 
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

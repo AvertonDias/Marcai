@@ -13,12 +13,18 @@ function serverEnv(name: string): string {
 }
 
 export function parseSi5Product(data: any, barcode: string): ProductCatalogDocument | null {
-  const p = data?.produto || data?.product || data;
-  const rawName = p?.nome || p?.name || p?.descricao || p?.description || '';
+  // Formato real da SI5 (OpenAPI global.si5.com.br/openapi.json):
+  // { codbar, produto: "Nome", marca: "MARCA", categoria, imagem_url, ... }
+  // "produto" é o NOME (string), não um objeto.
+  const p = (data?.produto && typeof data.produto === 'object' && data.produto)
+    || (data?.product && typeof data.product === 'object' && data.product)
+    || data;
+  const rawName = (typeof data?.produto === 'string' && data.produto)
+    || p?.nome || p?.name || p?.descricao || p?.description || '';
   if (!rawName || typeof rawName !== 'string') return null;
   const brand = p?.marca?.nome || p?.marca || p?.brand?.name || p?.brand || undefined;
   const category = p?.categoria?.nome || p?.categoria || p?.category?.name || p?.category || undefined;
-  const imageUrl = p?.foto || p?.imagem || p?.image || p?.imageUrl || p?.thumbnail || undefined;
+  const imageUrl = p?.imagem_url || p?.foto || p?.imagem || p?.image || p?.imageUrl || p?.thumbnail || undefined;
   const now = new Date().toISOString();
   return {
     barcode, gtin: barcode, barcodeType: identifyBarcodeType(barcode),

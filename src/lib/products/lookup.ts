@@ -14,6 +14,7 @@ import { lookupOpenFoodFacts } from './providers/openFoodFacts';
 import { lookupOpenBeautyFacts } from './providers/openBeautyFacts';
 import { lookupOpenProductsFacts } from './providers/openProductsFacts';
 import { lookupUPCitemdb } from './providers/upcitemdb';
+import { lookupSi5Global, lookupCosmos } from './providers/brazilianCatalogs';
 import { lookupServerWebSearch } from './providers/serverWebSearch';
 import { consolidateProductLookups, getDefaultProductImageUrl } from './consolidation';
 
@@ -229,11 +230,6 @@ export async function lookupProductByBarcode(
         .catch(() => ({ source: 'open_products_facts' as const, sourceLabel: 'Open Products Facts', doc: null }))
     );
 
-    openApiPromises.push(
-      lookupUPCitemdb(gtin)
-        .then((doc) => ({ source: 'upcitemdb' as const, sourceLabel: 'UPCitemdb Global', doc }))
-        .catch(() => ({ source: 'upcitemdb' as const, sourceLabel: 'UPCitemdb Global', doc: null }))
-    );
   }
 
   const openSettled = await Promise.allSettled(openApiPromises);
@@ -255,6 +251,49 @@ export async function lookupProductByBarcode(
           imageUrl,
           sourceUrl: doc.sourceProductUrl,
           syncAt: now
+        }
+      });
+    }
+  }
+
+  // Bases brasileiras (SI5/Cosmos, token grátis opcional no servidor) e
+  // UPCitemdb só entram se as bases abertas não acharam: a cota grátis
+  // da UPCitemdb é 100/dia por IP e antes era queimada em toda busca.
+  if (openResults.length === 0) {
+    let brDoc: ProductCatalogDocument | null = null;
+    if (typeof window === 'undefined') {
+      brDoc = (await lookupSi5Global(barcode).catch(() => null)) || (await lookupCosmos(barcode).catch(() => null));
+    } else {
+      try {
+        const r = await fetch('/api/products/lookup-br', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ barcode })
+        });
+        const d = r.ok ? await r.json().catch(() => null) : null;
+        if (d?.found && d.product?.name) brDoc = d.product;
+      } catch { /* sem rota/token: segue a cadeia */ }
+    }
+    if (brDoc?.name) {
+      openResults.push({
+        doc: { ...brDoc, imageUrl: brDoc.imageUrl || getDefaultProductImageUrl(brDoc.category, brDoc.name) },
+        sourceInfo: {
+          source: brDoc.source,
+          sourceLabel: brDoc.source === 'si5_global' ? 'SI5 Global (Brasil)' : 'Bluesoft Cosmos (Brasil)',
+          found: true, name: brDoc.name, brand: brDoc.brand, category: brDoc.category,
+          imageUrl: brDoc.imageUrl, sourceUrl: brDoc.sourceProductUrl, syncAt: now
+        }
+      });
+    }
+  }
+  if (openResults.length === 0) {
+    const upcDoc = await lookupUPCitemdb(barcode, validGTINs).catch(() => null);
+    if (upcDoc?.name) {
+      openResults.push({
+        doc: { ...upcDoc, imageUrl: upcDoc.imageUrl || getDefaultProductImageUrl(upcDoc.category, upcDoc.name) },
+        sourceInfo: {
+          source: 'upcitemdb', sourceLabel: 'UPCitemdb Global', found: true,
+          name: upcDoc.name, brand: upcDoc.brand, category: upcDoc.category,
+          imageUrl: upcDoc.imageUrl, syncAt: now
         }
       });
     }

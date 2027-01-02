@@ -12,10 +12,11 @@ export async function lookupOpenBeautyFacts(
   const cleanBarcode = normalizeBarcode(barcode);
   if (!cleanBarcode) return null;
 
+  // Uma chamada só: v2 world já inclui os produtos do Brasil.
+  // Antes eram 3 endpoints da MESMA base em sequência, gastando o
+  // limite de 15 leituras/min e demorando à toa quando não achava.
   const endpoints = [
-    `https://world.openbeautyfacts.org/api/v2/product/${cleanBarcode}.json`,
-    `https://world.openbeautyfacts.org/api/v0/product/${cleanBarcode}.json`,
-    `https://br.openbeautyfacts.org/api/v0/product/${cleanBarcode}.json`
+    `https://world.openbeautyfacts.org/api/v2/product/${cleanBarcode}.json?fields=product_name,product_name_pt,generic_name,generic_name_pt,brands,brand_owner,categories,categories_tags,image_front_url,image_front_small_url,image_url,image_small_url,ingredients_text,ingredients_text_pt,quantity,labels,labels_tags,abbreviated_product_name`
   ];
 
   for (const url of endpoints) {

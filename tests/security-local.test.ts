@@ -341,4 +341,21 @@ assert.ok(productModal.includes('Já existe produto com esse código de barras')
 assert.ok(appTsx.includes('findDuplicateProductByBarcode(products, prod.sku'), 'App sem trava de duplicado');
 console.log('ok - EAN duplicado bloqueia sem sobrescrever');
 
+
+// Busca EAN em cadeia: bases brasileiras opcionais normalizam e a
+// UPCitemdb (cota grátis) só entra se as bases abertas não acharem.
+const { parseSi5Product, parseCosmosProduct } = await import('../src/lib/products/providers/brazilianCatalogs');
+const si5 = parseSi5Product({ nome: 'Pomada Teste 100g', marca: 'Marca Teste', foto: 'https://exemplo.invalid/f.webp' }, '7890000000000');
+assert.equal(si5?.brand, 'Marca Teste'); assert.equal(si5?.source, 'si5_global');
+assert.ok(si5?.imageUrl?.includes('f.webp'));
+const cosmos = parseCosmosProduct({ description: 'SABONETE TESTE 90G', brand: { name: 'TESTE' }, thumbnail: 'https://exemplo.invalid/t.jpg', net_weight: 90 }, '7890000000000');
+assert.equal(cosmos?.brand, 'TESTE'); assert.equal(cosmos?.size, 90);
+assert.equal(parseSi5Product({}, '7890000000000'), null);
+const lookupTs = readFileSync(new URL('../src/lib/products/lookup.ts', import.meta.url), 'utf8');
+assert.ok(lookupTs.includes('/api/products/lookup-br'), 'cadeia sem bases brasileiras');
+assert.ok(lookupTs.indexOf('lookupUPCitemdb(barcode') > lookupTs.indexOf('openResults.length === 0'), 'UPCitemdb fora da reserva');
+const modalBusca = readFileSync(new URL('../src/components/ProductFormModal.tsx', import.meta.url), 'utf8');
+assert.ok(modalBusca.includes('searchProductsByKeyword(raw)'), 'busca por nome sem reserva no navegador');
+console.log('ok - busca EAN em cadeia com bases brasileiras opcionais');
+
 console.log('Todos os testes locais de segurança passaram (salão fictício).');

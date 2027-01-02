@@ -24,6 +24,7 @@ import { ProductCatalogDocument, ProductType } from '../lib/products/types';
 import { normalizeBarcode } from '../lib/products/barcode';
 import { findDuplicateProductByBarcode } from '../utils/productDuplicate';
 import { lookupProductByBarcode } from '../lib/products/lookup';
+import { searchProductsByKeyword } from '../lib/products/search';
 import { fetchCatalogProductFromFirestore, saveCatalogProductToFirestore } from '../utils/firebaseSync';
 import { formatCurrency } from '../utils/storage';
 import { BarcodeScanner } from './BarcodeScanner';
@@ -229,6 +230,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             ? 'Open Beauty Facts'
             : data.source === 'open_products_facts'
             ? 'Open Products Facts'
+             : data.source === 'si5_global'
+            ? 'SI5 Global (Brasil)'
+            : data.source === 'cosmos'
+            ? 'Bluesoft Cosmos (Brasil)'
             : data.source === 'gemini_ai'
             ? 'Identificação IA'
             : 'Base Global GS1';
@@ -291,8 +296,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
     try {
       const response = await fetch(`/api/products/search?q=${encodeURIComponent(raw)}`);
-      if (response.ok) {
-        const data = await response.json();
+      const data = response.ok ? await response.json().catch(() => null) : null;
+      if (!data || !Array.isArray(data.results)) throw new Error('sem rota de busca');
+      {
         if (data.results && data.results.length > 0) {
           setSearchResults(data.results);
           setLookupMessage({
@@ -308,7 +314,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         }
       }
     } catch (err) {
-      console.warn('Error searching products by keyword:', err);
+      // Na Vercel não há /api/products/search (só no server.ts): busca
+      // direto nas bases abertas pelo navegador em vez de falhar calado.
+      try {
+        const results = await searchProductsByKeyword(raw);
+        setSearchResults(results);
+        setLookupMessage(results.length > 0
+          ? { text: `Encontramos ${results.length} produto(s). Clique no item desejado abaixo para preencher os dados.`, type: 'success' }
+          : { text: `Nenhum produto encontrado para "${raw}". Digite o código de barras exato ou preencha manualmente.`, type: 'warning' });
+      } catch { console.warn('Error searching products by keyword:', err); }
     } finally {
       setIsKeywordSearching(false);
     }

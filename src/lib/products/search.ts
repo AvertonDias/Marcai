@@ -98,13 +98,13 @@ export async function searchProductsByKeyword(query: string): Promise<SearchProd
     // Ignore network error
   }
 
-  // 3. Query Open Products / Food Facts Search API (as secondary fallback)
+  // 3. Open Products Facts (produtos gerais) como reserva da busca por nome
   if (results.length < 10) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
 
-      const offUrl = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+      const offUrl = `https://world.openproductsfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
         query
       )}&search_simple=1&action=process&json=1&page_size=10`;
 

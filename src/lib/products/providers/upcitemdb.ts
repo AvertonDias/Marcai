@@ -7,7 +7,8 @@ import { buildEnrichedProductName } from '../nameEnricher';
  * Timeout: 4000ms
  */
 export async function lookupUPCitemdb(
-  barcode: string
+  barcode: string,
+  extraBarcodes: string[] = []
 ): Promise<ProductCatalogDocument | null> {
   const cleanBarcode = normalizeBarcode(barcode);
   if (!cleanBarcode) return null;
@@ -16,7 +17,9 @@ export async function lookupUPCitemdb(
   const timeoutId = setTimeout(() => controller.abort(), 4000);
 
   try {
-    const url = `https://api.upcitemdb.com/prod/trial/lookup?upc=${cleanBarcode}`;
+    // Uma chamada só com até 2 representações (limite grátis: 100/dia por IP).
+    const codes = [cleanBarcode, ...extraBarcodes.map(normalizeBarcode).filter(c => c && c !== cleanBarcode)].slice(0, 2);
+    const url = `https://api.upcitemdb.com/prod/trial/lookup?upc=${codes.join(',')}`;
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'User-Agent': 'MarcAi-Salon-Manager - Web - Version 1.0'
